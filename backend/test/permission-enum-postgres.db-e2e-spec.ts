@@ -1,11 +1,12 @@
-// O enum TypeScript `Permission` e a coluna da entidade
-// `MembershipPermissionOverride` contra o enum `permission` de um PostgreSQL
-// DESCARTÁVEL já migrado (como no CI). Só leitura: nenhuma linha é gravada.
+// Os enums TypeScript `Permission` e `PermissionMode` e as colunas da entidade
+// `MembershipPermissionOverride` contra os enums `permission` e
+// `permission_mode` de um PostgreSQL DESCARTÁVEL já migrado (como no CI). Só leitura: nenhuma linha é gravada.
 // A conferência estática, contra o texto das migrations, fica em
 // src/entities/enums/permission.enum.spec.ts.
 import { Client } from 'pg';
 import { getMetadataArgsStorage } from 'typeorm';
 import { Permission } from '../src/entities/enums/permission.enum.js';
+import { PermissionMode } from '../src/entities/enums/permission-mode.enum.js';
 import { MembershipPermissionOverride } from '../src/entities/membership-permission-override.entity.js';
 
 const url = process.env.DB_E2E_DIRECT_URL;
@@ -31,7 +32,7 @@ describe.skipIf(!url)('enum permission: TypeScript e banco migrado', () => {
         WHERE t.typname = 'permission' ORDER BY e.enumsortorder`,
     );
     const doBanco = rows.map((r) => r.valor);
-    expect(doBanco).toHaveLength(36);
+    expect(doBanco).toHaveLength(46);
     expect(new Set(doBanco).size).toBe(doBanco.length);
     expect(Object.values(Permission).sort()).toEqual([...doBanco].sort());
   });
@@ -49,5 +50,16 @@ describe.skipIf(!url)('enum permission: TypeScript e banco migrado', () => {
     const declarados = Object.values(coluna?.options.enum as Record<string, string>);
     const { rows: banco } = await client.query<{ valores: string[] }>(`SELECT enum_range(NULL::permission)::text[] AS valores`);
     expect([...declarados].sort()).toEqual([...banco[0].valores].sort());
+  });
+
+  it('o enum PermissionMode e a coluna mode batem com permission_mode do banco (GRANTED, DENIED e APPROVAL)', async () => {
+    const { rows } = await client.query<{ valores: string[] }>(`SELECT enum_range(NULL::permission_mode)::text[] AS valores`);
+    expect(rows[0].valores).toEqual(['GRANTED', 'DENIED', 'APPROVAL']);
+    expect(Object.values(PermissionMode)).toEqual(rows[0].valores);
+    const coluna = getMetadataArgsStorage().columns.find(
+      (c) => c.target === MembershipPermissionOverride && c.propertyName === 'mode',
+    );
+    expect(coluna?.options.enumName).toBe('permission_mode');
+    expect(Object.values(coluna?.options.enum as Record<string, string>)).toEqual(rows[0].valores);
   });
 });

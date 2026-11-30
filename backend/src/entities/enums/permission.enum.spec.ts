@@ -12,9 +12,11 @@ import { MANAGER_NEW_PERMISSIONS } from '../../migrations/1793145600000-TeamMana
 import { COMMISSION_PERMISSIONS } from '../../migrations/1793491200000-ProfessionalCommissions.js';
 import { STOCK_PERMISSIONS } from '../../migrations/1794009600000-StockEnumValues.js';
 import { SALES_PERMISSIONS } from '../../migrations/1794528000000-SalesEnumValues.js';
+import { APPROVAL_PERMISSION_MODE, PERMISSION_MODEL_PERMISSIONS } from '../../migrations/1794700800000-PermissionModelEnumValues.js';
 import { MANAGER_PERMISSIONS } from '../../common/manager-permissions.js';
 import { STAFF_PERMISSIONS } from '../../common/staff-permissions.js';
 import { EFFECTIVE_TENANT_PERMISSIONS } from '../../accounts/tenant-effective-access.js';
+import { PermissionMode } from './permission-mode.enum.js';
 import { Permission } from './permission.enum.js';
 
 const MIGRATIONS = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../migrations');
@@ -27,7 +29,7 @@ function valoresIniciais(): string[] {
 }
 
 describe('Permission e o enum permission do banco', () => {
-  it('só estas cinco migrations, além da inicial, acrescentam valores ao enum permission', () => {
+  it('só estas seis migrations, além da inicial, acrescentam valores ao enum permission', () => {
     const quemAltera = globSync(path.join(MIGRATIONS, '*.ts'))
       .filter((f) => !f.endsWith('.spec.ts'))
       .filter((f) => /ALTER TYPE permission ADD VALUE/.test(readFileSync(f, 'utf8')))
@@ -39,10 +41,11 @@ describe('Permission e o enum permission do banco', () => {
       '1793491200000-ProfessionalCommissions.ts',
       '1794009600000-StockEnumValues.ts',
       '1794528000000-SalesEnumValues.ts',
+      '1794700800000-PermissionModelEnumValues.ts',
     ]);
   });
 
-  it('tem exatamente os valores das migrations, nem mais nem menos (36)', () => {
+  it('tem exatamente os valores das migrations, nem mais nem menos (46)', () => {
     const doBanco = [
       ...valoresIniciais(),
       ...NEW_TEAM_PERMISSIONS,
@@ -50,10 +53,11 @@ describe('Permission e o enum permission do banco', () => {
       ...COMMISSION_PERMISSIONS,
       ...STOCK_PERMISSIONS,
       ...SALES_PERMISSIONS,
+      ...PERMISSION_MODEL_PERMISSIONS,
     ];
     expect(new Set(doBanco).size).toBe(doBanco.length);
     expect(Object.values(Permission).sort()).toEqual([...doBanco].sort());
-    expect(Object.values(Permission)).toHaveLength(36);
+    expect(Object.values(Permission)).toHaveLength(46);
     // Nome do membro igual ao valor, como no resto do enum.
     for (const [nome, valor] of Object.entries(Permission)) expect(nome).toBe(valor);
   });
@@ -66,5 +70,25 @@ describe('Permission e o enum permission do banco', () => {
     expect(MANAGER_PERMISSIONS).toHaveLength(24);
     expect(STAFF_PERMISSIONS).toHaveLength(4);
     expect(EFFECTIVE_TENANT_PERMISSIONS).toHaveLength(23);
+  });
+
+  it('os valores da etapa 2 não entram em nenhuma lista de concessão nem de restrição', () => {
+    // Existem no banco para as etapas 3 e 4; até lá, nenhuma concessão ou
+    // restrição os usa (docs/plans/permissoes-individuais.md, seção 5.1).
+    const listas = new Set<string>([...MANAGER_PERMISSIONS, ...STAFF_PERMISSIONS, ...EFFECTIVE_TENANT_PERMISSIONS]);
+    for (const p of PERMISSION_MODEL_PERMISSIONS) expect(listas.has(p), p).toBe(false);
+  });
+
+  it('PermissionMode tem os valores do enum permission_mode: os dois iniciais e APPROVAL', () => {
+    const criacao = ENUM_STATEMENTS.find((s) => s.startsWith('CREATE TYPE permission_mode AS ENUM'));
+    if (!criacao) throw new Error('CREATE TYPE permission_mode não encontrado na migration inicial');
+    const iniciais = [...criacao.matchAll(/'([A-Z_]+)'/g)].map((m) => m[1]);
+    expect(iniciais).toEqual(['GRANTED', 'DENIED']);
+    expect(Object.values(PermissionMode)).toEqual([...iniciais, APPROVAL_PERMISSION_MODE]);
+    const quemAltera = globSync(path.join(MIGRATIONS, '*.ts'))
+      .filter((f) => !f.endsWith('.spec.ts'))
+      .filter((f) => /ALTER TYPE permission_mode ADD VALUE/.test(readFileSync(f, 'utf8')))
+      .map((f) => path.basename(f));
+    expect(quemAltera).toEqual(['1794700800000-PermissionModelEnumValues.ts']);
   });
 });
