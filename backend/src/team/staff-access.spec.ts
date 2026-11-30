@@ -36,11 +36,14 @@ describe('política do funcionário', () => {
 
   it('permissões do dono com GRANTED não liberam nada ao funcionário', () => {
     // Todas as que não são do funcionário (o enum alinhado ao banco também
-    // traz as dele, que liberam de propósito).
+    // traz as dele, que liberam de propósito). Inclui os dez valores da etapa
+    // 2 das permissões individuais, entre eles `ATENDIMENTO_PROPRIO_VER`, que
+    // no modelo LEGADO não libera nada: a agenda própria continua automática.
     const todas = Object.values(Permission)
       .filter((p) => !(STAFF_PERMISSIONS as readonly string[]).includes(p))
       .map(granted);
-    expect(todas).toHaveLength(32);
+    expect(todas).toHaveLength(42);
+    expect(todas.map((o) => o.permission)).toContain('ATENDIMENTO_PROPRIO_VER');
     expect(staffGrantedPermissions(EstablishmentRole.PROFISSIONAL, todas)).toEqual([]);
   });
 

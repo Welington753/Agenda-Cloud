@@ -1,6 +1,6 @@
 # Plano: permissões individuais, autorização pontual e caixas independentes
 
-Data: 26/11/2026, revisão 4. Situação: decisões de negócio aprovadas em 26/11/2026; etapa 1 em andamento (Vendas, Estoque, Agenda, Recebimentos, Clientes, Serviços e Profissionais e Comissões mesclados, Equipe e agenda própria em revisão; ver "Estado e retomada" no fim). Nada foi migrado ou publicado.
+Data: 26/11/2026, revisão 4. Situação: decisões de negócio aprovadas em 26/11/2026; etapa 1 mesclada (#154 a #164); etapa 2 (migrations das permissões) em PR, sem merge (ver "Estado e retomada" no fim). Nada foi migrado no piloto nem publicado.
 
 Protótipo: `AgendaCloud-operacoes/prototipos/pdv-nova-venda/index.html`, fora do repositório (tela "Fluxo e decisões" e cenário de exemplo). A seção 9 lista o que o protótipo ainda mostra diferente desta revisão.
 
@@ -104,7 +104,7 @@ Em todos os papéis que não são DONO, um DENIED vence um GRANTED da mesma perm
 - **Acessos novos são gravados como GERENTE**, já confirmados e com `access_model = INDIVIDUAL`. GERENTE é o papel que o par anterior da aplicação já lê só por concessões; com isso, nenhum valor novo entra no enum de papéis.
 - **Cargo:** coluna nova `memberships.job_title varchar(40) NULL`. Quando o campo está vazio, a tela sugere um rótulo a partir do papel antigo ("Recepcionista", "Gerente" ou o termo do segmento), sem gravar nada.
 - **Vínculo com profissional:** é exigido só para o que é do próprio profissional:
-  - ver a própria agenda;
+  - ver a própria agenda (`ATENDIMENTO_PROPRIO_VER` no modelo INDIVIDUAL; no LEGADO, automática como hoje);
   - iniciar, concluir e marcar falta nos próprios atendimentos;
   - ver as próprias comissões.
 
@@ -116,7 +116,7 @@ A matriz completa está no protótipo. Em resumo:
 
 | Área | Já existe | Muda a forma | Nova |
 |---|---|---|---|
-| Agenda | AGENDA_*, AGENDAMENTO_*, SOLICITACOES_*, ATENDIMENTO_PROPRIO_INICIAR/CONCLUIR/FALTA | A agenda própria passa a ser `ATENDIMENTO_PROPRIO_VER` no modelo INDIVIDUAL (escolha 7) | — |
+| Agenda | AGENDA_*, AGENDAMENTO_*, SOLICITACOES_*, ATENDIMENTO_PROPRIO_INICIAR/CONCLUIR/FALTA | A agenda própria, hoje automática, vira concessão no modelo INDIVIDUAL (escolha 7) | ATENDIMENTO_PROPRIO_VER |
 | Clientes | CONSUMIDORES_VISUALIZAR/GERENCIAR | — | — |
 | Profissionais e serviços | PROFISSIONAIS_*, SERVICOS_* | — | — |
 | Estoque | ESTOQUE_VISUALIZAR | ESTOQUE_GERENCIAR dividido em quatro (seção 5.3) | ESTOQUE_PRODUTOS, ESTOQUE_MOVIMENTAR, ESTOQUE_ESTORNAR, ESTOQUE_CONFERIR |
@@ -154,6 +154,8 @@ A matriz completa está no protótipo. Em resumo:
 | RECEBIMENTOS_* | RECEBIMENTOS_VISUALIZAR, AGENDA_VISUALIZAR, PROFISSIONAIS_VISUALIZAR | Técnica: o recebimento é lançado sobre um atendimento da agenda. |
 | AGENDA_VISUALIZAR | PROFISSIONAIS_VISUALIZAR | Técnica hoje, porque a tela busca as colunas por outra rota. Poderia virar conveniência se a agenda devolvesse os nomes. |
 | AGENDAMENTO_CRIAR | serviços, clientes e agenda | Técnica: escolher serviço e cliente. |
+| ATENDIMENTO_PROPRIO_VER | — (hoje a agenda própria é automática para o PROFISSIONAL e para o GERENTE confirmado) | Sem dependência de outra permissão. Exige o vínculo com profissional ativo (seção 2.1). |
+| ATENDIMENTO_PROPRIO_INICIAR/CONCLUIR/FALTA, COMISSOES_PROPRIAS_VISUALIZAR | a agenda própria (automática) | **Técnica no modelo INDIVIDUAL:** exigem ATENDIMENTO_PROPRIO_VER, porque as três ações e a consulta das próprias comissões ficam na própria agenda (`my-agenda`), que hoje já recusa quem não tem a agenda própria. Decisão técnica de 30/11/2026. |
 | *_AUTORIZAR | — | Exige a mesma ação em GRANTED (escolha 5). |
 | *_GERENCIAR em geral | o *_VISUALIZAR da área | Técnica. |
 
@@ -410,9 +412,12 @@ Recebimentos de atendimento antigos ficam sem caixa.
 As migrations só acrescentam estruturas e não reescrevem permissões existentes. Nenhum `down` no piloto, e nenhum valor de enum é removido.
 
 **Migration das permissões (etapa 2):**
-- enum: os valores novos de `permission` das etapas 1 a 4 (quatro de estoque, VENDAS_RECEBER_OUTRAS e os `*_AUTORIZAR`) e `APPROVAL` em `permission_mode`, numa migration própria, porque valor novo de enum precisa ser confirmado antes de ser usado;
-- `memberships.access_model`, com padrão LEGADO, e `memberships.job_title`;
-- as colunas de autorizador.
+- enum: os valores novos de `permission` das etapas 1 a 4 (quatro de estoque, VENDAS_RECEBER_OUTRAS, os quatro `*_AUTORIZAR` e `ATENDIMENTO_PROPRIO_VER`, da escolha 7) e `APPROVAL` em `permission_mode`, numa migration própria, porque valor novo de enum precisa ser confirmado antes de ser usado;
+- `memberships.access_model`, com padrão LEGADO, e `memberships.job_title`.
+
+**Colunas de autorizador (decisão técnica de 30/11/2026):** ficam para a migration da etapa 4. Elas só fazem sentido junto com os gatilhos de imutabilidade que definem quando cada uma é preenchida (seção 3.3, passo 4). Acrescentá-las antes deixaria colunas alteráveis sem regra, ou exigiria uma trava provisória desfeita logo depois. A condição de retorno delas (seção 6.1) passa a valer na publicação da etapa 4.
+
+**`APPROVAL` até a etapa 4:** existe só no enum do banco. Nenhuma rota aceita nem grava esse modo, nenhuma tela o oferece e as políticas o leem como não concedido (bloqueado). A etapa 4 é a primeira a gravá-lo, junto com as colunas de autorizador, os gatilhos e a autorização pontual. Uma guarda em `src/database/permission-model-inactive.spec.ts` reprova qualquer uso de `APPROVAL` no código de produção antes disso.
 
 **Migration do caixa (etapa 5):**
 - enum: CAIXA_*, também numa migration própria;
@@ -507,8 +512,11 @@ Cada publicação tem as próprias condições. Se alguma contagem for maior que
 |---|---|
 | vínculos com `access_model = INDIVIDUAL` | O par anterior volta ao teto por papel, e a pessoa perderia acessos dados pelo dono. Também ganharia receber de outras pessoas quando tiver a consulta geral sem VENDAS_RECEBER_OUTRAS (seção 2.5). |
 | linhas `APPROVAL` | O par anterior trata como bloqueado. |
-| linhas com `*_AUTORIZAR`, VENDAS_RECEBER_OUTRAS ou os quatro códigos de estoque | O par anterior não conhece esses valores. |
-| colunas de autorizador preenchidas | O par anterior não exibe quem autorizou. |
+| vínculos com `job_title` preenchido | O par anterior não exibe o cargo. |
+| linhas com `*_AUTORIZAR`, VENDAS_RECEBER_OUTRAS, `ATENDIMENTO_PROPRIO_VER` ou os quatro códigos de estoque | O par anterior não conhece esses valores. |
+| colunas de autorizador preenchidas (a partir da etapa 4) | O par anterior não exibe quem autorizou. |
+
+As contagens em zero são condição necessária, não suficiente. O retorno operacional também depende do ensaio da seção 5.5 com a aplicação anterior sobre o banco migrado, que faz parte do roteiro de cada publicação.
 
 A sincronia de estoque não muda essa regra: ela garante que o par anterior nunca dá mais acesso de estoque do que a matriz nova, mas o par anterior pode dar menos, e isso também é mudança de acesso.
 
@@ -573,7 +581,7 @@ O protótipo ainda mostra a versão anterior destes pontos. Ele não foi alterad
 
 1. **Refatoração sem mudança de comportamento:** criar o cálculo de concessões efetivas (modelo LEGADO) e `staffCan`, e passar as políticas a usá-los. A impressão de acesso e a referência congelada entram aqui, com diferença zero.
 2. **Migration das permissões** (seção 5.1), com o ensaio na cópia restaurada. Nenhuma tela muda.
-3. **Modelo INDIVIDUAL e tela de Equipe e acessos:** cargo, vínculo, áreas administrativas delegáveis (escolha 2), própria agenda concedível (escolha 7), cancelar a própria venda (escolha 6), matriz com busca, dependências técnicas e sugestões, Liberar tudo e resumo. Inclui VENDAS_RECEBER_OUTRAS, a lista "A receber", a sincronia de estoque e a recusa da tela anterior para pessoas INDIVIDUAL.
+3. **Modelo INDIVIDUAL e tela de Equipe e acessos:** cargo, vínculo, áreas administrativas delegáveis (escolha 2), própria agenda concedível (`ATENDIMENTO_PROPRIO_VER`, escolha 7), cancelar a própria venda (escolha 6), matriz com busca, dependências técnicas e sugestões, Liberar tudo e resumo. Inclui VENDAS_RECEBER_OUTRAS, a lista "A receber", a sincronia de estoque e a recusa da tela anterior para pessoas INDIVIDUAL.
 4. **Três níveis e autorização pontual** em estorno, cancelamento e preço.
 5. **Caixa, desligado:** migration do caixa, tabelas, travas, fotografia, API, "Meu caixa", "Caixas" do dono, sangria com três níveis e ligação dos recebimentos e estornos de vendas. A ativação fica indisponível por configuração da plataforma.
 6. **Ativação e desativação do controle de caixa:** tela do dono, transações da seção 4.1 e liberação pela plataforma depois de encerrada a janela de retorno da etapa 5. Em seguida, em PR próprio, os recebimentos da Agenda no caixa (seção 4.8).
@@ -593,7 +601,7 @@ O protótipo ainda mostra a versão anterior destes pontos. Ele não foi alterad
 
 ## Estado e retomada
 
-Atualizado em 30/11/2026, depois do merge do #163 (confirmação do gerente em Serviços) e da abertura do PR do enum `Permission`.
+Atualizado em 30/11/2026, depois do merge do #164 (enum `Permission` alinhado ao banco) e da abertura do PR da etapa 2 (migrations das permissões).
 
 A etapa 1 sai em PRs, um por área, sem mudança de comportamento. Cada PR parte da integração depois que o anterior foi mesclado. A única mudança intencional de acesso da etapa é a correção de Serviços, em PR próprio.
 
@@ -609,9 +617,10 @@ A etapa 1 sai em PRs, um por área, sem mudança de comportamento. Cada PR parte
 | #161 Equipe e agenda própria | `refactor/permissoes-base-equipe` | mesclado em 27/11/2026 como `57d692e` (head `31ddcca`) | `C:/wt/perm-equipe` |
 | #162 Comparação geral de acessos | `test/permissoes-impressao-geral` | mesclado em 30/11/2026 como `4691e43` (head `83955b8`, CI 46402770862) | `C:/wt/perm-impressao` |
 | #163 Confirmação do gerente em Serviços | `fix/servicos-confirmacao-gerente` | mesclado em 30/11/2026 como `b64771a` (head `fa86a45`, CI 46407342628) | `C:/wt/servicos-confirmacao` |
-| Enum `Permission` alinhado ao banco | `fix/enum-permission-alinhado` | aberto para revisão, base `integration/nestjs-typeorm-frontend` (`b64771a`); não mesclar sem revisão; head e CI no PR | `C:/wt/enum-permission` |
+| #164 Enum `Permission` alinhado ao banco | `fix/enum-permission-alinhado` | mesclado em 30/11/2026 como `deb5c1c` (head `0770be9`, CI 46415714397 e 46415714273) | `C:/wt/enum-permission` |
+| Etapa 2: migrations das permissões | `feat/permissoes-modelo-base` | aberto para revisão, base `integration/nestjs-typeorm-frontend` (`deb5c1c`); não mesclar sem revisão; head e CI no PR | `C:/wt/perm-modelo` |
 
-As worktrees têm `node_modules` como junções para `C:/wt/vendas-pr4`, exceto `C:/wt/enum-permission`, com `npm ci` próprio no backend; isso só existe neste computador. As branches dos PRs mesclados continuam no remoto. A referência local `backup/permissoes-base-estoque-450cd2f` (em `C:/wt/perm-estoque`) guarda o head anterior ao rebase do Estoque.
+As worktrees têm `node_modules` como junções para `C:/wt/vendas-pr4`, exceto `C:/wt/enum-permission`, com `npm ci` próprio no backend, e `C:/wt/perm-modelo`, cujo `backend/node_modules` é junção para o de `C:/wt/enum-permission`; isso só existe neste computador. As branches dos PRs mesclados continuam no remoto. A referência local `backup/permissoes-base-estoque-450cd2f` (em `C:/wt/perm-estoque`) guarda o head anterior ao rebase do Estoque.
 
 ### Mesclados: #154 (base comum e Vendas) e #155 (Estoque)
 
@@ -961,9 +970,12 @@ A correção da inconsistência registrada no #159. É a única mudança intenci
   - `test:e2e` de serviços, `npm run typecheck`, `tsc -p tsconfig.build.json` e `npm run lint`;
   - `test:db-e2e` completo num PostgreSQL 18 descartável com TLS e banco novo: 51 arquivos e 552 testes (1 pulado, a coleta da cópia), e uma segunda passada no mesmo banco.
 
-### PR do enum `Permission` (alinhado ao banco)
+### Mesclado: #164 (enum `Permission` alinhado ao banco)
 
 Só tipos e testes: nenhuma concessão, restrição, política ou lista muda, e não há migration.
+
+- **Revisão (30/11/2026):** os nove valores correspondem ao banco migrado; nenhuma lista de concessão, restrição ou dependência foi ampliada; a coluna da entidade não altera o esquema (`synchronize` e `migrationsRun` desligados nos dois DataSources); a referência do enum é a cópia de `8f71335`; o universo dos casos continua nos 36 valores. Em `tenant-effective-access.spec.ts` e `staff-access.spec.ts`, excluir as do funcionário mantém o cenário "concessões do dono": o PROFISSIONAL continua só com a agenda própria automática, e as concessões ignoradas (do funcionário no DONO, do gerente em quem não é GERENTE) e conflitantes (GRANTED com DENIED) seguem em casos próprios. Sem correções.
+- **Merge:** CI verde no head `0770be9` e Auto-Deploy conferido desligado nos dois serviços; commit de merge `deb5c1c`. A branch foi preservada.
 
 - **Os nove valores:** `ATENDIMENTO_PROPRIO_INICIAR`, `…_CONCLUIR`, `…_FALTA` (TeamAccess), `SOLICITACOES_VISUALIZAR`, `SOLICITACOES_TRATAR`, `RECEBIMENTOS_VISUALIZAR`, `…_REGISTRAR`, `…_ESTORNAR` (TeamManagerAccess) e `COMISSOES_PROPRIAS_VISUALIZAR` (ProfessionalCommissions). Conferidos de novo num PostgreSQL 18 descartável migrado: o enum `permission` tem 36 valores, e são exatamente esses nove que faltavam no enum TypeScript (27).
 - **Levantamento antes da mudança:**
@@ -980,10 +992,40 @@ Só tipos e testes: nenhuma concessão, restrição, política ou lista muda, e 
   - `test:db-e2e` completo num PostgreSQL 18 descartável com TLS e banco novo: 52 arquivos e 554 testes (1 pulado, a coleta da cópia);
   - `npm run typecheck`, `tsc -p tsconfig.build.json` e `npm run lint`.
 
+### Etapa 2: migrations das permissões (PR aberto)
+
+Só a base de banco e o marcador do modelo, conforme a seção 5.1. Nenhuma tela, rota, política ou lista muda, e ninguém passa para INDIVIDUAL.
+
+- **Migration 29, `PermissionModelEnumValues1794700800000`:** só `ADD VALUE IF NOT EXISTS`. Acrescenta a `permission` `ESTOQUE_PRODUTOS`, `ESTOQUE_MOVIMENTAR`, `ESTOQUE_ESTORNAR`, `ESTOQUE_CONFERIR`, `VENDAS_RECEBER_OUTRAS`, `VENDAS_ALTERAR_PRECO_AUTORIZAR`, `VENDAS_CANCELAR_AUTORIZAR`, `VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR`, `RECEBIMENTOS_ESTORNAR_AUTORIZAR` e `ATENDIMENTO_PROPRIO_VER`, e `APPROVAL` a `permission_mode`. Os `CAIXA_*` ficam para a etapa 5.
+- **Migration 30, `PermissionAccessModel1794787200000`:** `memberships.access_model varchar(20) NOT NULL DEFAULT 'LEGADO'`, com CHECK (`LEGADO` ou `INDIVIDUAL`), e `memberships.job_title varchar(40) NULL`, com CHECK que recusa texto vazio. Não grava, apaga nem atualiza linha nenhuma. O `down` só serve a banco descartável.
+- **Colunas de autorizador:** adiadas para a etapa 4 (seção 5.1).
+- **Código:** os enums TypeScript `Permission` (46 valores) e `PermissionMode` (`GRANTED`, `DENIED`, `APPROVAL`) espelham o banco, e as duas migrations entram no manifesto (`required-migrations.ts`): esta API recusa subir sem a 30. A entidade `Membership` não ganhou as colunas, como já acontece com `permissions_confirmed_at`; quem passar a ler, na etapa 3, lê por SQL.
+- **O que ainda não pode ser ativado:** nenhum código lê ou grava `access_model` ou `job_title`, e nenhum usa `APPROVAL` ou os dez valores novos. Uma guarda (`src/database/permission-model-inactive.spec.ts`) reprova qualquer uso fora das migrations e dos enums. Acessos novos continuam gravados como hoje e ficam LEGADO pelo padrão da coluna. A passagem para INDIVIDUAL, o cargo na tela e "acesso novo como GERENTE INDIVIDUAL" são da etapa 3, com a avaliação completa do modelo.
+- **Compatibilidade com a versão anterior:**
+  - **Demonstrado por testes:**
+    - políticas: a referência congelada das regras do piloto (`8f71335`) e o código atual leem uma linha `APPROVAL`, ou um dos dez valores em qualquer modo, como não concedida (comparação geral, 480 casos);
+    - serviços: o alcance real pelos serviços atuais sai idêntico no banco em 28, entre a 29 e a 30 e depois, inclusive com linhas `APPROVAL` e dos valores novos em todos os vínculos;
+    - banco: vínculos e ajustes existentes ficam iguais byte a byte e todos LEGADO; os dois INSERTs de produção em `memberships` (`team/staff-accounts.service.ts` e `accounts/invites.service.ts`), que não listam as colunas novas, gravam LEGADO e cargo nulo; a 29 confirmada sozinha e a retomada depois de falha da 30.
+  - **Só por leitura do código, sem execução:** a API anterior não mapeia as colunas novas na entidade `Membership`, e a conferência de schema dela (`schema-readiness.ts` em `8f71335`) só recusa migrations ausentes: as migrations a mais aparecem em `extra`, sem recusa.
+  - **Ainda exige ensaio (seção 5.5):** a aplicação anterior (API e web de `8f71335`) rodando sobre o banco migrado até a 29 e até a 30, com login, sessão e menus, Equipe e acessos, agenda própria e as gravações de convite e de acesso novo. Esse ensaio faz parte do roteiro de publicação; sem ele, o retorno ao par anterior não está aprovado.
+- **Condições de retorno ao par anterior:** depois da 29 e da 30, estas contagens precisam ser zero: vínculos com `access_model <> 'LEGADO'`, vínculos com `job_title` preenchido, linhas `APPROVAL` e linhas com um dos dez valores novos. Nesta etapa elas são zero por construção, porque nada grava esses dados. As contagens são condição necessária, não suficiente: o retorno operacional também depende do ensaio acima (seção 6.1). As colunas e os valores ficam no banco: nunca `down` no piloto.
+- **Testes novos:**
+  - `src/migrations/1794700800000-PermissionModelEnumValues.spec.ts` e `1794787200000-PermissionAccessModel.spec.ts` (o SQL exato, sem escrita em linhas);
+  - `permission.enum.spec.ts` (seis migrations alteram `permission`, uma altera `permission_mode`; os dez valores fora de todas as listas);
+  - a guarda `permission-model-inactive.spec.ts`;
+  - na comparação geral, "valores e modo da etapa 2": GRANTED, DENIED ou APPROVAL nos dez valores, e APPROVAL em todos, não mudam nenhuma impressão, na referência do piloto nem no código atual (480 casos). O universo dos 12.256 casos continua nos 36 valores; a impressão de controle saiu idêntica à do #164 (hashes em `%USERPROFILE%\AgendaCloud-operacoes\permissoes-modelo-base-2026-11-30`);
+  - `test/permission-model-migrations.db-e2e-spec.ts`, em bancos temporários: a partir das 28 com vínculos de todos os papéis, pelo modo `each` e uma por vez, vínculos e ajustes ficam iguais byte a byte, todos LEGADO e sem cargo, e o alcance real (serviços de verdade, por vínculo) sai idêntico antes, entre a 29 e a 30, e depois; linhas APPROVAL e dos valores novos em todos os vínculos também não mudam o alcance; os CHECKs; falha da 30 com retomada; `down` da 30;
+  - `permission-enum-postgres.db-e2e-spec.ts` também confere `permission_mode`; `schema-readiness-postgres` ganha o caso 2f (recusa em 28 e 29, aprova em 30); as listas de migrations posteriores aos kits ganham as duas.
+- **Testes executados localmente:**
+  - `npm run test` do backend: 169 arquivos, 2.451 testes; `npm run test:e2e`: 19 arquivos, 216 testes;
+  - `test:db-e2e` completo num PostgreSQL 18 descartável com TLS e banco novo, migrado até a 30: 53 arquivos e 560 testes (1 pulado, a coleta da cópia);
+  - `npm run typecheck`, `tsc -p tsconfig.build.json` e `npm run lint` limpos.
+- **Pendente antes de publicar a etapa 2:** o ensaio da 29 e da 30 numa cópia restaurada de um backup novo (seção 5.5), com a impressão e o alcance real antes e depois e a aplicação anterior rodando sobre a cópia migrada, e o roteiro de publicação com esse ensaio e as contagens de retorno acima. Backup novo e acesso ao banco real dependem de autorização.
+
 ### Resto da etapa 1
 
 - **Confirmação do gerente em Serviços:** mesclada no #163 (acima). Os outros leitores dos ajustes sem `effectiveOverrides` foram conferidos e não têm o mesmo problema: `team/team-authorization.ts` e os avisos de reserva (`push/push-dispatcher.ts`) decidem só pelo dono, e a guarda nova da comparação geral registra cada leitor.
-- **Dívida do enum `Permission`:** tratada em PR próprio (acima), aberto para revisão. O enum TypeScript passa a ter os 36 valores do banco, sem mudança de acesso.
+- **Dívida do enum `Permission`:** mesclada no #164 (acima). O enum TypeScript passou a ter os 36 valores do banco, sem mudança de acesso.
 - **Tempo do CI (diagnóstico de 27/11/2026, sem mudança no workflow):** o `test-frontend-auth.yml` é um job só, em série, de 16 a 22 minutos.
   - **Etapas:** a espera na fila é de 2 s. A preparação (checkout, Node, `npm ci` dos dois projetos e PostgreSQL com TLS) leva de 1 a 1,5 minuto; tipos, lint e testes unitários e HTTP, de 1,5 a 2,3 minutos; o build do backend e do web, de 30 a 45 s.
   - **Testes com banco:** o `db-e2e` roda duas vezes, cerca de 2 minutos cada. A primeira passada roda num banco recém-migrado. A segunda roda no fim, sobre os dados deixados pelas suítes de navegador, e já apanhou um problema real (o gerente deixado por `test:browser:vendas`, `31879da`).
@@ -997,5 +1039,5 @@ Só tipos e testes: nenhuma concessão, restrição, política ou lista muda, e 
     - um limite de tempo menor nas capturas, para uma captura travada falhar em segundos e não em 5 minutos, sem retry.
 
     Com jobs separados, a repetição refaz só o job que falhou. Nenhum teste é removido e nenhum retry é aumentado.
-- **Próximo passo concreto:** revisar o PR do enum `Permission` e, aprovado, mesclá-lo com o CI verde no head final. **Pendência antes de publicar o lote:** rodar o levantamento dos gerentes afetados pela correção de Serviços (`docs/runbooks/consultas/impacto-servicos-gerente-somente-leitura.sql`) numa cópia restaurada de um backup novo; o resultado do backup de 26/11 não representa o piloto atual. Backup novo e acesso ao banco real dependem de autorização.
-- **Só neste computador:** as worktrees `C:/wt/perm-impressao`, `C:/wt/servicos-confirmacao` (junções de `node_modules` para `C:/wt/vendas-pr4`) e `C:/wt/enum-permission`, as saídas do ensaio e do levantamento em `%USERPROFILE%\AgendaCloud-operacoes` e os backups. O cluster descartável desta rodada fica no scratchpad da sessão e se perde com ele.
+- **Próximo passo concreto:** revisar o PR da etapa 2 e, aprovado, mesclá-lo com o CI verde no head final. Depois, a etapa 3 (modelo INDIVIDUAL e tela de Equipe e acessos), que é a primeira a ler `access_model`. **Pendência antes de publicar o lote:** rodar o levantamento dos gerentes afetados pela correção de Serviços (`docs/runbooks/consultas/impacto-servicos-gerente-somente-leitura.sql`) numa cópia restaurada de um backup novo; o resultado do backup de 26/11 não representa o piloto atual. Backup novo e acesso ao banco real dependem de autorização.
+- **Só neste computador:** as worktrees `C:/wt/perm-impressao`, `C:/wt/servicos-confirmacao` (junções de `node_modules` para `C:/wt/vendas-pr4`), `C:/wt/enum-permission` e `C:/wt/perm-modelo`, as saídas do ensaio e do levantamento em `%USERPROFILE%\AgendaCloud-operacoes` e os backups. O cluster descartável desta rodada fica no scratchpad da sessão e se perde com ele.

@@ -96,6 +96,7 @@ linhas sobre `localStorage`, sem API. Não misture com a área real:
 | Este usuário opera este estabelecimento | `backend/src/common/tenant-authorization.ts` (`resolveAuthorizedTenant`) |
 | Estabelecimento utilizável para sessão | `backend/src/auth/tenant-access.ts` |
 | Permissões do gerente e dependências | `backend/src/common/manager-permissions.ts`; a tela recebe o catálogo da API (`team.service.ts`), e `src/lib/equipe/contratos.ts` espelha só o tipo |
+| Modelo de acesso por vínculo e cargo (permissões individuais, etapa 2: só estrutura) | Migrations `PermissionModelEnumValues1794700800000` (valores novos de `permission` e `APPROVAL`) e `PermissionAccessModel1794787200000` (`memberships.access_model`, padrão `LEGADO`, e `memberships.job_title`). Nada lê nem grava essas colunas, `APPROVAL` ou os valores novos até a etapa 3: guarda em `backend/src/database/permission-model-inactive.spec.ts`. Enums TypeScript espelham o banco (`permission.enum.spec.ts`, `test/permission-enum-postgres.db-e2e-spec.ts`). Migração: `test/permission-model-migrations.db-e2e-spec.ts`. Plano: `docs/plans/permissoes-individuais.md` |
 | Quem vê e faz o quê em cada área | `backend/src/<area>/<area>-access.ts` |
 | Serviços de uma reserva (um ou mais, mesmo profissional) | `appointments/service-selection.ts` (escolha), `AvailabilityService.calcular` (soma e maior intervalo), `appointment-items-sql.ts` (leituras em SQL) |
 | Que status ocupam horário | `STATUS_QUE_OCUPAM` em `availability/availability.service.ts`, igual à constraint `appointments_no_overlap_excl` |

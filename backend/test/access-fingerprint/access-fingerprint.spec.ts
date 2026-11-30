@@ -19,6 +19,9 @@ import {
   ACOES,
   CHAVES_DA_MUDANCA_DE_SERVICOS,
   MODULOS_COMPARADOS,
+  PAPEIS,
+  PERFIS_DE_RECURSOS,
+  SITUACOES,
   TODAS_AS_PERMISSOES,
   accessFingerprint,
   casosSorteados,
@@ -26,11 +29,13 @@ import {
   implementacaoAntes,
   implementacaoDepois,
   implementacaoReferenciaCorrigida,
+  type Ajuste,
   type Cenario,
   type Implementacao,
   type ModuloComparado,
 } from './access-fingerprint.js';
 import { LEGACY_MANIFEST } from './legacy-manifest.js';
+import { PERMISSION_MODEL_PERMISSIONS } from '../../src/migrations/1794700800000-PermissionModelEnumValues.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(AQUI, '../../src');
@@ -77,9 +82,11 @@ describe('impressão geral: a referência congelada e o inventário', () => {
   });
 
   it('universo das permissões: fixo, do piloto e dos catálogos, e não acompanha o enum vivo', () => {
-    // Os 36 valores do enum `permission` do banco. O enum TypeScript do
-    // piloto tinha 27; os outros nove já entravam pelos catálogos do gerente e
-    // do funcionário. O alinhamento do enum vivo ao banco não muda os casos.
+    // Os 36 valores do enum `permission` do banco do piloto. O enum
+    // TypeScript do piloto tinha 27; os outros nove já entravam pelos
+    // catálogos do gerente e do funcionário. Os dez valores da etapa 2 das
+    // permissões individuais não entram aqui: o teste "valores e modo da
+    // etapa 2" abaixo prova à parte que eles não mudam nenhuma impressão.
     const BANCO = [
       'AGENDAMENTO_CANCELAR', 'AGENDAMENTO_CRIAR', 'AGENDAMENTO_EDITAR', 'AGENDA_GERENCIAR', 'AGENDA_VISUALIZAR',
       'ATENDIMENTO_PROPRIO_CONCLUIR', 'ATENDIMENTO_PROPRIO_FALTA', 'ATENDIMENTO_PROPRIO_INICIAR',
@@ -92,8 +99,9 @@ describe('impressão geral: a referência congelada e o inventário', () => {
       'VENDAS_RECEBER', 'VENDAS_REGISTRAR', 'VENDAS_VISUALIZAR',
     ];
     expect(TODAS_AS_PERMISSOES).toEqual(BANCO);
-    // O enum vivo, alinhado ao banco, tem exatamente o mesmo conjunto.
-    expect(Object.values(Permission).sort()).toEqual(BANCO);
+    // O enum vivo, alinhado ao banco, tem esse conjunto mais os dez da etapa 2.
+    expect(Object.values(Permission).sort()).toEqual([...BANCO, ...PERMISSION_MODEL_PERMISSIONS].sort());
+    expect(TODAS_AS_PERMISSOES.some((p) => (PERMISSION_MODEL_PERMISSIONS as readonly string[]).includes(p))).toBe(false);
     // A cópia congelada não reexporta o enum vivo.
     const copia = readFileSync(path.join(AQUI, 'legacy/entities/enums/permission.enum.ts'), 'utf8');
     expect(copia).not.toMatch(/export \*/);
@@ -339,6 +347,49 @@ describe('impressão geral: depois igual à referência (com a mudança intencio
     const { total, diferentes } = await compararTodos(implementacaoDepois(), casosSorteados(SEMENTE, SORTEADOS));
     expect(diferentes.slice(0, 5)).toEqual([]);
     expect(total).toBe(SORTEADOS);
+  }, 120_000);
+
+  it('valores e modo da etapa 2 (dez permissões e APPROVAL) não mudam nenhuma impressão, no piloto nem agora', async () => {
+    // A API anterior (o piloto, referência congelada) e a atual leem as linhas
+    // novas como não concedidas: um GRANTED, um DENIED ou um APPROVAL num
+    // valor novo, ou um APPROVAL em qualquer valor, dá o mesmo que nada.
+    const novos = [...PERMISSION_MODEL_PERMISSIONS];
+    const com = (mode: string, ps: readonly string[]) => ps.map((permission) => ({ permission, mode }) as unknown as Ajuste);
+    const G = (ps: readonly string[]) => ps.map((permission): Ajuste => ({ permission, mode: 'GRANTED' }));
+    const D = (ps: readonly string[]) => ps.map((permission): Ajuste => ({ permission, mode: 'DENIED' }));
+    const variantes: [string, readonly Ajuste[], readonly Ajuste[]][] = [];
+    for (const [nome, base] of [
+      ['sem ajustes', []],
+      ['tudo GRANTED', G(TODAS_AS_PERMISSOES)],
+      ['tudo DENIED', D(TODAS_AS_PERMISSOES)],
+    ] as const) {
+      for (const mode of ['GRANTED', 'DENIED', 'APPROVAL']) variantes.push([`${nome} + novos ${mode}`, base, [...base, ...com(mode, novos)]]);
+    }
+    variantes.push(['APPROVAL em tudo = sem ajustes', [], com('APPROVAL', [...TODAS_AS_PERMISSOES, ...novos])]);
+    const diferentes: string[] = [];
+    let total = 0;
+    for (const impl of [implementacaoAntes(), implementacaoDepois()]) {
+      for (const role of PAPEIS) {
+        for (const confirmado of [true, false]) {
+          for (const profissional of SITUACOES) {
+            for (const perfil of [PERFIS_DE_RECURSOS[0], PERFIS_DE_RECURSOS[1]]) {
+              for (const [rotulo, sem, comNovos] of variantes) {
+                const caso = (gravados: readonly Ajuste[]): Cenario => ({
+                  role, confirmado, profissional, gravados, recursos: perfil.recursos, haVendas: perfil.haVendas,
+                  rotulo: `${role} conf=${confirmado} prof=${profissional} recursos=${perfil.nome} ${rotulo}`,
+                });
+                total++;
+                const d = diferenca(await accessFingerprint(impl, caso(sem)), await accessFingerprint(impl, caso(comNovos)));
+                if (d) diferentes.push(`${rotulo} ${role} conf=${confirmado} prof=${profissional}
+${d}`);
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(diferentes.slice(0, 5)).toEqual([]);
+    expect(total).toBe(2 * PAPEIS.length * 2 * SITUACOES.length * 2 * 10);
   }, 120_000);
 
   it('cada par muda de valor em algum caso (nenhuma superfície constante por engano)', async () => {
