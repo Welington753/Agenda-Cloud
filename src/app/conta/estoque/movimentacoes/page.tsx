@@ -54,10 +54,10 @@ export default function MovimentacoesDoEstoquePage() {
 
   // "?novo=1" abre o formulário uma vez, quando os produtos chegam.
   useEffect(() => {
-    if (!pediuNovo.current || !ctx.podeOperar || produtos.status !== "carregada") return;
+    if (!pediuNovo.current || !ctx.operacoes.movimentar || produtos.status !== "carregada") return;
     pediuNovo.current = false;
     if (produtos.produtos.some((p) => !p.archived)) setFormulario((f) => ({ aberto: true, versao: f.versao + 1 }));
-  }, [ctx.podeOperar, produtos]);
+  }, [ctx.operacoes.movimentar, produtos]);
 
   const consulta = consultaDeMovimentacoes(filtros);
   const buscar = useCallback(
@@ -92,7 +92,7 @@ export default function MovimentacoesDoEstoquePage() {
       titulo={TITULO}
       descricao="Entradas, saídas, ajustes de conferência e estornos, com o saldo antes e depois de cada lançamento."
       acoes={
-        ctx.podeOperar && (
+        ctx.operacoes.movimentar && (
           <Botao
             onClick={() => {
               void recarregarProdutos();
@@ -165,7 +165,7 @@ export default function MovimentacoesDoEstoquePage() {
               </thead>
               <tbody className={TABELA.corpo}>
                 {estado.itens.map((m) => (
-                  <LinhaMovimentacao key={m.id} movimentacao={m} podeOperar={ctx.podeOperar} aoPedirEstorno={setEstornando} />
+                  <LinhaMovimentacao key={m.id} movimentacao={m} podeOperar={ctx.operacoes.estornar} aoPedirEstorno={setEstornando} />
                 ))}
               </tbody>
             </table>

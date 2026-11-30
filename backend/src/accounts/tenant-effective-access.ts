@@ -34,11 +34,12 @@ import { canManagePublicBooking } from '../public-booking/public-booking-access.
 import { canManageServices, canViewServices } from '../services/service-access.js';
 import { canManageTeam, canViewOwnAgenda, staffPermissionGranted } from '../team/staff-access.js';
 import { canManageCommissionRules, canViewCommissions, canViewOwnCommissions } from '../commissions/commission-access.js';
-import { canManageStock, canViewStock } from '../stock/stock-access.js';
+import { canManageStock, canOperateStock, canViewStock } from '../stock/stock-access.js';
 import {
   canAccessSalesHistory,
   canCancelSales,
   canOverrideSalePrice,
+  canReceiveOthersSales,
   canReceiveSales,
   canRefundSalePayments,
   canRegisterSales,
@@ -77,7 +78,14 @@ export const TENANT_AREAS: readonly { key: string; label: string; policy: Politi
   { key: 'PROFISSIONAIS_VER', label: 'Ver profissionais', policy: canViewProfessionals },
   { key: 'PROFISSIONAIS_GERENCIAR', label: 'Gerenciar profissionais e horários', policy: canManageProfessionals },
   { key: 'ESTOQUE_VER', label: 'Ver o estoque', policy: canViewStock },
+  // Operar alguma parte do estoque (o menu); cada operação tem a área dela,
+  // a mesma regra da rota (stock/stock-common.ts, `autorizarOperacao`). No
+  // LEGADO e no dono as quatro valem juntas, como `ESTOQUE_GERENCIAR`.
   { key: 'ESTOQUE_GERENCIAR', label: 'Operar o estoque', policy: canManageStock },
+  { key: 'ESTOQUE_PRODUTOS', label: 'Cadastrar produtos e categorias', policy: (s, o) => canOperateStock(s, o, 'ESTOQUE_PRODUTOS') },
+  { key: 'ESTOQUE_MOVIMENTAR', label: 'Lançar entradas e saídas', policy: (s, o) => canOperateStock(s, o, 'ESTOQUE_MOVIMENTAR') },
+  { key: 'ESTOQUE_ESTORNAR', label: 'Estornar movimentações', policy: (s, o) => canOperateStock(s, o, 'ESTOQUE_ESTORNAR') },
+  { key: 'ESTOQUE_CONFERIR', label: 'Registrar conferências', policy: (s, o) => canOperateStock(s, o, 'ESTOQUE_CONFERIR') },
   // Vendas (docs/plans/vendas-v1.md, seção 3.1): VENDAS_NOVA e
   // VENDAS_ALTERAR_PRECO pedem os adicionais VENDAS e ESTOQUE; as demais são
   // a manutenção das vendas já registradas (auth/session-areas.ts).
@@ -86,6 +94,7 @@ export const TENANT_AREAS: readonly { key: string; label: string; policy: Politi
   { key: 'VENDAS_HISTORICO', label: 'Consultar as próprias vendas', policy: canAccessSalesHistory },
   { key: 'VENDAS_VER_TODAS', label: 'Consultar todas as vendas', policy: canViewAllSales },
   { key: 'VENDAS_RECEBER', label: 'Receber vendas', policy: canReceiveSales },
+  { key: 'VENDAS_RECEBER_OUTRAS', label: 'Receber vendas de outras pessoas', policy: canReceiveOthersSales },
   { key: 'VENDAS_CANCELAR', label: 'Cancelar vendas', policy: canCancelSales },
   { key: 'VENDAS_ESTORNAR_RECEBIMENTO', label: 'Estornar recebimentos de vendas', policy: canRefundSalePayments },
   { key: 'AGENDAMENTO_ONLINE', label: 'Configurar o agendamento online', policy: canManagePublicBooking },

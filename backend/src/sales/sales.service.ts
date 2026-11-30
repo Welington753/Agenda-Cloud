@@ -20,8 +20,13 @@
 // REENVIO: a mesma `requestKey` com a mesma venda devolve a original; com
 // outra venda, 409 `CHAVE_REUTILIZADA` sem gravar.
 //
+// A RECEBER (docs/plans/permissoes-individuais.md, seção 2.5): a lista das
+// vendas elegíveis no alcance de receber (`receivableScope`) e o detalhe
+// limitado de quem só recebe, sem a consulta geral (sales-receivable.ts).
+//
 // CANCELAMENTO (integral, motivo e senha confirmada há pouco): trava a
-// venda, recusa com recebimento ativo (409 `RECEBIMENTO_ATIVO`), marca a
+// venda, confere de quem ela é (`canCancelSale`: a de outra pessoa exige a
+// consulta geral; fora do alcance, 404 como na consulta), recusa com recebimento ativo (409 `RECEBIMENTO_ATIVO`), marca a
 // venda como cancelada e, em seguida, lança um `ESTORNO` por item com o mesmo
 // `sale_id`, inclusive de produto arquivado (que continua arquivado). O
 // gatilho `stock_movements_sale_link` só aceita esse estorno com a venda já
@@ -62,14 +67,34 @@ import {
   SALES_MAINTENANCE_FEATURES,
   SALES_NEW_SALE_FEATURES,
   canAccessSalesHistory,
+  canCancelSale,
   canCancelSales,
   canOverrideSalePrice,
+  canReceiveSales,
   canRegisterSales,
   canViewAllSales,
+  inReceivableScope,
+  receivableScope,
 } from './sales-access.js';
+import {
+  SELECT_A_RECEBER,
+  VENDA_A_RECEBER_SQL,
+  condicaoDoAlcance,
+  detalheLimitado,
+  toReceivableView,
+  type ReceivableRow,
+  type ReceivableSaleView,
+} from './sales-receivable.js';
 import { totalDaLinha } from './sale-math.js';
 import { impressaoDaVenda, mesmoMotivo } from './sale-request-fingerprint.js';
-import type { CancelSaleDto, CreateSaleDto, PurchaseListQueryDto, SaleCatalogQueryDto, SaleListQueryDto } from './sales.dto.js';
+import type {
+  CancelSaleDto,
+  CreateSaleDto,
+  PurchaseListQueryDto,
+  ReceivableListQueryDto,
+  SaleCatalogQueryDto,
+  SaleListQueryDto,
+} from './sales.dto.js';
 import {
   SELECT_RESUMO,
   VENDA_NAO_ENCONTRADA,
@@ -422,15 +447,71 @@ export class SalesService {
     };
   }
 
+  /** Lista "A receber": vendas ATIVAS sem recebimento ativo, no alcance de
+   * receber desta pessoa, da mais recente para a mais antiga. Busca pelo
+   * número da venda (o identificador, inteiro ou parte) ou pelo nome do
+   * cliente, só dentro do alcance. Sem recurso, como a manutenção das vendas:
+   * retirar VENDAS não prende o recebimento das vendas já registradas. */
+  async receivable(
+    userId: string,
+    tenantId: string,
+    query: ReceivableListQueryDto,
+  ): Promise<{ sales: ReceivableSaleView[]; nextCursor: string | null }> {
+    const manager = this.dataSource.manager;
+    const a = await autorizarVendas(manager, userId, tenantId, canReceiveSales, SALES_MAINTENANCE_FEATURES);
+    const params: unknown[] = [a.tenantId];
+    const parametro = (v: unknown) => {
+      params.push(v);
+      return `$${params.length}`;
+    };
+    const alcance = condicaoDoAlcance(receivableScope(a.subject, ov(a)), () => parametro(userId));
+    if (alcance === null) return { sales: [], nextCursor: null };
+    const filtros = ['s.tenant_id = $1', VENDA_A_RECEBER_SQL, alcance];
+    if (query.q) {
+      const termo = parametro(termoDeBusca(query.q));
+      filtros.push(`(c.name ILIKE ${termo} OR s.id ILIKE ${termo})`);
+    }
+    const cursor = decodificarCursor(query.cursor, 2);
+    if (cursor) filtros.push(`(s.recorded_at, s.id) < (${parametro(cursor[0])}::timestamptz, ${parametro(cursor[1])})`);
+    const linhas = linhasDe<ReceivableRow>(
+      await manager.query(
+        `${SELECT_A_RECEBER} WHERE ${filtros.join(' AND ')} ORDER BY s.recorded_at DESC, s.id DESC LIMIT ${LIMITE_DA_PAGINA + 1}`,
+        params,
+      ),
+    );
+    const pagina = linhas.slice(0, LIMITE_DA_PAGINA);
+    const ultimo = pagina.at(-1);
+    return {
+      sales: pagina.map(toReceivableView),
+      nextCursor: linhas.length > LIMITE_DA_PAGINA && ultimo ? codificarCursor([iso(ultimo.recorded_at)!, ultimo.id]) : null,
+    };
+  }
+
   /** Detalhe: a própria venda (com `VENDAS_REGISTRAR`) ou qualquer uma com a
-   * consulta geral. Venda que a pessoa não pode ver responde 404. */
+   * consulta geral. Quem só recebe vê o detalhe limitado de uma venda no
+   * alcance de receber dele, enquanto ela está na lista "A receber" ou
+   * quando ele gravou um recebimento nela (mesmo estornado). Venda que a
+   * pessoa não pode ver responde 404. No LEGADO o detalhe limitado nunca é
+   * alcançado: receber exige registrar, e receber de outra pessoa exige a
+   * consulta geral. */
   async get(userId: string, tenantId: string, saleId: string): Promise<SaleView> {
     const manager = this.dataSource.manager;
-    const a = await autorizarVendas(manager, userId, tenantId, canAccessSalesHistory, SALES_MAINTENANCE_FEATURES);
+    const a = await autorizarVendas(
+      manager,
+      userId,
+      tenantId,
+      (s, o) => canAccessSalesHistory(s, o) || canReceiveSales(s, o),
+      SALES_MAINTENANCE_FEATURES,
+    );
     const venda = await vendaPorId(manager, a.tenantId, saleId);
-    const propria = venda.recordedBy.id === userId && canRegisterSales(a.subject, ov(a));
-    if (!propria && !canViewAllSales(a.subject, ov(a))) throw VENDA_NAO_ENCONTRADA();
-    return venda;
+    const deQuemPediu = venda.recordedBy.id === userId;
+    if ((deQuemPediu && canRegisterSales(a.subject, ov(a))) || canViewAllSales(a.subject, ov(a))) return venda;
+    const elegivel = venda.status === 'ATIVA' && venda.activePaymentId === null;
+    const recebeu = venda.payments.some((p) => p.recordedBy.id === userId);
+    if (inReceivableScope(receivableScope(a.subject, ov(a)), { ownSale: deQuemPediu }) && (elegivel || recebeu)) {
+      return detalheLimitado(venda, userId);
+    }
+    throw VENDA_NAO_ENCONTRADA();
   }
 
   async cancel(
@@ -446,13 +527,17 @@ export class SalesService {
         await requireRecentReauth(tx, sessionId, now);
         const a = await autorizarVendas(tx, userId, tenantId, canCancelSales, SALES_MAINTENANCE_FEATURES);
         const t = a.tenantId;
-        const [venda] = linhasDe<{ status: string; cancel_reason: string | null; total_cents: string }>(
-          await tx.query(`SELECT status, cancel_reason, total_cents::text AS total_cents FROM sales WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, [
-            t,
-            saleId,
-          ]),
+        const [venda] = linhasDe<{ status: string; cancel_reason: string | null; total_cents: string; recorded_by_user_id: string }>(
+          await tx.query(
+            `SELECT status, cancel_reason, total_cents::text AS total_cents, recorded_by_user_id
+               FROM sales WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
+            [t, saleId],
+          ),
         );
         if (!venda) throw VENDA_NAO_ENCONTRADA();
+        // A venda de outra pessoa exige a consulta geral: sem ela, a venda não
+        // existe para quem pediu (nem a situação dela aparece).
+        if (!canCancelSale(a.subject, ov(a), { ownSale: venda.recorded_by_user_id === userId })) throw VENDA_NAO_ENCONTRADA();
         if (venda.status === 'CANCELADA') {
           if (mesmoMotivo(venda.cancel_reason, dto.reason)) return { t, created: false };
           throw conflito('JA_CANCELADA', 'Esta venda já foi cancelada.');

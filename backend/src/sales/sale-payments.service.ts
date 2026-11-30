@@ -8,7 +8,8 @@
 // e cancelar ao mesmo tempo nunca deixam venda cancelada com recebimento
 // ativo. `uq_sale_payments_active` e o gatilho `sale_payments_guard` são a
 // garantia final. Quem recebe: a própria venda com `VENDAS_RECEBER`; a de
-// outra pessoa, também com `VENDAS_VISUALIZAR`.
+// outra pessoa com `VENDAS_RECEBER_OUTRAS` (no LEGADO, receber e a consulta
+// geral), pelo mesmo alcance da lista "A receber" (`receivableScope`).
 //
 // REENVIO: a mesma `requestKey` com a mesma venda, forma, data e observação
 // devolve o recebimento original; com outros dados, 409 `CHAVE_REUTILIZADA`.
@@ -31,7 +32,7 @@ import { SALE_PAYMENT_CONSTRAINT } from '../migrations/1794614400000-SalesModule
 import { CHAVE_EM_USO, CHAVE_REUTILIZADA, conflito, numero } from '../stock/stock-common.js';
 import {
   SALES_MAINTENANCE_FEATURES,
-  canAccessSalesHistory,
+  canListOwnSalePayments,
   canReceiveSale,
   canReceiveSales,
   canRefundSalePayments,
@@ -212,7 +213,8 @@ export class SalePaymentsService {
   /** Recebimentos de vendas do período (pela data do recebimento ou do
    * estorno): os que a pessoa registrou (`mine`) ou todos (`all`). Resumo no
    * mesmo escopo: recebido (data do recebimento), estornado (data do
-   * estorno) e líquido. Só de vendas: os de atendimentos ficam em
+   * estorno) e líquido. "Meus recebimentos" também abre para quem só
+   * recebe (seção 2.5). Só de vendas: os de atendimentos ficam em
    * Recebimentos, sob PAGAMENTOS. */
   async list(userId: string, tenantId: string, query: SalePaymentListQueryDto, now = new Date()) {
     const manager = this.dataSource.manager;
@@ -220,7 +222,7 @@ export class SalePaymentsService {
       manager,
       userId,
       tenantId,
-      query.scope === 'all' ? canViewAllSales : canAccessSalesHistory,
+      query.scope === 'all' ? canViewAllSales : canListOwnSalePayments,
       SALES_MAINTENANCE_FEATURES,
     );
     const timezone = await fusoDoEstabelecimento(manager, a.tenantId);

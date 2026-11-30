@@ -16,9 +16,18 @@
 // INDIVIDUAL é concessão explícita (docs/plans/permissoes-individuais.md,
 // seção 2.5). A consulta geral sozinha não recebe.
 //
+// A RECEBER (seção 2.5): o alcance de receber sai de uma única função
+// (`receivableScope`), usada pela lista "A receber", pelo detalhe limitado e
+// pelo recebimento, para que a lista nunca mostre uma venda que a pessoa não
+// pode receber. Nenhuma das duas concessões inclui a consulta geral.
+//
+// CANCELAR: a própria venda com `VENDAS_CANCELAR`; a de outra pessoa também
+// com a consulta geral (`canCancelSale`). No LEGADO `VENDAS_CANCELAR` já
+// exige a consulta geral, então as duas dão o mesmo resultado de antes; no
+// INDIVIDUAL a própria venda não exige a consulta geral (escolha 6).
+//
 // MODELO INDIVIDUAL (etapa 3): as mesmas perguntas, avaliadas pela base
-// comum com o catálogo novo e sem o teto por papel. Cancelar continua
-// exigindo a consulta geral até a rota distinguir a venda própria (escolha 6).
+// comum com o catálogo novo e sem o teto por papel.
 //
 // RECURSO DO ADICIONAL (seção 3.1), conferido pela rota antes da política:
 // - nova venda (catálogo, busca de cliente, confirmar): VENDAS e ESTOQUE
@@ -61,29 +70,71 @@ export function canViewAllSales(subject: AccessSubject, overrides: readonly Perm
   return pode(subject, overrides, 'VENDAS_VISUALIZAR');
 }
 
+/** Alcance de receber: as próprias vendas (`VENDAS_RECEBER`) e as de outras
+ * pessoas (`VENDAS_RECEBER_OUTRAS`, que no LEGADO vale com receber e a
+ * consulta geral, a regra de antes; no INDIVIDUAL é a concessão explícita). */
+export interface ReceivableScope {
+  readonly own: boolean;
+  readonly others: boolean;
+}
+
+/** A única fonte do alcance de receber (lista, detalhe e recebimento). */
+export function receivableScope(subject: AccessSubject, overrides: readonly PermissionOverrideLike[] = []): ReceivableScope {
+  return { own: pode(subject, overrides, 'VENDAS_RECEBER'), others: pode(subject, overrides, 'VENDAS_RECEBER_OUTRAS') };
+}
+
+/** A venda está no alcance de receber desta pessoa (sem olhar a situação da
+ * venda, que a rota confere). */
+export function inReceivableScope(scope: ReceivableScope, venda: { ownSale: boolean }): boolean {
+  return venda.ownSale ? scope.own : scope.others;
+}
+
 /** Receber a venda: a própria com `VENDAS_RECEBER`; a de outra pessoa com
- * `VENDAS_RECEBER_OUTRAS`. No LEGADO esse código vale quando receber e a
- * consulta geral valem, que é a regra de antes; no INDIVIDUAL é a concessão
- * explícita, sem exigir a consulta geral (seção 2.5). */
+ * `VENDAS_RECEBER_OUTRAS`, sem exigir a consulta geral no INDIVIDUAL. */
 export function canReceiveSale(
   subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[],
   venda: { ownSale: boolean },
 ): boolean {
-  return pode(subject, overrides, venda.ownSale ? 'VENDAS_RECEBER' : 'VENDAS_RECEBER_OUTRAS');
+  return inReceivableScope(receivableScope(subject, overrides), venda);
 }
 
-/** Alguma venda pode ser recebida por esta pessoa (a rota confere a venda). */
+/** Alguma venda pode ser recebida por esta pessoa (a rota confere a venda).
+ * Também abre a lista "A receber" e "Meus recebimentos". */
 export function canReceiveSales(subject: AccessSubject, overrides: readonly PermissionOverrideLike[] = []): boolean {
   return pode(subject, overrides, 'VENDAS_RECEBER');
 }
 
+/** Receber vendas de outras pessoas (o item da tela). */
+export function canReceiveOthersSales(subject: AccessSubject, overrides: readonly PermissionOverrideLike[] = []): boolean {
+  return pode(subject, overrides, 'VENDAS_RECEBER_OUTRAS');
+}
+
+/** Alguma venda pode ser cancelada por esta pessoa (a rota confere a venda). */
 export function canCancelSales(subject: AccessSubject, overrides: readonly PermissionOverrideLike[] = []): boolean {
   return pode(subject, overrides, 'VENDAS_CANCELAR');
 }
 
+/** Cancelar esta venda: a própria com `VENDAS_CANCELAR`; a de outra pessoa
+ * também com a consulta geral. */
+export function canCancelSale(
+  subject: AccessSubject,
+  overrides: readonly PermissionOverrideLike[],
+  venda: { ownSale: boolean },
+): boolean {
+  if (!canCancelSales(subject, overrides)) return false;
+  return venda.ownSale || canViewAllSales(subject, overrides);
+}
+
 export function canRefundSalePayments(subject: AccessSubject, overrides: readonly PermissionOverrideLike[] = []): boolean {
   return pode(subject, overrides, 'VENDAS_ESTORNAR_RECEBIMENTO');
+}
+
+/** Os próprios recebimentos ("Meus recebimentos"): quem consulta as próprias
+ * operações ou quem recebe. No LEGADO receber já exige registrar, então é a
+ * regra de antes. */
+export function canListOwnSalePayments(subject: AccessSubject, overrides: readonly PermissionOverrideLike[] = []): boolean {
+  return canAccessSalesHistory(subject, overrides) || canReceiveSales(subject, overrides);
 }
 
 /** Consultar alguma coisa de vendas: as próprias operações ou todas. */

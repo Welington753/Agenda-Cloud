@@ -39,6 +39,7 @@ export function FormularioProduto({
   enviando,
   erro,
   aviso = false,
+  permiteSaldoInicial = true,
   modelo = null,
   aoCriarCategoria,
   aoCriarSubcategoria,
@@ -51,6 +52,9 @@ export function FormularioProduto({
   erro: string | null;
   /** O produto anterior foi cadastrado por "Cadastrar e continuar". */
   aviso?: boolean;
+  /** O saldo inicial é uma movimentação: sem `ESTOQUE_MOVIMENTAR`, o campo
+   * não aparece (a API recusaria o cadastro com saldo). */
+  permiteSaldoInicial?: boolean;
   /** "Duplicar cadastro": dados do produto de origem para revisar. */
   modelo?: ModeloDeProduto | null;
   aoCriarCategoria?: (nome: string) => Promise<ResultadoDoAtalho>;
@@ -130,7 +134,7 @@ export function FormularioProduto({
     const lidoMinimo = lerQuantidade(minimo || "0", unidade, { permitirZero: true, maximoMilli: MAIOR_SALDO_MILLI });
     if (!lidoMinimo.ok) novos.minimo = lidoMinimo.erro;
     let inicialMilli: number | null = null;
-    if (!produto && inicial.trim()) {
+    if (!produto && permiteSaldoInicial && inicial.trim()) {
       const lido = lerQuantidade(inicial, unidade, { permitirZero: true });
       if (!lido.ok) novos.inicial = lido.erro;
       else inicialMilli = lido.milli > 0 ? lido.milli : null;
@@ -259,7 +263,7 @@ export function FormularioProduto({
             <input id="produto-preco" className={CLASSE_CAMPO} inputMode="decimal" placeholder="0,00" value={precoSugerido} onChange={(e) => setPrecoSugerido(e.target.value)} />
           </Campo>
         )}
-        {!produto && (
+        {!produto && permiteSaldoInicial && (
           <Campo rotulo="Saldo inicial (opcional)" htmlFor="produto-inicial" erro={erros.inicial} ajuda="Quantidade que você já tem ao cadastrar este produto.">
             <input id="produto-inicial" className={CLASSE_CAMPO} inputMode="decimal" value={inicial} onChange={(e) => setInicial(e.target.value)} />
           </Campo>

@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { EstablishmentRole } from '../../src/entities/enums/establishment-role.enum.js';
 import { Permission } from '../../src/entities/enums/permission.enum.js';
 import {
+  AREAS_NOVAS,
   ACOES,
   CHAVES_DA_MUDANCA_DE_SERVICOS,
   MODULOS_COMPARADOS,
@@ -150,6 +151,8 @@ describe('impressão geral: a referência congelada e o inventário', () => {
       'common/manager-permissions.ts#missingManagerRequirements': 'validarConcessoes (o que cada papel recebe), sem mudança',
       'common/manager-permissions.ts#isManagerPermission': 'catálogo; validarConcessoes',
       'common/manager-permissions.ts#isReceptionistPermission': 'catálogo; validarConcessoes',
+      'sales/sales-access.ts#receivableScope': 'base de canReceiveSale e canReceiveOthersSales; vendas.receber',
+      'sales/sales-access.ts#inReceivableScope': 'base de canReceiveSale; vendas.receber',
     };
     const faltam: string[] = [];
     for (const modulo of MODULOS_COMPARADOS) {
@@ -165,8 +168,13 @@ describe('impressão geral: a referência congelada e o inventário', () => {
     // my-agenda.service.ts as chama diretamente (servicos-recortes.ts).
     // `canOperateStock` só existe no código atual; no piloto, a mesma chave é
     // decidida por `canManageStock` (ESTOQUE_GERENCIAR vale como as quatro).
+    // As três de vendas são do bloco 2 da etapa 3; no piloto, cada chave é
+    // decidida pela regra que ela repete no LEGADO (accessFingerprint).
     expect([...depois.usadas].filter((u) => !antes.usadas.has(u)).sort()).toEqual([
       'commissions/commission-access.ts#canViewOwnCommissions',
+      'sales/sales-access.ts#canCancelSale',
+      'sales/sales-access.ts#canListOwnSalePayments',
+      'sales/sales-access.ts#canReceiveOthersSales',
       'stock/stock-access.ts#canOperateStock',
       'team/staff-access.ts#staffPermissionGranted',
     ]);
@@ -177,6 +185,13 @@ describe('impressão geral: a referência congelada e o inventário', () => {
     const antes = implementacaoAntes();
     const diferentes: string[] = [];
     const novas: string[] = [];
+    // As áreas novas (AREAS_NOVAS) são comparadas uma a uma pela impressão;
+    // a lista sem elas é a do piloto, na mesma ordem.
+    const AREAS = 'accounts/tenant-effective-access.ts';
+    const semAsNovas = (modulo: string, nome: string, valor: unknown) =>
+      modulo === AREAS && nome === 'TENANT_AREAS' ? (valor as { key: string }[]).filter((a) => !(a.key in AREAS_NOVAS)) : valor;
+    const areasNovas = (depois.modulos[AREAS].TENANT_AREAS as { key: string }[]).map((a) => a.key).filter((k) => k in AREAS_NOVAS);
+    expect(areasNovas).toEqual(Object.keys(AREAS_NOVAS));
     for (const modulo of MODULOS_COMPARADOS) {
       for (const [nome, valor] of Object.entries(depois.modulos[modulo])) {
         if (typeof valor === 'function') continue;
@@ -184,7 +199,7 @@ describe('impressão geral: a referência congelada e o inventário', () => {
           novas.push(`${modulo}#${nome}`);
           continue;
         }
-        if (JSON.stringify(valor) !== JSON.stringify(antes.modulos[modulo][nome])) diferentes.push(`${modulo}#${nome}`);
+        if (JSON.stringify(semAsNovas(modulo, nome, valor)) !== JSON.stringify(antes.modulos[modulo][nome])) diferentes.push(`${modulo}#${nome}`);
       }
       for (const nome of Object.keys(antes.modulos[modulo])) {
         if (!(nome in depois.modulos[modulo])) diferentes.push(`${modulo}#${nome} (sumiu)`);
@@ -418,8 +433,14 @@ ${d}`);
     const impls = { antes: implementacaoAntes(), depois: implementacaoDepois() };
     for (const caso of [...soCasos()].filter((_, i) => i % 11 === 0)) {
       for (const lado of ['antes', 'depois'] as const) {
-        const sessao = (await accessFingerprint(impls[lado], caso)).find((p) => p.startsWith('sessao='))!;
+        const pares = await accessFingerprint(impls[lado], caso);
+        const sessao = pares.find((p) => p.startsWith('sessao='))!;
         for (const area of sessao.slice('sessao='.length).split(',').filter(Boolean)) vistas[lado].add(area);
+        // As áreas novas vêm em pares próprios (sessao.nova.<área>=sim).
+        for (const p of pares) {
+          const m = /^sessao.nova.([A-Z_]+)=sim$/.exec(p);
+          if (m) vistas[lado].add(m[1]);
+        }
       }
     }
     const areas = (impls.depois.modulos['accounts/tenant-effective-access.ts'].TENANT_AREAS as { key: string }[]).map((a) => a.key);
