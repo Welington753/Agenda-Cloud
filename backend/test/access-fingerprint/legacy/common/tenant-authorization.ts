@@ -1,9 +1,12 @@
-// Parte pura de common/tenant-authorization.ts em 8f71335 (o piloto), copiada
-// literalmente: o tipo dos ajustes, `algumaNegada`, `effectiveOverrides` e
-// `permissionsConfirmed` (uma leitura; na impressão, respondida pelo
-// gerenciador simulado). A prova do vínculo, a situação do estabelecimento e
-// o gate comercial ficam fora: não mudaram na refatoração e as rotas reais
-// os conferem nos testes com banco.
+// Parte pura de common/tenant-authorization.ts em 8f71335 (o piloto): o tipo
+// dos ajustes, `algumaNegada`, `effectiveOverrides` e `permissionsConfirmed`
+// (uma leitura; na impressão, respondida pelo gerenciador simulado). Os
+// corpos são copiados literalmente. A única diferença é de tipo, sem efeito
+// em tempo de execução: o parâmetro `role` de `effectiveOverrides` era
+// `EstablishmentRole | string` e aqui é `string`. Por não ser cópia do arquivo
+// inteiro, este arquivo não entra em `legacy-manifest.ts`. A prova do vínculo,
+// a situação do estabelecimento e o gate comercial ficam fora: não mudaram na
+// refatoração e as rotas reais os conferem nos testes com banco.
 import type { EntityManager } from 'typeorm';
 import { Permission } from '../entities/enums/permission.enum.js';
 import { PermissionMode } from '../entities/enums/permission-mode.enum.js';
