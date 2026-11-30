@@ -363,17 +363,32 @@ describe.skipIf(!url)('migrations das permissões individuais (etapa 2) contra P
       await c.query(`UPDATE memberships SET access_model = 'INDIVIDUAL', job_title = NULL WHERE id = $1`, [membershipId]);
       await c.query(`UPDATE memberships SET access_model = 'LEGADO' WHERE id = $1`, [membershipId]);
 
-      // O INSERT de hoje (team/staff-accounts.service.ts), sem as colunas novas.
-      const userId = id();
-      await c.query(`INSERT INTO users (id, name, email, status, email_verified) VALUES ($1, 'Nova', $2, 'ACTIVE', true)`, [userId, `${userId}@example.test`]);
-      const novo = id();
+      // Os dois INSERTs de produção em `memberships`, com as colunas que eles
+      // listam hoje (nenhum código nomeia as colunas novas: guarda
+      // `permission-model-inactive.spec.ts`):
+      // - team/staff-accounts.service.ts (acesso criado pelo dono);
+      // - accounts/invites.service.ts (convite aceito, inclusive o do DONO).
+      const novaConta = async () => {
+        const userId = id();
+        await c.query(`INSERT INTO users (id, name, email, status, email_verified) VALUES ($1, 'Nova', $2, 'ACTIVE', true)`, [userId, `${userId}@example.test`]);
+        return userId;
+      };
+      const daEquipe = id();
       await c.query(
         `INSERT INTO memberships (id, user_id, tenant_id, role, professional_id, status, created_at, permissions_confirmed_at)
          VALUES ($1, $2, $3, 'RECEPCIONISTA', NULL, 'ACTIVE', now(), NULL)`,
-        [novo, userId, tenantId],
+        [daEquipe, await novaConta(), tenantId],
       );
-      const { rows } = await c.query(`SELECT access_model, job_title FROM memberships WHERE id = $1`, [novo]);
-      expect(rows).toEqual([{ access_model: 'LEGADO', job_title: null }]);
+      const doConvite = id();
+      await c.query(
+        `INSERT INTO memberships (id, user_id, tenant_id, role, professional_id, created_at)
+         VALUES ($1, $2, $3, $4::establishment_role, $5, now())`,
+        [doConvite, await novaConta(), tenantId, 'GERENTE', null],
+      );
+      for (const membershipNovo of [daEquipe, doConvite]) {
+        const { rows } = await c.query(`SELECT access_model, job_title FROM memberships WHERE id = $1`, [membershipNovo]);
+        expect(rows).toEqual([{ access_model: 'LEGADO', job_title: null }]);
+      }
     });
   }, 300_000);
 
