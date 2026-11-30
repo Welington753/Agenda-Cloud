@@ -27,6 +27,7 @@ import { ENABLED_FEATURES_SQL } from '../src/commercial/feature-areas.js';
 import { comTodosOsRecursos } from './support/plano-de-teste.js';
 import { coletarAlcance, type Coleta, type Resposta, type VinculoColetado } from './alcance-real/coletar-alcance.js';
 import {
+  AREAS_NOVAS,
   accessFingerprint,
   implementacaoAntes,
   implementacaoReferenciaCorrigida,
@@ -319,7 +320,10 @@ describe.skipIf(!url)('alcance real por vínculo contra PostgreSQL descartável 
     for (const v of coleta.vinculos.filter((x) => cenarios.get(x.membershipId)!.status === 'ACTIVE')) {
       const { c, valor } = await esperadoPelaReferencia(v);
       const real = v.respostas['sessao.areas'];
-      const esperado = (valor('sessao') ?? '').split(',').filter(Boolean).sort();
+      // As áreas novas (bloco 2 da etapa 3) saem em pares próprios, pela
+      // regra do piloto que cada uma repete no LEGADO.
+      const novas = Object.keys(AREAS_NOVAS).filter((area) => valor(`sessao.nova.${area}`) === 'sim');
+      const esperado = [...(valor('sessao') ?? '').split(',').filter(Boolean), ...novas].sort();
       if (!real.ok || JSON.stringify(real.resumo) !== JSON.stringify(esperado)) {
         divergencias.push(`${c.nome}: ${JSON.stringify(real.ok ? real.resumo : real)} esperado ${JSON.stringify(esperado)}`);
       }
