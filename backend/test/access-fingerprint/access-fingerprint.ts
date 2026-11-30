@@ -29,7 +29,7 @@
 import type { EntityManager } from 'typeorm';
 import { EstablishmentRole } from '../../src/entities/enums/establishment-role.enum.js';
 import { FeatureKey } from '../../src/entities/enums/feature-key.enum.js';
-import { Permission } from '../../src/entities/enums/permission.enum.js';
+import { Permission as PermissionDoPiloto } from './legacy/entities/enums/permission.enum.js';
 import { ENABLED_FEATURES_SQL } from '../../src/commercial/feature-areas.js';
 import type { AppointmentView } from '../../src/appointments/appointments.service.js';
 import type { AtendimentoResumido, ItemDoHistorico } from '../../src/consumers/consumer-profile.service.js';
@@ -483,11 +483,14 @@ export const PAPEIS: readonly EstablishmentRole[] = [
 ];
 export const SITUACOES: readonly SituacaoDoProfissional[] = ['sem', 'ativo', 'inativo'];
 
-/** Todas as permissões conhecidas: o enum e os dois catálogos (o enum
- * TypeScript não tem nove valores do banco; ver a dívida no plano). */
+/** Todas as permissões conhecidas: o enum do piloto (cópia congelada, 27
+ * valores) e os catálogos do gerente e do funcionário, que trazem os nove
+ * valores do banco que o enum do piloto não tinha. Não usa o enum vivo: o
+ * universo dos casos não acompanha mudanças nele (o teste "universo das
+ * permissões" fixa a lista). */
 export const TODAS_AS_PERMISSOES: readonly string[] = [
   ...new Set([
-    ...Object.values(Permission),
+    ...Object.values(PermissionDoPiloto),
     ...(dGerente.MANAGER_PERMISSIONS as readonly string[]),
     ...(aGerente.MANAGER_PERMISSIONS as readonly string[]),
     ...(dEquipe.STAFF_PERMISSIONS as readonly string[]),

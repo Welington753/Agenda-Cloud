@@ -4,9 +4,10 @@
 // importar as políticas de área; team/staff-access.ts as reexporta. Sem Nest,
 // sem banco e sem imports.
 
-/** Valores novos do enum `permission` (migrations TeamAccess1792886400000 e
- * ProfessionalCommissions1793491200000), fora do enum TypeScript, que espelha
- * a migration inicial. `COMISSOES_PROPRIAS_VISUALIZAR` libera só as PRÓPRIAS
+/** Valores do enum `permission` vindos das migrations TeamAccess1792886400000
+ * e ProfessionalCommissions1793491200000 (também no enum TypeScript
+ * `Permission`, que espelha o banco; esta lista explícita é que define o que
+ * se concede ao funcionário). `COMISSOES_PROPRIAS_VISUALIZAR` libera só as PRÓPRIAS
  * comissões (commissions/commission-access.ts); é separada de
  * `COMISSOES_VISUALIZAR`, que só restringe o dono. */
 export const STAFF_PERMISSIONS = [

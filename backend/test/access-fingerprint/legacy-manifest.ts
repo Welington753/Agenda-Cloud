@@ -10,6 +10,7 @@ export const LEGACY_MANIFEST: Readonly<Record<string, string>> = {
   'availability/availability-access.ts': '1a89d23388152eb23db8fd41d6a18ec1b7dfe93686e4428bfd1789fad7b463ac',
   'commissions/commission-access.ts': 'd0033b1ad0468ee7d3e08113500d086ba8cc58cba5e2a641bbd75fb46b20f608',
   'common/manager-permissions.ts': '881e6b880adf59572dab4f36a20a59a4614bafe0865cc048bec01975ab8c78df',
+  'entities/enums/permission.enum.ts': '0f41a1e2fdd275fccdd36abceaca9d2b1004f5b901fde76b2f02bafed89ef970',
   'consumers/consumer-access.ts': '91c4667fbfea5d6dea815f3144a045e2653e7cee9969526ffd281c4acaa5baff',
   'payments/payment-access.ts': '4d78f974f6c4c3afb533e9d413db71e73ed353093a1e863386a3743e26d23988',
   'professionals/professional-access.ts': '074b4ed0d5456e58a917af9f96d92c67854ccea9015ef436dd2b42cfffe9a716',

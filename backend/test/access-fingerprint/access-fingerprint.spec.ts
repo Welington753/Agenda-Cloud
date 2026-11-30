@@ -14,10 +14,12 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EstablishmentRole } from '../../src/entities/enums/establishment-role.enum.js';
+import { Permission } from '../../src/entities/enums/permission.enum.js';
 import {
   ACOES,
   CHAVES_DA_MUDANCA_DE_SERVICOS,
   MODULOS_COMPARADOS,
+  TODAS_AS_PERMISSOES,
   accessFingerprint,
   casosSorteados,
   gruposDeCasos,
@@ -71,7 +73,31 @@ describe('impressão geral: a referência congelada e o inventário', () => {
       return [arquivo, createHash('sha256').update(texto).digest('hex') === hash] as const;
     });
     expect(conferidos.filter(([, ok]) => !ok)).toEqual([]);
-    expect(conferidos.length).toBe(14);
+    expect(conferidos.length).toBe(15);
+  });
+
+  it('universo das permissões: fixo, do piloto e dos catálogos, e não acompanha o enum vivo', () => {
+    // Os 36 valores do enum `permission` do banco. O enum TypeScript do
+    // piloto tinha 27; os outros nove já entravam pelos catálogos do gerente e
+    // do funcionário. O alinhamento do enum vivo ao banco não muda os casos.
+    const BANCO = [
+      'AGENDAMENTO_CANCELAR', 'AGENDAMENTO_CRIAR', 'AGENDAMENTO_EDITAR', 'AGENDA_GERENCIAR', 'AGENDA_VISUALIZAR',
+      'ATENDIMENTO_PROPRIO_CONCLUIR', 'ATENDIMENTO_PROPRIO_FALTA', 'ATENDIMENTO_PROPRIO_INICIAR',
+      'COMISSOES_GERENCIAR', 'COMISSOES_PROPRIAS_VISUALIZAR', 'COMISSOES_VISUALIZAR', 'CONFIGURACOES_GERENCIAR',
+      'CONSUMIDORES_GERENCIAR', 'CONSUMIDORES_VISUALIZAR', 'DASHBOARD_VISUALIZAR', 'EQUIPE_GERENCIAR', 'EQUIPE_VISUALIZAR',
+      'ESTOQUE_GERENCIAR', 'ESTOQUE_VISUALIZAR', 'PERSONALIZACAO_GERENCIAR', 'PROFISSIONAIS_GERENCIAR',
+      'PROFISSIONAIS_VISUALIZAR', 'RECEBIMENTOS_ESTORNAR', 'RECEBIMENTOS_REGISTRAR', 'RECEBIMENTOS_VISUALIZAR',
+      'RELATORIOS_VISUALIZAR', 'SERVICOS_GERENCIAR', 'SERVICOS_VISUALIZAR', 'SOLICITACOES_TRATAR',
+      'SOLICITACOES_VISUALIZAR', 'VENDAS_ALTERAR_PRECO', 'VENDAS_CANCELAR', 'VENDAS_ESTORNAR_RECEBIMENTO',
+      'VENDAS_RECEBER', 'VENDAS_REGISTRAR', 'VENDAS_VISUALIZAR',
+    ];
+    expect(TODAS_AS_PERMISSOES).toEqual(BANCO);
+    // O enum vivo, alinhado ao banco, tem exatamente o mesmo conjunto.
+    expect(Object.values(Permission).sort()).toEqual(BANCO);
+    // A cópia congelada não reexporta o enum vivo.
+    const copia = readFileSync(path.join(AQUI, 'legacy/entities/enums/permission.enum.ts'), 'utf8');
+    expect(copia).not.toMatch(/export \*/);
+    expect(copia).not.toMatch(/ATENDIMENTO_PROPRIO|SOLICITACOES|RECEBIMENTOS|COMISSOES_PROPRIAS/);
   });
 
   it('todo arquivo *-access.ts de src/ está na comparação ou fora dela com motivo', () => {
