@@ -28,10 +28,20 @@ interface Registro {
 const wheresDeServico: Registro[] = [];
 
 class FakeManager {
-  /** Só a validade e o recurso do plano (commercial-gate.ts). */
-  async query(sql: string): Promise<unknown[]> {
+  /** Confirmação do dono por vínculo GERENTE (`permissions_confirmed_at`). */
+  confirmados = new Set<string>();
+  /** Quantas vezes a confirmação foi lida (só gerente com concessão a lê). */
+  leiturasDaConfirmacao = 0;
+
+  /** A validade e o recurso do plano (commercial-gate.ts) e a confirmação do
+   * gerente (common/tenant-authorization.ts). */
+  async query(sql: string, params: unknown[] = []): Promise<unknown[]> {
     const comercial = commercialQueryFake(sql);
     if (comercial) return comercial;
+    if (sql.startsWith('SELECT permissions_confirmed_at IS NOT NULL AS confirmed FROM memberships')) {
+      this.leiturasDaConfirmacao++;
+      return [{ confirmed: this.confirmados.has(params[0] as string) }];
+    }
     throw new Error(`Consulta inesperada no teste: ${sql}`);
   }
 
@@ -108,6 +118,7 @@ function montar(opcoes: {
   statusTenantA?: TenantStatus;
   semMembership?: boolean;
   overrides?: Registro[];
+  confirmado?: boolean;
 } = {}) {
   const manager = new FakeManager(
     [
@@ -130,6 +141,7 @@ function montar(opcoes: {
     [servico('service_a1', TENANT_A), servico('service_b1', TENANT_B)],
   );
 
+  if (opcoes.confirmado) manager.confirmados.add('membership_a');
   const dataSource = { manager } as unknown as DataSource;
   return { manager, servicos: new ServicesService(dataSource) };
 }
@@ -199,6 +211,77 @@ describe('autorização por requisição', () => {
     await expect(
       servicos.reactivate(USUARIO_DONO, TENANT_A, 'service_a1'),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+describe('gerente: as concessões gravadas só valem depois da confirmação do dono', () => {
+  const concedido = (...permissoes: Permission[]) =>
+    permissoes.map((permission) => ({
+      tenantId: TENANT_A,
+      membershipId: 'membership_a',
+      permission,
+      mode: PermissionMode.GRANTED,
+    }));
+  const novo = {
+    name: 'Novo',
+    shortDescription: '',
+    priceCents: null,
+    priceVisible: true,
+    durationMinutes: 30,
+    bufferAfterMinutes: 0,
+    modality: ServiceModality.IN_PERSON,
+    activeInPublicBooking: true,
+    requiresManualConfirmation: false,
+  };
+
+  it('não confirmado, com ver e gerenciar gravados: 403 em consultar e em cada escrita, sem gravar nada', async () => {
+    const { manager, servicos } = montar({
+      role: EstablishmentRole.GERENTE,
+      overrides: concedido(Permission.SERVICOS_VISUALIZAR, Permission.SERVICOS_GERENCIAR),
+    });
+    const antes = JSON.stringify(manager.services);
+    await expect(servicos.list(USUARIO_DONO, TENANT_A)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(servicos.create(USUARIO_DONO, TENANT_A, novo)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(servicos.update(USUARIO_DONO, TENANT_A, 'service_a1', { name: 'Editado' })).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(servicos.deactivate(USUARIO_DONO, TENANT_A, 'service_a1')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(servicos.reactivate(USUARIO_DONO, TENANT_A, 'service_a1')).rejects.toBeInstanceOf(ForbiddenException);
+    expect(JSON.stringify(manager.services)).toBe(antes);
+    expect(wheresDeServico).toEqual([]);
+  });
+
+  it('confirmado, com as mesmas concessões: consulta e gerencia', async () => {
+    const { manager, servicos } = montar({
+      role: EstablishmentRole.GERENTE,
+      confirmado: true,
+      overrides: concedido(Permission.SERVICOS_VISUALIZAR, Permission.SERVICOS_GERENCIAR),
+    });
+    await expect(servicos.list(USUARIO_DONO, TENANT_A)).resolves.toHaveLength(1);
+    await expect(servicos.create(USUARIO_DONO, TENANT_A, novo)).resolves.toMatchObject({ name: 'Novo', active: true });
+    await expect(servicos.deactivate(USUARIO_DONO, TENANT_A, 'service_a1')).resolves.toMatchObject({ active: false });
+    expect(manager.leiturasDaConfirmacao).toBe(3);
+  });
+
+  it('confirmado só com a consulta: consulta, mas não gerencia', async () => {
+    const { servicos } = montar({
+      role: EstablishmentRole.GERENTE,
+      confirmado: true,
+      overrides: concedido(Permission.SERVICOS_VISUALIZAR),
+    });
+    await expect(servicos.list(USUARIO_DONO, TENANT_A)).resolves.toHaveLength(1);
+    await expect(servicos.create(USUARIO_DONO, TENANT_A, novo)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('dono, recepcionista e profissional não dependem da confirmação (nem a leem)', async () => {
+    const dono = montar();
+    await expect(dono.servicos.list(USUARIO_DONO, TENANT_A)).resolves.toHaveLength(1);
+    for (const role of [EstablishmentRole.RECEPCIONISTA, EstablishmentRole.PROFISSIONAL]) {
+      const outro = montar({ role, overrides: concedido(Permission.SERVICOS_VISUALIZAR, Permission.SERVICOS_GERENCIAR) });
+      await expect(outro.servicos.list(USUARIO_DONO, TENANT_A)).rejects.toBeInstanceOf(ForbiddenException);
+      expect(outro.manager.leiturasDaConfirmacao).toBe(0);
+    }
+    expect(dono.manager.leiturasDaConfirmacao).toBe(0);
   });
 });
 

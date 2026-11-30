@@ -593,9 +593,9 @@ O protótipo ainda mostra a versão anterior destes pontos. Ele não foi alterad
 
 ## Estado e retomada
 
-Atualizado em 27/11/2026, depois do merge do #161.
+Atualizado em 30/11/2026, depois do merge do #162 e da abertura do PR da confirmação do gerente em Serviços.
 
-A etapa 1 sai em PRs, um por área, sem mudança de comportamento. Cada PR parte da integração depois que o anterior foi mesclado.
+A etapa 1 sai em PRs, um por área, sem mudança de comportamento. Cada PR parte da integração depois que o anterior foi mesclado. A única mudança intencional de acesso da etapa é a correção de Serviços, em PR próprio.
 
 | PR | Branch | Situação | Worktree local |
 |---|---|---|---|
@@ -607,7 +607,8 @@ A etapa 1 sai em PRs, um por área, sem mudança de comportamento. Cada PR parte
 | #159 Serviços e Profissionais | `refactor/permissoes-base-servicos-profissionais` | mesclado em 27/11/2026 como `7fec4f4` (head `c53bc67`, CI 46025123574) | `C:/wt/perm-servicos` |
 | #160 Comissões | `refactor/permissoes-base-comissoes` | mesclado em 27/11/2026 como `251dc99` (head `d08df30`, CI 46029077799, verde na segunda tentativa) | `C:/wt/perm-comissoes` |
 | #161 Equipe e agenda própria | `refactor/permissoes-base-equipe` | mesclado em 27/11/2026 como `57d692e` (head `31ddcca`) | `C:/wt/perm-equipe` |
-| Comparação geral de acessos | `test/permissoes-impressao-geral` | aberto para revisão, base `integration/nestjs-typeorm-frontend` (`57d692e`); head e CI no PR | `C:/wt/perm-impressao` |
+| #162 Comparação geral de acessos | `test/permissoes-impressao-geral` | mesclado em 30/11/2026 como `4691e43` (head `83955b8`, CI 46402770862) | `C:/wt/perm-impressao` |
+| Confirmação do gerente em Serviços | `fix/servicos-confirmacao-gerente` | aberto para revisão, base `integration/nestjs-typeorm-frontend` (`4691e43`); não mesclar sem revisão; head e CI no PR | `C:/wt/servicos-confirmacao` |
 
 As worktrees têm `node_modules` como junções para `C:/wt/vendas-pr4`; isso só existe neste computador. As branches dos PRs mesclados continuam no remoto. A referência local `backup/permissoes-base-estoque-450cd2f` (em `C:/wt/perm-estoque`) guarda o head anterior ao rebase do Estoque.
 
@@ -900,9 +901,16 @@ A primeira tentativa do CI falhou em `tests/browser/estoque-flow.spec.ts:107`:
 
   Tudo passou. Nenhum teste com banco foi acrescentado: as ações próprias do gerente usam o mesmo caminho de `resolveStaffAccess` que o funcionário, já coberto ação por ação. A recusa do gerente não confirmado está no teste de comissões do #160. O resultado do CI no head fica registrado no PR.
 
-### PR da comparação geral de acessos
+### Mesclado: #162 (comparação geral de acessos)
 
 Só testes e um roteiro; nenhum arquivo de `src/` muda.
+
+- **Revisão (30/11/2026):**
+  - a referência é independente do código atual: as 14 cópias de `legacy/` foram conferidas byte a byte com `8f71335`. Do código vivo, a referência só usa os valores dos enums e `commercial/feature-areas.ts`, que não muda desde `8f71335`;
+  - a cobertura inclui as 36 ações por rota, o alcance (todos, próprio, nova venda, venda própria ou de outra pessoa), os campos e totais da agenda, da consulta de horários e do histórico, as áreas da sessão, o portal e o que o dono concede ao gerente e ao funcionário;
+  - correções feitas antes do merge (`83955b8`): o roteiro do ensaio foi reescrito em português, como os outros. O comentário da cópia parcial `legacy/common/tenant-authorization.ts` agora registra a única diferença de tipo, e o roteiro registra a conferência das saídas.
+- **Evidências do ensaio:** as três saídas em `%USERPROFILE%\AgendaCloud-operacoes\ensaio-alcance-permissoes-2026-11-27` têm o mesmo conteúdo. Só o comparador foi reexecutado (as APIs não rodaram de novo): zero diferença entre `8f71335` e `57d692e`, a repetição sai idêntica, e uma mutação sintética numa cópia temporária deu 1 diferença. A mutação do ensaio é anterior à queda de energia e não foi repetida. As saídas não registram o código que as gerou; isso está anotado no roteiro.
+- **Merge:** CI 46402770862 verde no head `83955b8`; Auto-Deploy dos dois serviços conferido desligado; commit de merge `4691e43` com `[skip render]`.
 
 - **Feito:**
   - `backend/test/access-fingerprint/`: impressão geral (`accessFingerprint`) de todas as áreas juntas. A referência é a cópia byte a byte das políticas do piloto (`8f71335`) em `legacy/`, conferida por hash; `backend/.prettierignore` impede que a formatação altere essas cópias.
@@ -915,9 +923,43 @@ Só testes e um roteiro; nenhum arquivo de `src/` muda.
 - **Ensaio na cópia (27/11/2026):** backup `pre-mig27-26-backup-2026-11-26T15-37-35Z` restaurado em PostgreSQL 17.12 com TLS e levado às 28 migrations. `8f71335` contra `57d692e`: 4 vínculos (3 donos e 1 profissional), 18 consultas por vínculo, zero diferença e nenhuma tabela alterada; a repetição do "depois" saiu idêntica. As saídas ficam em `%USERPROFILE%\AgendaCloud-operacoes\ensaio-alcance-permissoes-2026-11-27`, fora do repositório. A cópia é anterior à publicação de Vendas: não tem gerente, recepcionista nem venda. Para eles a prova é o `db-e2e` com dados fictícios. Um ensaio com dados atuais exige um backup novo, não autorizado nesta rodada; fica com o ensaio da etapa 2.
 - **Testes executados localmente** (refeitos depois da queda de energia de 27/11, no mesmo código): `access-fingerprint.spec.ts` (24 testes); `alcance-real-postgres` com `pilot-team-manager-check` num PostgreSQL 18 descartável com TLS e banco novo, duas passadas seguidas no mesmo banco (7 testes cada, o spec da cópia pulado); `npm run typecheck`, `tsc -p tsconfig.build.json` e `npm run lint`. O comparador foi rodado de novo sobre as saídas guardadas do ensaio: zero diferença.
 
+### PR da confirmação do gerente em Serviços
+
+A correção da inconsistência registrada no #159. É a única mudança intencional de acesso da etapa 1.
+
+- **Feito:**
+  - `services/services.service.ts`: o `resolveAuthorizedTenant` privado delega ao comum (`common/tenant-authorization.ts`), com `canViewServices`/`canManageServices`, a mesma mensagem do 403 (agora exportada como `SERVICES_FORBIDDEN_MESSAGE`) e sem recurso próprio. A ordem das checagens e as mensagens são as mesmas: 404 sem vínculo, 403 com vínculo suspenso, 404 com o estabelecimento inutilizável, depois a validade comercial e a política. O que muda é que a política recebe os ajustes que valem (`effectiveOverrides`). As políticas, o SQL e as buscas por `{ id, tenantId }` não mudaram.
+  - O gerente não confirmado com `SERVICOS_*` gravado passa a receber 403 em consultar, cadastrar, alterar, desativar e reativar. Dono, recepcionista, profissional e gerente confirmado ficam como estavam.
+  - `test/services-manager-postgres.db-e2e-spec.ts` (novo), pelas rotas HTTP reais:
+    - o gerente não confirmado é recusado nas cinco operações, e as linhas de serviço ficam idênticas (md5 de todas as colunas);
+    - depois da confirmação do dono pela tela de Equipe, a mesma sessão opera, e as linhas gravadas são conferidas;
+    - o gerente confirmado sem a concessão é recusado nas cinco operações; só com a consulta, consulta e não escreve;
+    - dono e gerente confirmado com as concessões seguem operando;
+    - isolamento: o gerente de A recebe 404 nas rotas de B e com ids de B pelas rotas de A, e o gerente antigo de B recebe 404 em A e 403 em B;
+    - o levantamento dos acessos afetados é conferido com a política.
+
+    O gerente não confirmado é o único dado semeado direto no banco, porque a tela atual sempre confirma. No fim, os gerentes são suspensos e perdem as concessões antes da remoção de todos os dados do spec.
+  - Comparação geral: **a referência congelada não mudou**.
+    - Ela passou a registrar a entrada da rota de serviços do piloto (`ENTRADA_DO_PILOTO`, ajustes gravados).
+    - O código atual é comparado com `implementacaoReferenciaCorrigida()`, a referência mais a mudança intencional.
+    - Um teste exige que a referência e a corrigida difiram só em `servicos.ver:todos` e `servicos.gerenciar:todos`, só no gerente não confirmado com a concessão gravada, e só de "sim" para "não".
+    - O mutante antigo de Serviços deu lugar a dois: a rota lendo de novo os ajustes gravados, e só a escrita lendo assim.
+    - Uma guarda nova lista quem lê `membership_permission_overrides` direto, com o motivo; `services/services.service.ts` não pode estar entre eles.
+    - `alcance-real-postgres` confere as respostas com a referência corrigida e exige que, contra o piloto, só a consulta de serviços do gerente não confirmado mude.
+  - `services.service.spec.ts` ganhou os casos da confirmação. `services-professionals-access.equivalence.spec.ts` perdeu os pares da rota com ajustes gravados, e o teste da regra antiga virou o teste da mudança intencional.
+  - O código anterior foi restaurado localmente: 8 testes falharam (2 HTTP, 2 do alcance real, 2 unitários e 2 guardas). Com a correção, passam.
+- **Levantamento dos acessos afetados:** a consulta `docs/runbooks/consultas/impacto-servicos-gerente-somente-leitura.sql` é só leitura e lista quem perde a consulta e quem perde a gestão. Ela mostra só ids, slug e marcas, e inclui os vínculos suspensos.
+  - **Execução em 30/11/2026:** rodou na cópia local restaurada do backup `pre-mig27-26-backup-2026-11-26T15-37-35Z` (dados até 26/11/2026 15:37 UTC, PostgreSQL 17.12 descartável com TLS, SHA-256 do dump conferido). O resultado foi nenhum gerente e nenhum afetado. A saída ficou em `%USERPROFILE%\AgendaCloud-operacoes\levantamento-servicos-gerente-2026-11-30`, e a cópia foi apagada depois.
+  - **Não é leitura do piloto atual:** a cópia é anterior à publicação de Vendas, e pode haver gerentes hoje.
+  - **Antes de publicar:** rodar a consulta numa cópia restaurada de um backup novo (não autorizado nesta rodada) e avisar cada dono afetado para confirmar as permissões na tela de Equipe.
+- **Testes executados localmente:**
+  - `npm run test` do backend: 165 arquivos, 2.434 testes;
+  - `test:e2e` de serviços, `npm run typecheck`, `tsc -p tsconfig.build.json` e `npm run lint`;
+  - `test:db-e2e` completo num PostgreSQL 18 descartável com TLS e banco novo: 51 arquivos e 552 testes (1 pulado, a coleta da cópia), e uma segunda passada no mesmo banco.
+
 ### Resto da etapa 1
 
-- **Pendência de autorização em Serviços (PR próprio, antes da publicação do lote):** fazer a rota de serviços aplicar a confirmação do gerente, como as outras áreas, de preferência passando pelo `resolveAuthorizedTenant` comum (mantendo o 404 sem vínculo, o 403 de vínculo suspenso, a situação do estabelecimento e o acesso comercial sem recurso próprio). O PR leva teste pela rota real contra PostgreSQL descartável: gerente não confirmado com `GRANTED` gravado recebe 403 em consultar e em cada escrita, e passa depois da confirmação. Também avalia os acessos afetados: os gerentes não confirmados com concessão de serviços gravada no piloto perdem o acesso pela API, o que deve ser conferido e comunicado antes da publicação. Os outros leitores dos ajustes sem `effectiveOverrides` foram conferidos e não têm o mesmo problema: `team/team-authorization.ts` e os avisos de reserva (`push/push-dispatcher.ts`) decidem só pelo dono.
+- **Confirmação do gerente em Serviços:** em PR próprio (acima), aberto para revisão. Os outros leitores dos ajustes sem `effectiveOverrides` foram conferidos e não têm o mesmo problema: `team/team-authorization.ts` e os avisos de reserva (`push/push-dispatcher.ts`) decidem só pelo dono, e a guarda nova da comparação geral registra cada leitor.
 - **Dívida do enum `Permission` (tratar antes de implantar o modelo individual):** o enum TypeScript não tem nove valores que o enum `permission` do PostgreSQL tem (`ATENDIMENTO_PROPRIO_INICIAR`, `…_CONCLUIR`, `…_FALTA`, `SOLICITACOES_VISUALIZAR`, `SOLICITACOES_TRATAR`, `RECEBIMENTOS_VISUALIZAR`, `…_REGISTRAR`, `…_ESTORNAR` e `COMISSOES_PROPRIAS_VISUALIZAR`; detalhes em "`Permission` e as permissões de recebimentos"). Não é acrescentado de passagem em nenhum PR de conversão: completar o enum muda o que `Object.values(Permission)` devolve em tempo de execução, e a correção precisa examinar junto esses usos (hoje em specs de equivalência, `enums.spec.ts`, `tenant-effective-access.spec.ts` e `commission-access.spec.ts`), as listas de concessão (`TEAM_PERMISSIONS`, `EFFECTIVE_TENANT_PERMISSIONS`), as restrições do dono pelo portal e a coluna tipada da entidade `MembershipPermissionOverride`.
 - **Tempo do CI (diagnóstico de 27/11/2026, sem mudança no workflow):** o `test-frontend-auth.yml` é um job só, em série, de 16 a 22 minutos.
   - **Etapas:** a espera na fila é de 2 s. A preparação (checkout, Node, `npm ci` dos dois projetos e PostgreSQL com TLS) leva de 1 a 1,5 minuto; tipos, lint e testes unitários e HTTP, de 1,5 a 2,3 minutos; o build do backend e do web, de 30 a 45 s.
@@ -932,4 +974,5 @@ Só testes e um roteiro; nenhum arquivo de `src/` muda.
     - um limite de tempo menor nas capturas, para uma captura travada falhar em segundos e não em 5 minutos, sem retry.
 
     Com jobs separados, a repetição refaz só o job que falhou. Nenhum teste é removido e nenhum retry é aumentado.
-- **Próximo passo concreto:** revisar e mesclar o PR da comparação geral de acessos, que fecha a etapa 1. Depois, cada um num PR próprio, a partir da integração: a correção da confirmação do gerente na rota de serviços (antes da publicação do lote; ela vai reprovar o mutante de Serviços da comparação geral, que deve ser trocado pela regra nova no mesmo PR) e a dívida do enum `Permission` (antes do modelo individual).
+- **Próximo passo concreto:** revisar o PR da confirmação do gerente em Serviços e, aprovado, mesclá-lo com o CI verde no head final. Depois, em PR próprio a partir da integração, a dívida do enum `Permission` (antes do modelo individual). Antes de publicar o lote, rodar o levantamento dos acessos afetados numa cópia de um backup novo.
+- **Só neste computador:** as worktrees `C:/wt/perm-impressao` e `C:/wt/servicos-confirmacao` (junções de `node_modules` para `C:/wt/vendas-pr4`), as saídas do ensaio e do levantamento em `%USERPROFILE%\AgendaCloud-operacoes` e os backups. O cluster descartável desta rodada fica no scratchpad da sessão e se perde com ele.

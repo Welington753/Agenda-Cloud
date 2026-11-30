@@ -172,7 +172,6 @@
   "common/access-evaluation.ts#effectiveAccess"
  ],
  "services/services.service.ts": [
-  "auth/tenant-access.ts#isTenantUsableForSession",
   "services/service-access.ts#canManageServices",
   "services/service-access.ts#canViewServices"
  ],

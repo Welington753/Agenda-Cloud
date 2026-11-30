@@ -4,6 +4,11 @@
 // aqui as áreas são comparadas juntas, com a referência sendo a cópia byte a
 // byte do código do piloto (`legacy/`), e o inventário reprova política,
 // constante ou consumidor novo que fique fora da comparação.
+//
+// Única mudança intencional depois do piloto: a rota de serviços aplica a
+// confirmação do gerente. A referência congelada não muda; o código atual é
+// comparado com ela MAIS essa mudança (`implementacaoReferenciaCorrigida`), e
+// um teste próprio exige que a diferença entre as duas seja exatamente essa.
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -11,12 +16,14 @@ import { fileURLToPath } from 'node:url';
 import { EstablishmentRole } from '../../src/entities/enums/establishment-role.enum.js';
 import {
   ACOES,
+  CHAVES_DA_MUDANCA_DE_SERVICOS,
   MODULOS_COMPARADOS,
   accessFingerprint,
   casosSorteados,
   gruposDeCasos,
   implementacaoAntes,
   implementacaoDepois,
+  implementacaoReferenciaCorrigida,
   type Cenario,
   type Implementacao,
   type ModuloComparado,
@@ -40,7 +47,7 @@ function diferenca(antes: readonly string[], depois: readonly string[]): string 
 }
 
 async function compararTodos(depois: Implementacao, casos: Iterable<Cenario>): Promise<{ total: number; diferentes: string[] }> {
-  const antes = implementacaoAntes();
+  const antes = implementacaoReferenciaCorrigida();
   const diferentes: string[] = [];
   let total = 0;
   for (const caso of casos) {
@@ -150,6 +157,40 @@ describe('impressão geral: a referência congelada e o inventário', () => {
     expect(novas).toEqual([]);
   });
 
+  it('quem lê os ajustes gravados direto do banco é só quem está registrado (a rota de serviços não lê mais)', () => {
+    // Ler a tabela fora de `resolveAuthorizedTenant` é como a rota de serviços
+    // do piloto escapava da confirmação do gerente. Cada leitor tem o motivo.
+    const REGISTRADOS: Readonly<Record<string, string>> = {
+      'common/tenant-authorization.ts': 'a prova comum: effectiveOverrides antes da política',
+      'auth/session-areas.ts': 'áreas da sessão: effectiveOverrides (sessao na impressão)',
+      'auth/testing/in-memory-data-source.ts': 'banco em memória dos testes HTTP',
+      'accounts/accounts-admin.service.ts': 'portal: grava e lista as restrições do dono',
+      'accounts/accounts-directory.service.ts': 'portal: effectiveOverrides (portal.acesso na impressão)',
+      'push/booking-alerts.repository.ts': 'avisos de solicitação: só os DENIED (negadas na impressão)',
+      'team/my-agenda.service.ts': 'agenda própria: effectiveOverrides (agenda.*:propria na impressão)',
+      'team/staff-accounts.service.ts': 'equipe: grava as concessões da conta criada',
+      'team/team-authorization.ts': 'equipe: só o dono gerencia (canManageTeam com os ajustes do dono)',
+      'team/team.service.ts': 'equipe: grava concessões e lista as efetivas com effectiveOverrides',
+    };
+    const leitores: string[] = [];
+    const andar = (dir: string) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) {
+          if (!['entities', 'migrations'].includes(e.name)) andar(p);
+          continue;
+        }
+        if (!p.endsWith('.ts') || p.endsWith('.spec.ts')) continue;
+        if (/\bMembershipPermissionOverride\b|membership_permission_overrides/.test(readFileSync(p, 'utf8'))) {
+          leitores.push(path.relative(SRC, p).split(path.sep).join('/'));
+        }
+      }
+    };
+    andar(SRC);
+    expect(leitores.sort()).toEqual(Object.keys(REGISTRADOS).sort());
+    expect(leitores).not.toContain('services/services.service.ts');
+  });
+
   it('os consumidores das políticas em src/ são os registrados', () => {
     const esperado = JSON.parse(readFileSync(path.join(AQUI, 'consumidores-das-politicas.json'), 'utf8')) as Record<
       string,
@@ -196,7 +237,58 @@ function consumidoresDasPoliticas(): Record<string, string[]> {
 
 // ------------------------------------------------------------- comparação
 
-describe('impressão geral: antes e depois iguais em todas as superfícies', () => {
+describe('impressão geral: a única mudança intencional (confirmação do gerente em Serviços)', () => {
+  it('a referência corrigida difere do piloto só em ver e gerenciar serviços, só no gerente não confirmado com a concessão gravada, e de sim para não', async () => {
+    const piloto = implementacaoAntes();
+    const corrigida = implementacaoReferenciaCorrigida();
+    const fora: string[] = [];
+    let mudaram = 0;
+    for (const caso of [...soCasos(), ...casosSorteados(SEMENTE, SORTEADOS)]) {
+      const a = await accessFingerprint(piloto, caso);
+      const c = await accessFingerprint(corrigida, caso);
+      expect(c.length).toBe(a.length);
+      for (let i = 0; i < a.length; i++) {
+        if (a[i] === c[i]) continue;
+        const chave = a[i].slice(0, a[i].indexOf('='));
+        const concedida = (p: string) => caso.gravados.some((o) => o.permission === p && o.mode === 'GRANTED');
+        const esperado =
+          CHAVES_DA_MUDANCA_DE_SERVICOS.includes(chave) &&
+          caso.role === EstablishmentRole.GERENTE &&
+          !caso.confirmado &&
+          concedida('SERVICOS_VISUALIZAR') &&
+          a[i] === `${chave}=sim` &&
+          c[i] === `${chave}=nao`;
+        if (esperado) mudaram++;
+        else if (fora.length < 5) fora.push(`${caso.rotulo}: ${a[i]} -> ${c[i]}`);
+      }
+    }
+    expect(fora).toEqual([]);
+    expect(mudaram).toBeGreaterThan(0);
+  }, 180_000);
+
+  it('o piloto deixava o gerente não confirmado com ver e gerenciar gravados operar serviços; agora não, e depois da confirmação sim', async () => {
+    const gravados = [
+      { permission: 'SERVICOS_VISUALIZAR', mode: 'GRANTED' as const },
+      { permission: 'SERVICOS_GERENCIAR', mode: 'GRANTED' as const },
+    ];
+    const caso = (confirmado: boolean): Cenario => ({
+      role: EstablishmentRole.GERENTE,
+      confirmado,
+      profissional: 'sem',
+      gravados,
+      recursos: new Set(),
+      haVendas: false,
+      rotulo: '',
+    });
+    const servicos = async (impl: Implementacao, confirmado: boolean) =>
+      (await accessFingerprint(impl, caso(confirmado))).filter((p) => p.startsWith('servicos.'));
+    expect(await servicos(implementacaoAntes(), false)).toEqual(['servicos.ver:todos=sim', 'servicos.gerenciar:todos=sim']);
+    expect(await servicos(implementacaoDepois(), false)).toEqual(['servicos.ver:todos=nao', 'servicos.gerenciar:todos=nao']);
+    expect(await servicos(implementacaoDepois(), true)).toEqual(['servicos.ver:todos=sim', 'servicos.gerenciar:todos=sim']);
+  });
+});
+
+describe('impressão geral: depois igual à referência (com a mudança intencional) em todas as superfícies', () => {
   it('os grupos de casos (papéis, confirmação, profissional, ajustes e recursos)', async () => {
     const porGrupo = new Map<string, number>();
     const casos: Cenario[] = [];
@@ -282,11 +374,11 @@ describe('impressão geral: mutantes apanhados', () => {
         r === EstablishmentRole.DONO ? true : politica(r, o),
       );
     },
-    'serviços passam a aplicar a confirmação (a correção pendente não entra aqui)': (i) => {
-      const politica = original(i, 'services/service-access.ts', 'canViewServices');
-      trocar(i, 'services/service-access.ts', 'canViewServices', (r, o) =>
-        politica(r, r === EstablishmentRole.GERENTE ? [] : o),
-      );
+    'serviços voltam a ler os ajustes gravados, sem a confirmação (a rota do piloto)': (i) => {
+      i.entradaDaRota = { 'servicos.ver:todos': 'gravados', 'servicos.gerenciar:todos': 'gravados' };
+    },
+    'serviços gerenciados com a confirmação ignorada só na escrita': (i) => {
+      i.entradaDaRota = { 'servicos.gerenciar:todos': 'gravados' };
     },
     'receber venda de outra pessoa sem a consulta geral': (i) => {
       const politica = original(i, 'sales/sales-access.ts', 'canReceiveSale');
@@ -357,7 +449,7 @@ describe('impressão geral: mutantes apanhados', () => {
   it.each(Object.keys(MUTANTES))('%s', async (nome) => {
     const casos = [...soCasos()].filter((_, i) => i % 5 === 0).concat([...casosSorteados(SEMENTE, 500)]);
     let apanhado = false;
-    const antes = implementacaoAntes();
+    const antes = implementacaoReferenciaCorrigida();
     const depois = mutante(MUTANTES[nome]);
     for (const caso of casos) {
       if (diferenca(await accessFingerprint(antes, caso), await accessFingerprint(depois, caso))) {
