@@ -619,7 +619,7 @@ A etapa 1 sai em PRs, um por área, sem mudança de comportamento. Cada PR parte
 | #163 Confirmação do gerente em Serviços | `fix/servicos-confirmacao-gerente` | mesclado em 30/11/2026 como `b64771a` (head `fa86a45`, CI 46407342628) | `C:/wt/servicos-confirmacao` |
 | #164 Enum `Permission` alinhado ao banco | `fix/enum-permission-alinhado` | mesclado em 30/11/2026 como `deb5c1c` (head `0770be9`, CI 46415714397 e 46415714273) | `C:/wt/enum-permission` |
 | #165 Etapa 2: migrations das permissões | `feat/permissoes-modelo-base` | mesclado em 30/11/2026 como `50ea7a7` (head `956ea1c`, CI 46429392631, verde na segunda tentativa, e 46429392380) | `C:/wt/perm-modelo` |
-| Etapa 3, bloco 1: avaliação LEGADO/INDIVIDUAL | `feat/permissoes-avaliacao-individual` | aberto para revisão, base `integration/nestjs-typeorm-frontend` (`50ea7a7`); não mesclar sem revisão; head e CI no PR | `C:/wt/perm-avaliacao` |
+| #166 Etapa 3, bloco 1: avaliação LEGADO/INDIVIDUAL | `feat/permissoes-avaliacao-individual` | aberto para revisão, base `integration/nestjs-typeorm-frontend` (`50ea7a7`); não mesclar sem revisão; head e CI no PR | `C:/wt/perm-avaliacao` |
 
 As worktrees têm `node_modules` como junções para `C:/wt/vendas-pr4`, exceto `C:/wt/enum-permission`, com `npm ci` próprio no backend, e `C:/wt/perm-modelo` e `C:/wt/perm-avaliacao`, cujo `backend/node_modules` é junção para o de `C:/wt/enum-permission` (a raiz de `C:/wt/perm-avaliacao` aponta para `C:/wt/vendas-pr4`); isso só existe neste computador. As branches dos PRs mesclados continuam no remoto. A referência local `backup/permissoes-base-estoque-450cd2f` (em `C:/wt/perm-estoque`) guarda o head anterior ao rebase do Estoque.
 
@@ -1025,7 +1025,7 @@ Só a base de banco e o marcador do modelo, conforme a seção 5.1. Nenhuma tela
   - `npm run typecheck`, `tsc -p tsconfig.build.json` e `npm run lint` limpos.
 - **Pendente antes de publicar a etapa 2:** o ensaio da 29 e da 30 numa cópia restaurada de um backup novo (seção 5.5), com a impressão e o alcance real antes e depois e a aplicação anterior rodando sobre a cópia migrada, e o roteiro de publicação com esse ensaio e as contagens de retorno acima. Backup novo e acesso ao banco real dependem de autorização.
 
-### Etapa 3, bloco 1: avaliação LEGADO/INDIVIDUAL no servidor (PR aberto)
+### Etapa 3, bloco 1: avaliação LEGADO/INDIVIDUAL no servidor (#166, aberto)
 
 A API passa a avaliar cada vínculo pelo modelo dele. Nenhuma rota ou tela converte um vínculo, e nenhuma tela muda. Em produção, todos os vínculos continuam LEGADO, com o mesmo acesso de hoje. O modelo INDIVIDUAL só é exercitado pelos testes, que marcam `access_model` por SQL. **O modelo não está pronto para uso:** a conversão continua bloqueada até o bloco 2 (abaixo).
 
@@ -1140,5 +1140,5 @@ A API passa a avaliar cada vínculo pelo modelo dele. Nenhuma rota ou tela conve
     - um limite de tempo menor nas capturas, para uma captura travada falhar em segundos e não em 5 minutos, sem retry.
 
     Com jobs separados, a repetição refaz só o job que falhou. Nenhum teste é removido e nenhum retry é aumentado.
-- **Próximo passo concreto:** revisar o PR do bloco 1 da etapa 3 (avaliação no servidor) e, aprovado, mesclá-lo com o CI verde no head final. Depois, o bloco 2 descrito acima, que é o primeiro a gravar `access_model`. **Pendência antes de publicar o lote:** rodar o levantamento dos gerentes afetados pela correção de Serviços (`docs/runbooks/consultas/impacto-servicos-gerente-somente-leitura.sql`) numa cópia restaurada de um backup novo; o resultado do backup de 26/11 não representa o piloto atual. Backup novo e acesso ao banco real dependem de autorização.
+- **Próximo passo concreto:** revisar o #166 (bloco 1 da etapa 3, avaliação no servidor) e, aprovado, mesclá-lo com o CI verde no head final. Depois, o bloco 2 descrito acima, que é o primeiro a gravar `access_model`. **Pendência antes de publicar o lote:** rodar o levantamento dos gerentes afetados pela correção de Serviços (`docs/runbooks/consultas/impacto-servicos-gerente-somente-leitura.sql`) numa cópia restaurada de um backup novo; o resultado do backup de 26/11 não representa o piloto atual. Backup novo e acesso ao banco real dependem de autorização.
 - **Só neste computador:** as worktrees `C:/wt/perm-impressao`, `C:/wt/servicos-confirmacao` (junções de `node_modules` para `C:/wt/vendas-pr4`), `C:/wt/enum-permission`, `C:/wt/perm-modelo` e `C:/wt/perm-avaliacao`, as saídas do ensaio e do levantamento em `%USERPROFILE%\AgendaCloud-operacoes` e os backups. O cluster descartável desta rodada fica no scratchpad da sessão e se perde com ele.
