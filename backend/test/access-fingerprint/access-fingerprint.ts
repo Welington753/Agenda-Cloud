@@ -16,8 +16,11 @@
 // Entrada de cada rota, como no código real:
 // - `valem`: ajustes depois de `effectiveOverrides` (gerente não confirmado
 //   sem nenhum `GRANTED`), o que `resolveAuthorizedTenant` entrega;
-// - `gravados`: os ajustes sem a confirmação. Só a rota de serviços lê assim
-//   (services.service.ts, pendência registrada no plano, preservada aqui);
+// - `gravados`: os ajustes sem a confirmação. No piloto (8f71335), a rota de
+//   serviços lia assim (prova própria em services.service.ts). A referência
+//   congelada guarda isso em `ENTRADA_DO_PILOTO`; o código atual passa por
+//   `resolveAuthorizedTenant` (`valem`). É a única mudança intencional:
+//   `implementacaoReferenciaCorrigida` é a referência com ela e nada mais;
 // - `negadas`: só os `DENIED`, como o despachante dos avisos de solicitação.
 //
 // Fora da impressão, porque não mudaram na refatoração e são conferidos pelos
@@ -92,6 +95,7 @@ export interface Cenario {
 }
 
 type Modulo = Record<string, unknown>;
+export type Entrada = 'valem' | 'gravados' | 'negadas';
 type Politica = (role: EstablishmentRole, overrides: readonly Ajuste[], extra?: unknown) => boolean;
 
 /** Arquivos de política comparados, pelo caminho em `src/`. */
@@ -136,9 +140,20 @@ export interface Implementacao {
     manager: EntityManager,
     membership: { id: string; tenantId: string; role: EstablishmentRole; professionalId?: string | null },
   ) => Promise<string[]>;
+  /** Ações cuja rota, nesta implementação, recebe outra entrada de ajustes
+   * que a de `ACOES` (a do código atual). */
+  entradaDaRota: Readonly<Record<string, Entrada>>;
   /** Funções de política consultadas por nome (`modulo#nome`), para o inventário. */
   usadas: Set<string>;
 }
+
+/** A rota de serviços do piloto lia os ajustes gravados, sem a confirmação
+ * do gerente (`resolveAuthorizedTenant` privado em services.service.ts, em
+ * 8f71335). Parte da referência congelada: não muda. */
+export const ENTRADA_DO_PILOTO: Readonly<Record<string, Entrada>> = {
+  'servicos.ver:todos': 'gravados',
+  'servicos.gerenciar:todos': 'gravados',
+};
 
 function fn<T>(impl: Implementacao, modulo: ModuloComparado, nome: string): T {
   const valor = impl.modulos[modulo][nome];
@@ -197,11 +212,22 @@ export function implementacaoAntes(): Implementacao {
       throw new Error('definido abaixo');
     },
     sessionAreas: (manager, membership) => aSessionAreas(manager, membership),
+    entradaDaRota: ENTRADA_DO_PILOTO,
     usadas: new Set(),
   };
   impl.concessiveis = concessiveisPor(impl);
   return impl;
 }
+
+/** A referência congelada com a única mudança intencional de acesso depois
+ * do piloto: a rota de serviços passa a receber os ajustes que valem
+ * (`effectiveOverrides`), como as outras áreas. Todo o resto é o piloto. */
+export function implementacaoReferenciaCorrigida(): Implementacao {
+  return { ...implementacaoAntes(), nome: 'referência (8f71335) com a confirmação em Serviços', entradaDaRota: {} };
+}
+
+/** Chaves que a mudança intencional pode alterar. */
+export const CHAVES_DA_MUDANCA_DE_SERVICOS: readonly string[] = Object.keys(ENTRADA_DO_PILOTO);
 
 export function implementacaoDepois(): Implementacao {
   const impl: Implementacao = {
@@ -234,6 +260,7 @@ export function implementacaoDepois(): Implementacao {
       throw new Error('definido abaixo');
     },
     sessionAreas: (manager, membership) => dSessionAreas(manager, membership),
+    entradaDaRota: {},
     usadas: new Set(),
   };
   // team/my-agenda.service.ts (`resolveStaffAccess`), a mesma ordem de
@@ -265,7 +292,7 @@ export const ACOES: readonly {
   chave: string;
   modulo: ModuloComparado;
   nome: string;
-  entrada: 'valem' | 'gravados' | 'negadas';
+  entrada: Entrada;
   extra?: unknown;
 }[] = [
   { chave: 'agenda.ver:todos', modulo: 'appointments/appointment-access.ts', nome: 'canViewAppointments', entrada: 'valem' },
@@ -287,8 +314,8 @@ export const ACOES: readonly {
   { chave: 'clientes.ver:todos', modulo: 'consumers/consumer-access.ts', nome: 'canViewConsumers', entrada: 'valem' },
   { chave: 'clientes.gerenciar:todos', modulo: 'consumers/consumer-access.ts', nome: 'canManageConsumers', entrada: 'valem' },
   { chave: 'clientes.unificar:todos', modulo: 'consumers/consumer-access.ts', nome: 'canMergeConsumers', entrada: 'valem' },
-  { chave: 'servicos.ver:todos', modulo: 'services/service-access.ts', nome: 'canViewServices', entrada: 'gravados' },
-  { chave: 'servicos.gerenciar:todos', modulo: 'services/service-access.ts', nome: 'canManageServices', entrada: 'gravados' },
+  { chave: 'servicos.ver:todos', modulo: 'services/service-access.ts', nome: 'canViewServices', entrada: 'valem' },
+  { chave: 'servicos.gerenciar:todos', modulo: 'services/service-access.ts', nome: 'canManageServices', entrada: 'valem' },
   { chave: 'profissionais.ver:todos', modulo: 'professionals/professional-access.ts', nome: 'canViewProfessionals', entrada: 'valem' },
   { chave: 'profissionais.gerenciar:todos', modulo: 'professionals/professional-access.ts', nome: 'canManageProfessionals', entrada: 'valem' },
   { chave: 'agendamento-online.configurar:estabelecimento', modulo: 'public-booking/public-booking-access.ts', nome: 'canManagePublicBooking', entrada: 'valem' },
@@ -374,7 +401,7 @@ export async function accessFingerprint(impl: Implementacao, c: Cenario): Promis
 
   for (const acao of ACOES) {
     const politica = fn<Politica>(impl, acao.modulo, acao.nome);
-    const ov = entradas[acao.entrada];
+    const ov = entradas[impl.entradaDaRota[acao.chave] ?? acao.entrada];
     const pode = acao.extra === undefined ? politica(c.role, ov) : politica(c.role, ov, acao.extra);
     pares.push(`${acao.chave}=${pode ? 'sim' : 'nao'}`);
   }

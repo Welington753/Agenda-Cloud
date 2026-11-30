@@ -14,13 +14,15 @@
 // As respostas não têm recorte de campos por papel: quem alcança recebe os
 // mesmos campos (o preço do serviço inclusive), e esse código não mudou.
 //
-// Os ajustes chegam às políticas por dois caminhos, e os dois entram:
-// - profissionais e horários (`professional-tenant-access.ts`) e as áreas da
-//   sessão passam por `resolveAuthorizedTenant`, que aplica a confirmação do
-//   gerente (`effectiveOverrides`);
-// - a rota de serviços (`services.service.ts`, `resolveAuthorizedTenant`
-//   privado) lê os ajustes gravados e os entrega SEM a confirmação. Por isso
-//   a impressão também avalia serviços com os ajustes gravados.
+// Os ajustes chegam às políticas pelo mesmo caminho nas duas áreas:
+// profissionais e horários (`professional-tenant-access.ts`), serviços
+// (`services.service.ts`) e as áreas da sessão passam por
+// `resolveAuthorizedTenant`, que aplica a confirmação do gerente
+// (`effectiveOverrides`). Até 8f71335 (o piloto), a rota de serviços tinha uma
+// prova própria que entregava os ajustes gravados SEM a confirmação; a
+// correção (PR da confirmação do gerente em Serviços) é a única mudança
+// intencional de acesso, registrada no último teste deste arquivo e provada
+// pela rota real em `test/services-manager-postgres.db-e2e-spec.ts`.
 //
 // Entram como GUARDA as decisões de outras áreas que dependem destas políticas
 // e NÃO foram convertidas aqui: as regras de comissão
@@ -28,8 +30,7 @@
 // o dono pode conceder ao gerente nas duas áreas (`grantableManagerPermissions`).
 //
 // Fora das políticas e intocados por esta etapa: o vínculo, a situação do
-// estabelecimento e o acesso comercial (em `resolveAuthorizedTenant` e no
-// caminho próprio de serviços), o SQL, o filtro por `tenant_id`, cadastro,
+// estabelecimento e o acesso comercial (em `resolveAuthorizedTenant`), o SQL, o filtro por `tenant_id`, cadastro,
 // preço, duração, horários, disponibilidade, comissões e vagas.
 import { describe, expect, it } from 'vitest';
 import { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
@@ -142,9 +143,6 @@ function impressao(f: Fontes, caso: Caso): Set<string> {
   const ov = effectiveOverrides(role, confirmado, gravados);
   const pares = new Set<string>();
   for (const a of ACOES) if (f.pode[a](role, ov)) pares.add(`${a}:todos`);
-  // A rota de serviços entrega os ajustes gravados, sem a confirmação.
-  if (f.pode['servicos.ver'](role, gravados)) pares.add('servicos.ver:todos:rotaDeServicos');
-  if (f.pode['servicos.gerenciar'](role, gravados)) pares.add('servicos.gerenciar:todos:rotaDeServicos');
   if (f.regrasDeComissao(role, ov)) pares.add('guarda.comissoes.regras:todos');
   for (const p of Object.keys(CONCEDIVEIS) as Concedivel[]) if (f.concede(role, ov, p)) pares.add(`guarda.equipe.concede:${p}`);
   return pares;
@@ -311,11 +309,16 @@ describe('Serviços e Profissionais: equivalência com a regra anterior à base 
     expect(apanhados).toBeGreaterThan(0);
   });
 
-  it('a rota de serviços, sem a confirmação, segue deixando o gerente não confirmado com GRANTED ver e gerenciar (regra antiga, não corrigida)', () => {
+  it('mudança intencional: o gerente não confirmado com GRANTED gravado não vê nem gerencia serviços (no piloto, a rota de serviços deixava)', () => {
     const gravados = G(SV, SG);
-    const pares = impressao(ATUAL, { role: GERENTE, confirmado: false, gravados, rotulo: '' });
-    expect([...pares].sort()).toEqual(['servicos.gerenciar:todos:rotaDeServicos', 'servicos.ver:todos:rotaDeServicos']);
-    expect(impressao(REFERENCIA, { role: GERENTE, confirmado: false, gravados, rotulo: '' })).toEqual(pares);
+    // Piloto: a rota de serviços avaliava os ajustes gravados.
+    expect(ACOES.filter((a) => a.startsWith('servicos.') && refPode(GERENTE, gravados, a))).toEqual(['servicos.ver', 'servicos.gerenciar']);
+    // Agora: os ajustes que valem, como nas outras áreas.
+    expect([...impressao(ATUAL, { role: GERENTE, confirmado: false, gravados, rotulo: '' })]).toEqual([]);
+    expect([...impressao(ATUAL, { role: GERENTE, confirmado: true, gravados, rotulo: '' })].sort()).toEqual([
+      'servicos.gerenciar:todos',
+      'servicos.ver:todos',
+    ]);
   });
 
   it('sem ajustes informados vale o mesmo que lista vazia', () => {

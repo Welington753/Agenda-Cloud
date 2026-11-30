@@ -2,7 +2,10 @@
 // (docs/plans/permissoes-individuais.md, seção 5.4, etapa 1). Os serviços de
 // verdade respondem para cada vínculo semeado, e a resposta é conferida com a
 // impressão da REFERÊNCIA CONGELADA do piloto (test/access-fingerprint,
-// cópia de 8f71335):
+// cópia de 8f71335) com a única mudança intencional depois dele: a rota de
+// serviços aplica a confirmação do gerente (`implementacaoReferenciaCorrigida`).
+// Um teste próprio confere que, entre os vínculos semeados, só o gerente não
+// confirmado com a concessão de serviços muda em relação ao piloto:
 //
 // - recusa ou resposta em cada rota de consulta, pela ação correspondente
 //   da impressão (com a entrada de ajustes que a rota usa);
@@ -26,6 +29,7 @@ import { coletarAlcance, type Coleta, type Resposta, type VinculoColetado } from
 import {
   accessFingerprint,
   implementacaoAntes,
+  implementacaoReferenciaCorrigida,
   type Ajuste,
   type Cenario,
   type SituacaoDoProfissional,
@@ -248,9 +252,11 @@ describe.skipIf(!url)('alcance real por vínculo contra PostgreSQL descartável 
     const c = cenarios.get(v.membershipId)!;
     const ligados = ((await db.query(ENABLED_FEATURES_SQL, [v.tenantId])) as { key: string }[]).map((l) => l.key);
     const cenario: Cenario = { ...c, recursos: new Set(ligados), haVendas: false, rotulo: c.nome };
-    const pares = await accessFingerprint(implementacaoAntes(), cenario);
+    const pares = await accessFingerprint(implementacaoReferenciaCorrigida(), cenario);
     const valor = (chave: string) => pares.find((p) => p.startsWith(`${chave}=`))?.slice(chave.length + 1);
-    return { c, pares, valor };
+    const piloto = await accessFingerprint(implementacaoAntes(), cenario);
+    const valorNoPiloto = (chave: string) => piloto.find((p) => p.startsWith(`${chave}=`))?.slice(chave.length + 1);
+    return { c, pares, valor, valorNoPiloto };
   }
 
   const ok = (r: Resposta | undefined) => r?.ok === true;
@@ -287,6 +293,25 @@ describe.skipIf(!url)('alcance real por vínculo contra PostgreSQL descartável 
       const valores = new Set(coleta.vinculos.filter((x) => x.tenantId === tenantId).map((x) => ok(x.respostas[rota])));
       expect([rota, valores.size]).toEqual([rota, 2]);
     }
+  });
+
+  it('a única diferença para o piloto: o gerente não confirmado com a concessão de serviços não consulta mais os serviços', async () => {
+    const mudaram: string[] = [];
+    // Estabelecimento completo: as rotas não esbarram no recurso do plano,
+    // que fica fora da impressão (como no primeiro teste).
+    for (const v of coleta.vinculos.filter((x) => x.tenantId === tenantId && cenarios.get(x.membershipId)!.status === 'ACTIVE')) {
+      const { c, valorNoPiloto } = await esperadoPelaReferencia(v);
+      for (const [rota, acao] of Object.entries(ROTA_PARA_ACAO)) {
+        if (ok(v.respostas[rota]) !== (valorNoPiloto(acao) === 'sim')) mudaram.push(`${c.nome.slice(c.nome.indexOf('-') + 1)}: ${rota}`);
+      }
+    }
+    expect(mudaram).toEqual(['gerente-nao-confirmado: servicos.lista']);
+    // Serviços não têm recurso próprio: a recusa vale nos dois estabelecimentos.
+    const recusas = coleta.vinculos
+      .filter((v) => cenarios.get(v.membershipId)!.nome.endsWith('-gerente-nao-confirmado'))
+      .map((v) => v.respostas['servicos.lista']);
+    expect(recusas).toHaveLength(2);
+    for (const r of recusas) expect(r).toMatchObject({ ok: false, status: 403 });
   });
 
   it('as áreas da sessão (com recursos e vendas reais) são as da referência, nos dois estabelecimentos', async () => {

@@ -11,34 +11,16 @@
 // `tenant-preference.ts` no frontend) NUNCA é autorização: ela só decide qual
 // `tenantId` o cliente PEDE; quem decide se pode é a Membership consultada
 // aqui a cada requisição.
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { EntityManager } from 'typeorm';
-import { isTenantUsableForSession } from '../auth/tenant-access.js';
-import { requireCommercialAccess } from '../commercial/commercial-gate.js';
-import { MEMBERSHIP_SUSPENDED_MESSAGE, isMembershipActive } from '../common/tenant-authorization.js';
-import { Membership } from '../entities/membership.entity.js';
-import { MembershipPermissionOverride } from '../entities/membership-permission-override.entity.js';
+import { resolveAuthorizedTenant, type AuthorizedTenant } from '../common/tenant-authorization.js';
 import { Service } from '../entities/service.entity.js';
-import { Tenant } from '../entities/tenant.entity.js';
-import type { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
 import { canManageServices, canViewServices } from './service-access.js';
 import type { CreateServiceDto, UpdateServiceDto } from './service.dto.js';
 
-/** Mensagem única para "não existe" e "você não tem vínculo com ele" — nunca
- * distinguir os dois revelaria a existência de estabelecimentos de terceiros. */
-const TENANT_NOT_FOUND_MESSAGE = 'Estabelecimento não encontrado.';
 const SERVICE_NOT_FOUND_MESSAGE = 'Serviço não encontrado.';
-const FORBIDDEN_MESSAGE = 'Você não tem permissão para gerenciar os serviços deste estabelecimento.';
-
-/** Vínculo já PROVADO no servidor: existe Membership deste usuário neste
- * tenant, e o tenant está utilizável. É a única origem aceitável de
- * `tenantId` para qualquer consulta de serviço. */
-export interface AuthorizedTenant {
-  tenantId: string;
-  membershipId: string;
-  role: EstablishmentRole;
-}
+export const SERVICES_FORBIDDEN_MESSAGE = 'Você não tem permissão para gerenciar os serviços deste estabelecimento.';
 
 /** Forma exposta na API — espelha as colunas reais de `services`, sem
  * inventar campo nenhum. `priceCents` continua em centavos inteiros (a
@@ -81,53 +63,25 @@ export class ServicesService {
 
   /**
    * Prova, no servidor e a cada requisição, que este usuário pode operar
-   * neste tenant. Nunca aceita o `tenantId` do cliente como autorização — o
-   * cliente só PEDE um tenant; a Membership é que autoriza.
-   *
-   * `NotFoundException` (não 403) quando não há vínculo ou o tenant está
-   * inativo: um 403 confirmaria que o estabelecimento existe.
+   * neste tenant, pela mesma prova das outras áreas
+   * (`common/tenant-authorization.ts`): vínculo (404 sem ele, nunca 403),
+   * vínculo suspenso (403), situação do estabelecimento (404), validade do
+   * acesso comercial (serviços são núcleo de todo plano, sem recurso próprio)
+   * e, por último, a política com os ajustes que VALEM. O gerente só usa as
+   * concessões gravadas depois que o dono as confirmou (`effectiveOverrides`).
+   * O cliente só PEDE um tenant; a Membership é que autoriza.
    */
-  private async resolveAuthorizedTenant(
+  private resolveAuthorizedTenant(
     manager: EntityManager,
     userId: string,
     tenantId: string,
     operation: 'view' | 'manage',
   ): Promise<AuthorizedTenant> {
-    const membership = await manager.findOne(Membership, { where: { userId, tenantId } });
-    if (!membership) {
-      throw new NotFoundException(TENANT_NOT_FOUND_MESSAGE);
-    }
-    // Acesso suspenso pelo dono: mesma regra de common/tenant-authorization.ts.
-    if (!isMembershipActive(membership)) {
-      throw new ForbiddenException(MEMBERSHIP_SUSPENDED_MESSAGE);
-    }
-
-    // Tenant inativo (SUSPENDED/PAST_DUE/CANCELED) usa exatamente a mesma
-    // regra do login e do /auth/me — ver auth/tenant-access.ts, nunca
-    // reimplementada aqui.
-    const tenant = await manager.findOne(Tenant, { where: { id: tenantId } });
-    if (!tenant || !isTenantUsableForSession(tenant.status)) {
-      throw new NotFoundException(TENANT_NOT_FOUND_MESSAGE);
-    }
-    // Validade do acesso: mesma regra de common/tenant-authorization.ts.
-    // Serviços são núcleo de todo plano (sem recurso próprio).
-    await requireCommercialAccess(manager, tenantId, null);
-
-    const overrides = await manager.find(MembershipPermissionOverride, {
-      where: { tenantId, membershipId: membership.id },
+    return resolveAuthorizedTenant(manager, userId, tenantId, {
+      permitido: operation === 'manage' ? canManageServices : canViewServices,
+      mensagemProibido: SERVICES_FORBIDDEN_MESSAGE,
+      recurso: null,
     });
-
-    const permitted =
-      operation === 'manage'
-        ? canManageServices(membership.role, overrides)
-        : canViewServices(membership.role, overrides);
-    if (!permitted) {
-      // Aqui o 403 é correto e não vaza nada: o vínculo já está provado, o
-      // usuário sabe que o estabelecimento existe.
-      throw new ForbiddenException(FORBIDDEN_MESSAGE);
-    }
-
-    return { tenantId, membershipId: membership.id, role: membership.role };
   }
 
   /** Busca SEMPRE por `{ id, tenantId }` — nunca só pelo id. */
