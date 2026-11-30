@@ -100,7 +100,7 @@ export class DashboardService {
       const authorized = await resolveAuthorizedTenant(manager, userId, tenantId, {
         // Só o dono: o Início reúne plano, vagas e dinheiro, que o gerente não
         // recebe por ter a agenda (ver common/manager-permissions.ts).
-        permitido: (role, overrides) => role === EstablishmentRole.DONO && canViewAppointments(role, overrides),
+        permitido: (subject, overrides) => subject.role === EstablishmentRole.DONO && canViewAppointments(subject, overrides),
         mensagemProibido: APPOINTMENTS_FORBIDDEN_MESSAGE,
       });
       const tenant = authorized.tenantId;

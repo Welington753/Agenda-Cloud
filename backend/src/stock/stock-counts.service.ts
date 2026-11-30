@@ -123,7 +123,7 @@ export class StockCountsService {
   }
 
   async create(userId: string, tenantId: string, dto: CreateCountDto, now = new Date()): Promise<{ created: boolean; count: CountView }> {
-    const autorizado = await autorizarOperacao(this.dataSource.manager, userId, tenantId);
+    const autorizado = await autorizarOperacao(this.dataSource.manager, userId, tenantId, 'ESTOQUE_CONFERIR');
     const impressao = impressaoDaConferencia(dto);
     const repetido = await this.porChave(this.dataSource.manager, autorizado.tenantId, userId, dto.requestKey);
     if (repetido) return { created: false, count: conferirRepeticao(repetido, impressao) };
@@ -131,7 +131,7 @@ export class StockCountsService {
     if (nota !== null && nota.length < MOTIVO_MINIMO) throw MOTIVO_OBRIGATORIO();
     try {
       const id = await this.dataSource.transaction(async (manager) => {
-        const t = (await autorizarOperacao(manager, userId, tenantId)).tenantId;
+        const t = (await autorizarOperacao(manager, userId, tenantId, 'ESTOQUE_CONFERIR')).tenantId;
         const itens = [...dto.items].sort((a, b) => (a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0));
         const produtos = new Map<string, ProdutoTravado>();
         for (const item of itens) produtos.set(item.productId, await travarProduto(manager, t, item.productId));

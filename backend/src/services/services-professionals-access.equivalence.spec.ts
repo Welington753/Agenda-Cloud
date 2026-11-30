@@ -40,8 +40,13 @@ import { effectiveOverrides, type PermissionOverrideLike } from '../common/tenan
 import { MANAGER_PERMISSIONS } from '../common/manager-permissions.js';
 import { STAFF_PERMISSIONS, grantableManagerPermissions } from '../team/staff-access.js';
 import { canManageCommissionRules } from '../commissions/commission-access.js';
-import * as servicos from './service-access.js';
-import * as profissionais from '../professionals/professional-access.js';
+import { comoLegado } from '../common/testing/legacy-policies.js';
+import * as servicosVivo from './service-access.js';
+import * as profissionaisVivo from '../professionals/professional-access.js';
+import { legacySubject } from '../common/access-evaluation.js';
+
+const servicos = comoLegado(servicosVivo);
+const profissionais = comoLegado(profissionaisVivo);
 
 const SV = 'SERVICOS_VISUALIZAR';
 const SG = 'SERVICOS_GERENCIAR';
@@ -127,8 +132,8 @@ const ATUAL: Fontes = {
     'profissionais.ver': profissionais.canViewProfessionals,
     'profissionais.gerenciar': profissionais.canManageProfessionals,
   },
-  regrasDeComissao: canManageCommissionRules,
-  concede: (role, ov, p) => grantableManagerPermissions(role, ov).includes(p),
+  regrasDeComissao: (role, ov) => canManageCommissionRules(legacySubject(role), ov),
+  concede: (role, ov, p) => grantableManagerPermissions(legacySubject(role), ov).includes(p),
 };
 
 interface Caso {
@@ -140,7 +145,7 @@ interface Caso {
 
 function impressao(f: Fontes, caso: Caso): Set<string> {
   const { role, confirmado, gravados } = caso;
-  const ov = effectiveOverrides(role, confirmado, gravados);
+  const ov = effectiveOverrides(legacySubject(role), confirmado, gravados);
   const pares = new Set<string>();
   for (const a of ACOES) if (f.pode[a](role, ov)) pares.add(`${a}:todos`);
   if (f.regrasDeComissao(role, ov)) pares.add('guarda.comissoes.regras:todos');
@@ -298,12 +303,13 @@ describe('Serviços e Profissionais: equivalência com a regra anterior à base 
         return depois.size !== referencia[i].size || [...depois].some((p) => !referencia[i].has(p));
       });
     expect(Object.entries(MUTANTES).filter(([, m]) => !apanhado(m)).map(([nome]) => nome)).toEqual([]);
-  });
+    // Só CPU: ~3 s sozinho, mais com a bateria inteira em paralelo.
+  }, 30_000);
 
   it('o gerente não confirmado é apanhado se a confirmação deixar de ser aplicada', () => {
     let apanhados = 0;
     for (const caso of casosDoGrupo('ver e gerenciar serviços e profissionais, e concessão')) {
-      const valem = effectiveOverrides(caso.role, caso.confirmado, caso.gravados);
+      const valem = effectiveOverrides(legacySubject(caso.role), caso.confirmado, caso.gravados);
       for (const a of ACOES) if (refPode(caso.role, valem, a) !== ATUAL.pode[a](caso.role, caso.gravados)) apanhados++;
     }
     expect(apanhados).toBeGreaterThan(0);
@@ -355,7 +361,7 @@ describe('Serviços e Profissionais: equivalência com a regra anterior à base 
       expect(gerenciar(GERENTE, G(Gr))).toBe(false);
       expect(gerenciar(GERENTE, G(Gr, V))).toBe(true);
       expect(gerenciar(GERENTE, [...G(Gr, V), ...D(V)])).toBe(false);
-      expect(ver(GERENTE, effectiveOverrides(GERENTE, false, G(V)))).toBe(false);
+      expect(ver(GERENTE, effectiveOverrides(legacySubject(GERENTE), false, G(V)))).toBe(false);
     }
     expect(profissionais.canViewProfessionals(GERENTE, G(SV))).toBe(false);
     expect(servicos.canViewServices(GERENTE, G(PV))).toBe(false);

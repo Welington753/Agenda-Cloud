@@ -44,7 +44,11 @@ import { effectiveOverrides, type PermissionOverrideLike } from '../common/tenan
 import { MANAGER_PERMISSIONS, RECEPTIONIST_PERMISSIONS } from '../common/manager-permissions.js';
 import { TENANT_AREAS } from '../accounts/tenant-effective-access.js';
 import { grantedTeamPermissions } from './team.service.js';
-import * as equipe from './staff-access.js';
+import { comoLegado } from '../common/testing/legacy-policies.js';
+import * as equipeVivo from './staff-access.js';
+import { legacySubject } from '../common/access-evaluation.js';
+
+const equipe = comoLegado(equipeVivo);
 
 const AI = 'ATENDIMENTO_PROPRIO_INICIAR';
 const AC = 'ATENDIMENTO_PROPRIO_CONCLUIR';
@@ -199,7 +203,7 @@ const REFERENCIA: Fontes = {
 function areaDaSessao(chave: AreaDaSessao): Pol {
   const area = TENANT_AREAS.find((a) => a.key === chave);
   if (!area) throw new Error(`área ${chave} ausente de TENANT_AREAS`);
-  return area.policy;
+  return (role, ov) => area.policy(legacySubject(role), ov);
 }
 
 /** Cada política exportada, com os pares que ela decide. */
@@ -213,17 +217,17 @@ const COBERTAS = [
 ];
 
 const ATUAL: Fontes = {
-  valem: (role, confirmado, gravados) => effectiveOverrides(role, confirmado, gravados),
-  agendaPropria: equipe.canViewOwnAgenda,
+  valem: (role, confirmado, gravados) => effectiveOverrides(legacySubject(role), confirmado, gravados),
+  agendaPropria: (role, confirmado) => equipe.canViewOwnAgenda(role, [], confirmado),
   vinculoValido: (v) => v === 'profissional ativo',
   funcionario: equipe.staffPermissionGranted,
   funcionarioEfetivas: equipe.staffGrantedPermissions,
   gerenciarEquipe: equipe.canManageTeam,
   concede: (role, ov) => [...equipe.grantableStaffPermissions(role, ov), ...equipe.grantableManagerPermissions(role, ov)],
-  efetivas: grantedTeamPermissions,
+  efetivas: (role, confirmado, gravados) => grantedTeamPermissions(legacySubject(role), confirmado, gravados),
   sessao: Object.fromEntries(AREAS_DA_SESSAO.map((k) => [k, areaDaSessao(k)])) as Record<AreaDaSessao, Pol>,
-  // auth/session-areas.ts: `membership.professionalId && canViewOwnAgenda(role, confirmado)`.
-  sessaoAgendaPropria: (role, confirmado, vinculo) => vinculo !== 'sem profissional' && equipe.canViewOwnAgenda(role, confirmado),
+  // auth/session-areas.ts: `membership.professionalId && canViewOwnAgenda(legacySubject(role), [], confirmado)`.
+  sessaoAgendaPropria: (role, confirmado, vinculo) => vinculo !== 'sem profissional' && equipe.canViewOwnAgenda(role, [], confirmado),
 };
 
 interface Caso {
@@ -491,16 +495,16 @@ describe('Equipe e agenda própria: equivalência com a regra anterior à base c
     // Agenda própria: pelo papel e pela confirmação, nunca pelos ajustes.
     expect(agenda(PROFISSIONAL)).toBe(true);
     expect(agenda(GERENTE)).toBe(false);
-    expect(agenda(GERENTE, true)).toBe(true);
-    expect(agenda(DONO, true)).toBe(false);
-    expect(agenda(RECEPCIONISTA, true)).toBe(false);
+    expect(agenda(GERENTE, [], true)).toBe(true);
+    expect(agenda(DONO, [], true)).toBe(false);
+    expect(agenda(RECEPCIONISTA, [], true)).toBe(false);
     // Ações próprias: só a concessão própria, DENIED vence, nunca dono nem recepcionista.
     expect(pode(PROFISSIONAL, G(AI), AI)).toBe(true);
     expect(pode(PROFISSIONAL, G(AI), AC)).toBe(false);
     expect(pode(PROFISSIONAL, [...G(AI), ...D(AI)], AI)).toBe(false);
     expect(pode(PROFISSIONAL, G(AG), AI)).toBe(false);
     expect(pode(GERENTE, G(AF), AF)).toBe(true);
-    expect(pode(GERENTE, effectiveOverrides(GERENTE, false, G(AF)), AF)).toBe(false);
+    expect(pode(GERENTE, effectiveOverrides(legacySubject(GERENTE), false, G(AF)), AF)).toBe(false);
     expect(pode(DONO, G(AI), AI)).toBe(false);
     expect(pode(RECEPCIONISTA, G(AI), AI)).toBe(false);
     // Equipe: só o dono, e só EQUIPE_GERENCIAR negada barra.
@@ -513,9 +517,9 @@ describe('Equipe e agenda própria: equivalência com a regra anterior à base c
     expect(equipe.grantableManagerPermissions(DONO, D(EG))).toEqual([]);
     expect(equipe.grantableManagerPermissions(GERENTE, G(...MANAGER_PERMISSIONS, EG))).toEqual([]);
     // Lista efetiva: recepcionista só as de vendas dela; dono nenhuma.
-    expect(grantedTeamPermissions(RECEPCIONISTA, false, G(VR, VV, AI))).toEqual([VR]);
-    expect(grantedTeamPermissions(DONO, true, G(VR, AI))).toEqual([]);
-    expect(grantedTeamPermissions(GERENTE, false, G(AI, AV))).toEqual([]);
-    expect(grantedTeamPermissions(GERENTE, true, G(AV, AI))).toEqual([AI, AV]);
+    expect(grantedTeamPermissions(legacySubject(RECEPCIONISTA), false, G(VR, VV, AI))).toEqual([VR]);
+    expect(grantedTeamPermissions(legacySubject(DONO), true, G(VR, AI))).toEqual([]);
+    expect(grantedTeamPermissions(legacySubject(GERENTE), false, G(AI, AV))).toEqual([]);
+    expect(grantedTeamPermissions(legacySubject(GERENTE), true, G(AV, AI))).toEqual([AI, AV]);
   });
 });

@@ -73,6 +73,16 @@ export class Membership {
   @Column({ type: 'varchar', length: 20, default: 'ACTIVE' })
   status: MembershipStatus = 'ACTIVE';
 
+  // Modelo de acesso (migration PermissionAccessModel1794787200000): `LEGADO`
+  // (padrão do banco) ou `INDIVIDUAL`. Só leitura pela entidade
+  // (`insert`/`update` desligados): nenhum `save` grava o modelo, e a
+  // passagem para INDIVIDUAL, quando existir, é SQL explícito na transação
+  // do dono. Quem decide acesso lê pelo sujeito (common/access-evaluation.ts,
+  // `accessSubject`), que recusa valor desconhecido. O valor inicial vale
+  // para objetos montados em memória (testes), como o DEFAULT do banco.
+  @Column({ type: 'varchar', length: 20, insert: false, update: false })
+  accessModel: string = 'LEGADO';
+
   @CreateDateColumn({ type: 'timestamptz', precision: 3 })
   createdAt!: Date;
 

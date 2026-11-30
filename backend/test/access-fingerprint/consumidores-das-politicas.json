@@ -1,6 +1,8 @@
 {
  "accounts/accounts-directory.service.ts": [
   "accounts/tenant-effective-access.ts#tenantEffectiveAccess",
+  "common/access-evaluation.ts#accessSubject",
+  "common/access-evaluation.ts#legacySubject",
   "platform/platform-access.ts#platformCapabilities"
  ],
  "accounts/actor.ts": [
@@ -18,6 +20,7 @@
   "commissions/commission-access.ts#canManageCommissionRules",
   "commissions/commission-access.ts#canViewCommissions",
   "commissions/commission-access.ts#canViewOwnCommissions",
+  "common/access-evaluation.ts#AccessSubject",
   "consumers/consumer-access.ts#canManageConsumers",
   "consumers/consumer-access.ts#canViewConsumers",
   "payments/payment-access.ts#canRecordPayments",
@@ -44,7 +47,8 @@
  "appointments/appointment-access.ts": [
   "common/access-evaluation.ts#accessAllows",
   "common/access-evaluation.ts#accessCan",
-  "common/access-evaluation.ts#effectiveAccess"
+  "common/access-evaluation.ts#effectiveAccess",
+  "common/access-evaluation.ts#trimsResponseFields"
  ],
  "appointments/appointments.service.ts": [
   "appointments/appointment-access.ts#canCancelAppointments",
@@ -55,19 +59,23 @@
   "appointments/appointment-access.ts#canSeeAppointmentContact",
   "appointments/appointment-access.ts#canSeeAppointmentPrices",
   "appointments/appointment-access.ts#canViewAppointments",
-  "appointments/appointment-access.ts#canViewBookingRequests"
+  "appointments/appointment-access.ts#canViewBookingRequests",
+  "common/access-evaluation.ts#trimsResponseFields"
  ],
  "auth/auth.service.ts": [
   "auth/tenant-access.ts#isTenantUsableForSession"
  ],
  "auth/session-areas.ts": [
   "accounts/tenant-effective-access.ts#tenantEffectiveAccess",
+  "common/access-evaluation.ts#accessSubject",
+  "common/access-evaluation.ts#requiresConfirmation",
   "team/staff-access.ts#canViewOwnAgenda"
  ],
  "availability/availability-access.ts": [
   "common/access-evaluation.ts#accessAllows",
   "common/access-evaluation.ts#accessCan",
-  "common/access-evaluation.ts#effectiveAccess"
+  "common/access-evaluation.ts#effectiveAccess",
+  "common/access-evaluation.ts#trimsResponseFields"
  ],
  "availability/availability.service.ts": [
   "availability/availability-access.ts#canSeeAvailabilityPrices",
@@ -83,7 +91,12 @@
   "commissions/commission-access.ts#canViewCommissions"
  ],
  "common/tenant-authorization.ts": [
-  "auth/tenant-access.ts#isTenantUsableForSession"
+  "auth/tenant-access.ts#isTenantUsableForSession",
+  "common/access-evaluation.ts#accessSubject",
+  "common/access-evaluation.ts#requiresConfirmation"
+ ],
+ "common/testing/legacy-policies.ts": [
+  "common/access-evaluation.ts#legacySubject"
  ],
  "consumers/consumer-access.ts": [
   "common/access-evaluation.ts#accessAllows",
@@ -136,13 +149,17 @@
  "professionals/working-hours.service.ts": [
   "professionals/professional-tenant-access.ts#resolveAuthorizedProfessionalsTenant"
  ],
+ "public-booking/public-booking-access.ts": [
+  "common/access-evaluation.ts#AccessSubject"
+ ],
  "public-booking/public-booking.service.ts": [
   "auth/tenant-access.ts#isTenantUsableForSession",
   "public-booking/public-booking-access.ts#canManagePublicBooking"
  ],
  "push/push-dispatcher.ts": [
   "appointments/appointment-access.ts#canReceiveBookingAlerts",
-  "auth/tenant-access.ts#isTenantUsableForSession"
+  "auth/tenant-access.ts#isTenantUsableForSession",
+  "common/access-evaluation.ts#accessSubject"
  ],
  "push/push.service.ts": [
   "appointments/appointment-access.ts#canReceiveBookingAlerts"
@@ -159,6 +176,7 @@
   "common/access-evaluation.ts#effectiveAccess"
  ],
  "sales/sales.service.ts": [
+  "common/access-evaluation.ts#AccessSubject",
   "consumers/consumer-access.ts#canViewConsumers",
   "sales/sales-access.ts#canAccessSalesHistory",
   "sales/sales-access.ts#canCancelSales",
@@ -180,11 +198,18 @@
   "common/access-evaluation.ts#effectiveAccess"
  ],
  "stock/stock-common.ts": [
-  "stock/stock-access.ts#canManageStock",
+  "stock/stock-access.ts#canOperateStock",
   "stock/stock-access.ts#canViewStock"
+ ],
+ "stock/stock-movements.service.ts": [
+  "stock/stock-access.ts#StockOperation"
+ ],
+ "stock/stock-products.service.ts": [
+  "stock/stock-access.ts#StockOperation"
  ],
  "team/my-agenda.service.ts": [
   "commissions/commission-access.ts#canViewOwnCommissions",
+  "common/access-evaluation.ts#accessSubject",
   "team/staff-access.ts#canViewOwnAgenda",
   "team/staff-access.ts#staffPermissionGranted"
  ],
@@ -228,6 +253,7 @@
  ],
  "team/team.service.ts": [
   "common/access-evaluation.ts#accessGrantedPermissions",
+  "common/access-evaluation.ts#accessSubject",
   "common/access-evaluation.ts#effectiveAccess"
  ]
 }

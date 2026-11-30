@@ -5,7 +5,13 @@ import { ConflictException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { resolveAuthorizedTenant, type AuthorizedTenant } from '../common/tenant-authorization.js';
 import { FeatureKey } from '../entities/enums/feature-key.enum.js';
-import { canManageStock, canViewStock, STOCK_FORBIDDEN_MESSAGE, STOCK_MANAGE_FORBIDDEN_MESSAGE } from './stock-access.js';
+import {
+  canOperateStock,
+  canViewStock,
+  STOCK_FORBIDDEN_MESSAGE,
+  STOCK_MANAGE_FORBIDDEN_MESSAGE,
+  type StockOperation,
+} from './stock-access.js';
 
 export const conflito = (code: string, message: string, extra: Record<string, unknown> = {}) =>
   new ConflictException({ code, message, ...extra });
@@ -22,9 +28,17 @@ export function autorizarConsulta(manager: EntityManager, userId: string, tenant
   });
 }
 
-export function autorizarOperacao(manager: EntityManager, userId: string, tenantId: string): Promise<AuthorizedTenant> {
+/** Operar exige cada operação pedida (no LEGADO e no dono, as quatro valem
+ * juntas; no INDIVIDUAL, cada uma é uma concessão). */
+export function autorizarOperacao(
+  manager: EntityManager,
+  userId: string,
+  tenantId: string,
+  operacoes: StockOperation | readonly StockOperation[],
+): Promise<AuthorizedTenant> {
+  const exigidas: readonly StockOperation[] = typeof operacoes === 'string' ? [operacoes] : operacoes;
   return resolveAuthorizedTenant(manager, userId, tenantId, {
-    permitido: canManageStock,
+    permitido: (subject, overrides) => exigidas.length > 0 && exigidas.every((op) => canOperateStock(subject, overrides, op)),
     mensagemProibido: STOCK_MANAGE_FORBIDDEN_MESSAGE,
     recurso: FeatureKey.ESTOQUE,
   });

@@ -12,6 +12,7 @@
 import { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
 import { Permission } from '../entities/enums/permission.enum.js';
 import { algumaNegada, type PermissionOverrideLike } from '../common/tenant-authorization.js';
+import type { AccessSubject } from '../common/access-evaluation.js';
 
 export const PUBLIC_BOOKING_FORBIDDEN_MESSAGE =
   'Você não tem permissão para configurar o agendamento online deste estabelecimento.';
@@ -22,9 +23,9 @@ const PERMISSOES_PERTINENTES: readonly Permission[] = [
 ];
 
 export function canManagePublicBooking(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[] = [],
 ): boolean {
-  if (role !== EstablishmentRole.DONO) return false;
+  if (subject.role !== EstablishmentRole.DONO) return false;
   return !algumaNegada(overrides, PERMISSOES_PERTINENTES);
 }

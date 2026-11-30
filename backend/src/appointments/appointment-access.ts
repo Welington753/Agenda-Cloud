@@ -48,17 +48,16 @@
 // entities/enums/permission.enum.ts desde o Lote 3).
 //
 // BASE COMUM (docs/plans/permissoes-individuais.md, etapa 1): cada política
-// decide só por `accessAllows(effectiveAccess(role, overrides), AÇÃO)`, sem
+// decide só por `accessAllows(effectiveAccess(subject, overrides), AÇÃO)`, sem
 // mudança de regra. As listas do dono acima ficam literais, porque ver a
 // agenda, cancelar e o andamento conferem no dono menos DENIED do que as
 // dependências exigidas do gerente; tratar solicitações não é ação do dono,
 // e os avisos não são do gerente. Equivalência com a regra anterior em
 // appointment-access.equivalence.spec.ts. A agenda própria do funcionário
 // continua em team/staff-access.ts, fora desta base nesta etapa.
-import { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
 import { Permission } from '../entities/enums/permission.enum.js';
 import type { PermissionOverrideLike } from '../common/tenant-authorization.js';
-import { accessAllows, accessCan, effectiveAccess, type LegacyAction } from '../common/access-evaluation.js';
+import { accessAllows, accessCan, effectiveAccess, type LegacyAction, type AccessSubject, trimsResponseFields } from '../common/access-evaluation.js';
 
 export const APPOINTMENTS_FORBIDDEN_MESSAGE =
   'Você não tem permissão para acessar a agenda deste estabelecimento.';
@@ -117,92 +116,93 @@ const TRATAR_SOLICITACOES: LegacyAction = { grants: ['SOLICITACOES_TRATAR'], own
 /** Só o dono, com a política de ver a agenda. */
 const RECEBER_AVISOS: LegacyAction = { grants: null, ownerDenials: PERMISSOES_PARA_VER };
 
-function pode(role: EstablishmentRole, overrides: readonly PermissionOverrideLike[], acao: LegacyAction): boolean {
-  return accessAllows(effectiveAccess(role, overrides), acao);
+function pode(subject: AccessSubject, overrides: readonly PermissionOverrideLike[], acao: LegacyAction): boolean {
+  return accessAllows(effectiveAccess(subject, overrides), acao);
 }
 
 export function canViewAppointments(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[] = [],
 ): boolean {
-  return pode(role, overrides, VER);
+  return pode(subject, overrides, VER);
 }
 
 export function canCreateAppointments(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[] = [],
 ): boolean {
-  return pode(role, overrides, CRIAR);
+  return pode(subject, overrides, CRIAR);
 }
 
 export function canCancelAppointments(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[] = [],
 ): boolean {
-  return pode(role, overrides, CANCELAR);
+  return pode(subject, overrides, CANCELAR);
 }
 
 export function canRescheduleAppointments(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[] = [],
 ): boolean {
-  return pode(role, overrides, REMARCAR);
+  return pode(subject, overrides, REMARCAR);
 }
 
 /** Confirmar, iniciar, concluir e registrar falta (Lote 6D.7). */
 export function canManageAppointmentStatus(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[] = [],
 ): boolean {
-  return pode(role, overrides, ANDAMENTO);
+  return pode(subject, overrides, ANDAMENTO);
 }
 
 /** Lista de solicitações. Dono: a mesma política de ver a agenda. */
 export function canViewBookingRequests(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[] = [],
 ): boolean {
-  return pode(role, overrides, VER_SOLICITACOES);
+  return pode(subject, overrides, VER_SOLICITACOES);
 }
 
 /** Confirmar ou recusar uma reserva ainda `PENDING` SEM o andamento ou o
  * cancelamento gerais. Só o gerente com `SOLICITACOES_TRATAR`; o dono trata
  * pelas políticas gerais. */
 export function canHandleBookingRequests(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[] = [],
 ): boolean {
-  return pode(role, overrides, TRATAR_SOLICITACOES);
+  return pode(subject, overrides, TRATAR_SOLICITACOES);
 }
 
 /** Avisos de solicitação no aparelho: só o DONO neste lote, com a política
  * de ver a agenda. O gerente não se inscreve nem recebe (o despachante lê os
  * ajustes gravados, sem a confirmação do dono, e não deve ampliar nada). */
 export function canReceiveBookingAlerts(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[] = [],
 ): boolean {
-  return pode(role, overrides, RECEBER_AVISOS);
+  return pode(subject, overrides, RECEBER_AVISOS);
 }
 
-// RECORTE DA RESPOSTA (appointments.service.ts, `recortarParaQuemPediu`): só
-// o GERENTE tem recorte. O dono vê tudo, mesmo com DENIED nessas permissões,
+// RECORTE DA RESPOSTA (appointments.service.ts, `recortarParaQuemPediu`): no
+// LEGADO, só o GERENTE tem recorte; no INDIVIDUAL, qualquer papel que não
+// seja o dono (`trimsResponseFields`). O dono vê tudo, mesmo com DENIED nessas permissões,
 // como sempre; os outros papéis nem chegam às rotas da agenda.
 
 /** Telefone e observações do cliente: o gerente só com a consulta de clientes. */
 export function canSeeAppointmentContact(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[] = [],
 ): boolean {
-  if (role !== EstablishmentRole.GERENTE) return true;
-  return accessCan(effectiveAccess(role, overrides), 'CONSUMIDORES_VISUALIZAR');
+  if (!trimsResponseFields(subject)) return true;
+  return accessCan(effectiveAccess(subject, overrides), 'CONSUMIDORES_VISUALIZAR');
 }
 
 /** Preço dos atendimentos: o gerente só com a consulta de recebimentos. */
 export function canSeeAppointmentPrices(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[] = [],
 ): boolean {
-  if (role !== EstablishmentRole.GERENTE) return true;
-  return accessCan(effectiveAccess(role, overrides), 'RECEBIMENTOS_VISUALIZAR');
+  if (!trimsResponseFields(subject)) return true;
+  return accessCan(effectiveAccess(subject, overrides), 'RECEBIMENTOS_VISUALIZAR');
 }

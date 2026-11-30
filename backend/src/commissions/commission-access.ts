@@ -24,9 +24,8 @@
 // concessão para os demais papéis. A consulta das próprias decide por
 // `accessCanOwn`. Sem mudança de regra; equivalência com a regra anterior em
 // commission-access.equivalence.spec.ts.
-import type { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
 import { Permission } from '../entities/enums/permission.enum.js';
-import { accessAllows, accessCanOwn, effectiveAccess, type LegacyAction } from '../common/access-evaluation.js';
+import { accessAllows, accessCanOwn, effectiveAccess, type LegacyAction, type AccessSubject } from '../common/access-evaluation.js';
 import { OWN_COMMISSIONS_PERMISSION } from '../common/staff-permissions.js';
 import type { PermissionOverrideLike } from '../common/tenant-authorization.js';
 
@@ -54,22 +53,22 @@ const CONFIGURAR: LegacyAction = {
   ],
 };
 
-export function canViewCommissions(role: EstablishmentRole, overrides: readonly PermissionOverrideLike[] = []): boolean {
-  return accessAllows(effectiveAccess(role, overrides), VER_TODAS);
+export function canViewCommissions(subject: AccessSubject, overrides: readonly PermissionOverrideLike[] = []): boolean {
+  return accessAllows(effectiveAccess(subject, overrides), VER_TODAS);
 }
 
 export function canManageCommissionRules(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[] = [],
 ): boolean {
-  return accessAllows(effectiveAccess(role, overrides), CONFIGURAR);
+  return accessAllows(effectiveAccess(subject, overrides), CONFIGURAR);
 }
 
 /** As PRÓPRIAS comissões: a concessão do dono, com `DENIED` vencendo. Quem
  * chama confere antes a agenda própria e o profissional ligado e ativo. */
 export function canViewOwnCommissions(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[] = [],
 ): boolean {
-  return accessCanOwn(effectiveAccess(role, overrides), OWN_COMMISSIONS_PERMISSION);
+  return accessCanOwn(effectiveAccess(subject, overrides), OWN_COMMISSIONS_PERMISSION);
 }

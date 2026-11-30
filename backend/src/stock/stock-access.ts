@@ -4,30 +4,47 @@
 // destas políticas chega a ser consultada.
 //
 // DONO: consulta e opera, salvo `DENIED` gravado pela administração (operar
-// exige também não ter a consulta negada).
-// GERENTE: só com o que o dono concedeu e confirmou em "Equipe e acessos":
-// `ESTOQUE_VISUALIZAR` para consultar; `ESTOQUE_GERENCIAR` (que inclui a
-// consulta, ver MANAGER_PERMISSION_REQUIRES) para cadastrar, movimentar e
-// conferir.
-// RECEPCIONISTA e PROFISSIONAL (funcionário): nunca.
+// exige também não ter a consulta negada; um `DENIED` em `ESTOQUE_GERENCIAR`
+// barra as quatro operações).
+// LEGADO: o GERENTE só com o que o dono concedeu e confirmou em "Equipe e
+// acessos": `ESTOQUE_VISUALIZAR` para consultar; `ESTOQUE_GERENCIAR` (que
+// inclui a consulta, ver MANAGER_PERMISSION_REQUIRES) vale como as quatro
+// operações. RECEPCIONISTA e PROFISSIONAL: nunca.
+// INDIVIDUAL (docs/plans/permissoes-individuais.md, seção 5.3): cada operação
+// pelo próprio código, com `ESTOQUE_VISUALIZAR`; `ESTOQUE_GERENCIAR` gravado
+// não libera nada.
 //
-// Toda decisão passa pela base comum (common/access-evaluation.ts), que
-// calcula o acesso efetivo pelo modelo LEGADO: as mesmas regras por papel de
-// antes. A recepcionista não vê o estoque porque nenhuma permissão de
-// estoque está na lista dela (RECEPTIONIST_PERMISSIONS); o funcionário não
-// tem concessão de gerente. A divisão de ESTOQUE_GERENCIAR em permissões
-// menores é da etapa do modelo individual, não desta.
-import type { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
-import { accessCan, effectiveAccess } from '../common/access-evaluation.js';
+// Toda decisão passa pela base comum (common/access-evaluation.ts).
+import { accessCan, effectiveAccess, type AccessSubject } from '../common/access-evaluation.js';
 import type { PermissionOverrideLike } from '../common/tenant-authorization.js';
 
 export const STOCK_FORBIDDEN_MESSAGE = 'Você não tem permissão para ver o estoque deste estabelecimento.';
 export const STOCK_MANAGE_FORBIDDEN_MESSAGE = 'Você não tem permissão para operar o estoque deste estabelecimento.';
 
-export function canViewStock(role: EstablishmentRole, overrides: readonly PermissionOverrideLike[] = []): boolean {
-  return accessCan(effectiveAccess(role, overrides), 'ESTOQUE_VISUALIZAR');
+/** As quatro operações do estoque (códigos da migration 29):
+ * - `ESTOQUE_PRODUTOS`: produtos, categorias e subcategorias;
+ * - `ESTOQUE_MOVIMENTAR`: entradas, saídas e o saldo inicial do produto;
+ * - `ESTOQUE_ESTORNAR`: estornar um movimento;
+ * - `ESTOQUE_CONFERIR`: registrar uma conferência. */
+export const STOCK_OPERATIONS = ['ESTOQUE_PRODUTOS', 'ESTOQUE_MOVIMENTAR', 'ESTOQUE_ESTORNAR', 'ESTOQUE_CONFERIR'] as const;
+export type StockOperation = (typeof STOCK_OPERATIONS)[number];
+
+export function canViewStock(subject: AccessSubject, overrides: readonly PermissionOverrideLike[] = []): boolean {
+  return accessCan(effectiveAccess(subject, overrides), 'ESTOQUE_VISUALIZAR');
 }
 
-export function canManageStock(role: EstablishmentRole, overrides: readonly PermissionOverrideLike[] = []): boolean {
-  return accessCan(effectiveAccess(role, overrides), 'ESTOQUE_GERENCIAR');
+/** Pode esta operação do estoque. */
+export function canOperateStock(
+  subject: AccessSubject,
+  overrides: readonly PermissionOverrideLike[],
+  operacao: StockOperation,
+): boolean {
+  return accessCan(effectiveAccess(subject, overrides), operacao);
+}
+
+/** Opera alguma parte do estoque (o menu "Operar o estoque"). No LEGADO e no
+ * dono, as quatro operações valem juntas, então é a regra de antes. */
+export function canManageStock(subject: AccessSubject, overrides: readonly PermissionOverrideLike[] = []): boolean {
+  const acesso = effectiveAccess(subject, overrides);
+  return STOCK_OPERATIONS.some((operacao) => accessCan(acesso, operacao));
 }

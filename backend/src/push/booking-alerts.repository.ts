@@ -27,6 +27,8 @@ export interface Destinatario {
   subscription_id: string;
   membership_id: string;
   role: string;
+  /** Modelo de acesso do vínculo (`memberships.access_model`). */
+  access_model: string;
   endpoint: string;
   p256dh: string;
   auth: string;
@@ -157,7 +159,7 @@ export async function destinatarios(
 ): Promise<Destinatario[]> {
   return linhasDe<Destinatario>(
     await manager.query(
-      `SELECT s.id AS subscription_id, m.id AS membership_id, m.role, s.endpoint, s.p256dh, s.auth
+      `SELECT s.id AS subscription_id, m.id AS membership_id, m.role, m.access_model, s.endpoint, s.p256dh, s.auth
          FROM push_subscriptions s
          JOIN memberships m ON m.user_id = s.user_id AND m.tenant_id = s.tenant_id AND m.status = 'ACTIVE'
          JOIN users u ON u.id = s.user_id AND u.status = 'ACTIVE'

@@ -5,6 +5,7 @@ import { EstablishmentRole } from '../entities/enums/establishment-role.enum.js'
 import { Permission } from '../entities/enums/permission.enum.js';
 import { PermissionMode } from '../entities/enums/permission-mode.enum.js';
 import { oQueOHistoricoMostra } from './consumer-profile.service.js';
+import { legacySubject } from '../common/access-evaluation.js';
 
 // Permissões de gerente pelo nome do catálogo (common/manager-permissions.ts).
 const concedido = (...permissions: string[]) =>
@@ -13,22 +14,22 @@ const negado = (permission: Permission) => [{ permission, mode: PermissionMode.D
 
 describe('oQueOHistoricoMostra', () => {
   it('dono vê preço e recebimento quando o recurso está contratado', () => {
-    expect(oQueOHistoricoMostra({ role: EstablishmentRole.DONO }, true)).toEqual({ veDinheiro: true, veRecebimentos: true });
+    expect(oQueOHistoricoMostra({ subject: legacySubject(EstablishmentRole.DONO) }, true)).toEqual({ veDinheiro: true, veRecebimentos: true });
   });
 
   it('sem o recurso de pagamentos, ninguém vê recebimento (o preço continua para o dono)', () => {
-    expect(oQueOHistoricoMostra({ role: EstablishmentRole.DONO }, false)).toEqual({ veDinheiro: true, veRecebimentos: false });
+    expect(oQueOHistoricoMostra({ subject: legacySubject(EstablishmentRole.DONO) }, false)).toEqual({ veDinheiro: true, veRecebimentos: false });
   });
 
   it('dono com a agenda negada não vê recebimento (mesma política dos recebimentos)', () => {
-    expect(oQueOHistoricoMostra({ role: EstablishmentRole.DONO, overrides: negado(Permission.AGENDA_VISUALIZAR) }, true)).toEqual({
+    expect(oQueOHistoricoMostra({ subject: legacySubject(EstablishmentRole.DONO), overrides: negado(Permission.AGENDA_VISUALIZAR) }, true)).toEqual({
       veDinheiro: true,
       veRecebimentos: false,
     });
   });
 
   it('gerente só com clientes não vê preço nem recebimento', () => {
-    expect(oQueOHistoricoMostra({ role: EstablishmentRole.GERENTE, overrides: concedido('CONSUMIDORES_VISUALIZAR') }, true)).toEqual({
+    expect(oQueOHistoricoMostra({ subject: legacySubject(EstablishmentRole.GERENTE), overrides: concedido('CONSUMIDORES_VISUALIZAR') }, true)).toEqual({
       veDinheiro: false,
       veRecebimentos: false,
     });
@@ -41,10 +42,10 @@ describe('oQueOHistoricoMostra', () => {
       'AGENDA_VISUALIZAR',
       'PROFISSIONAIS_VISUALIZAR',
     );
-    expect(oQueOHistoricoMostra({ role: EstablishmentRole.GERENTE, overrides }, true)).toEqual({ veDinheiro: true, veRecebimentos: true });
+    expect(oQueOHistoricoMostra({ subject: legacySubject(EstablishmentRole.GERENTE), overrides }, true)).toEqual({ veDinheiro: true, veRecebimentos: true });
   });
 
   it('profissional nunca vê dinheiro de recebimento', () => {
-    expect(oQueOHistoricoMostra({ role: EstablishmentRole.PROFISSIONAL }, true).veRecebimentos).toBe(false);
+    expect(oQueOHistoricoMostra({ subject: legacySubject(EstablishmentRole.PROFISSIONAL) }, true).veRecebimentos).toBe(false);
   });
 });

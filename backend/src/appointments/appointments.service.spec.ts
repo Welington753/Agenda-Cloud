@@ -211,6 +211,7 @@ function montar(opcoes: Opcoes = {}) {
               status: 'ACTIVE',
               tenantId: TENANT_A,
               role: opcoes.role ?? EstablishmentRole.DONO,
+              accessModel: 'LEGADO',
             },
           ],
     ],

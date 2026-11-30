@@ -10,21 +10,22 @@ import {
   PUBLIC_REQUEST_RATE_LIMIT_WINDOW_MS,
 } from './public-booking-rate-limit.js';
 import { LOGIN_RATE_LIMIT_MAX } from '../auth/login-rate-limit.js';
+import { legacySubject } from '../common/access-evaluation.js';
 
 describe('canManagePublicBooking', () => {
   it('só DONO, e DENIED pertinente restringe', () => {
-    expect(canManagePublicBooking(EstablishmentRole.DONO)).toBe(true);
+    expect(canManagePublicBooking(legacySubject(EstablishmentRole.DONO))).toBe(true);
     for (const role of Object.values(EstablishmentRole).filter((r) => r !== EstablishmentRole.DONO)) {
-      expect(canManagePublicBooking(role)).toBe(false);
+      expect(canManagePublicBooking(legacySubject(role))).toBe(false);
     }
     for (const permission of [Permission.CONFIGURACOES_GERENCIAR, Permission.AGENDA_GERENCIAR]) {
       expect(
-        canManagePublicBooking(EstablishmentRole.DONO, [{ permission, mode: PermissionMode.DENIED }]),
+        canManagePublicBooking(legacySubject(EstablishmentRole.DONO), [{ permission, mode: PermissionMode.DENIED }]),
       ).toBe(false);
     }
     // GRANTED não amplia para outro papel.
     expect(
-      canManagePublicBooking(EstablishmentRole.GERENTE, [
+      canManagePublicBooking(legacySubject(EstablishmentRole.GERENTE), [
         { permission: Permission.CONFIGURACOES_GERENCIAR, mode: PermissionMode.GRANTED },
       ]),
     ).toBe(false);

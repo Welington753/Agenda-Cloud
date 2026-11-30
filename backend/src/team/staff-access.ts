@@ -32,6 +32,11 @@
 // conceder continua composto pelas políticas de cada área (já na base comum).
 // Sem mudança de regra; equivalência com a regra anterior em
 // staff-access.equivalence.spec.ts.
+//
+// MODELO INDIVIDUAL (etapa 3): as mesmas funções recebem o sujeito (papel e
+// modelo). No INDIVIDUAL, a agenda própria é a concessão
+// `ATENDIMENTO_PROPRIO_VER` e as três ações e as próprias comissões a exigem;
+// o papel não limita. A gestão da equipe continua só do dono.
 import { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
 import { Permission } from '../entities/enums/permission.enum.js';
 import type { PermissionOverrideLike } from '../common/tenant-authorization.js';
@@ -40,6 +45,7 @@ import {
   accessHasOwnAgenda,
   effectiveAccess,
   staffCan,
+  type AccessSubject,
   type LegacyAction,
 } from '../common/access-evaluation.js';
 import type { AcaoDeStatus } from '../appointments/appointment-status-transitions.js';
@@ -114,46 +120,52 @@ const GERENCIAR_EQUIPE: LegacyAction = { grants: null, ownerDenials: [Permission
 export const TEAM_ROLES = ['PROFISSIONAL', 'GERENTE', 'RECEPCIONISTA'] as const;
 export type TeamRole = (typeof TEAM_ROLES)[number];
 
-/** Agenda própria: o funcionário sempre; o gerente com profissional ligado só
- * depois de o dono confirmar as permissões dele (`permissionsConfirmed`). O
- * profissional ligado e ativo é conferido por quem chama. */
-export function canViewOwnAgenda(role: EstablishmentRole, permissionsConfirmed = false): boolean {
-  return accessHasOwnAgenda(effectiveAccess(role, [], { permissionsConfirmed }));
+/** Agenda própria. LEGADO: o funcionário sempre; o gerente com profissional
+ * ligado só depois de o dono confirmar as permissões dele
+ * (`permissionsConfirmed`), sem olhar os ajustes. INDIVIDUAL: a concessão
+ * `ATENDIMENTO_PROPRIO_VER` nos ajustes que valem. O profissional ligado e
+ * ativo é conferido por quem chama. */
+export function canViewOwnAgenda(
+  subject: AccessSubject,
+  overrides: readonly OverrideRow[] = [],
+  permissionsConfirmed = false,
+): boolean {
+  return accessHasOwnAgenda(effectiveAccess(subject, comoAjustes(overrides), { permissionsConfirmed }));
 }
 
 /** Permissão de funcionário (ações sobre os próprios atendimentos, próprias
  * comissões): PROFISSIONAL ou GERENTE com `GRANTED` e sem `DENIED`. */
 export function staffPermissionGranted(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly OverrideRow[],
   permission: StaffPermission,
 ): boolean {
-  return staffCan(effectiveAccess(role, comoAjustes(overrides)), permission);
+  return staffCan(effectiveAccess(subject, comoAjustes(overrides)), permission);
 }
 
-export function staffGrantedPermissions(role: EstablishmentRole, overrides: readonly OverrideRow[]): StaffPermission[] {
-  const acesso = effectiveAccess(role, comoAjustes(overrides));
+export function staffGrantedPermissions(subject: AccessSubject, overrides: readonly OverrideRow[]): StaffPermission[] {
+  const acesso = effectiveAccess(subject, comoAjustes(overrides));
   return STAFF_PERMISSIONS.filter((p) => staffCan(acesso, p));
 }
 
-export function canManageTeam(role: EstablishmentRole, overrides: readonly PermissionOverrideLike[] = []): boolean {
-  return accessAllows(effectiveAccess(role, overrides), GERENCIAR_EQUIPE);
+export function canManageTeam(subject: AccessSubject, overrides: readonly PermissionOverrideLike[] = []): boolean {
+  return accessAllows(effectiveAccess(subject, overrides), GERENCIAR_EQUIPE);
 }
 
 /** O que este dono pode conceder: só o que ele mesmo pode fazer. As ações
  * pedem o andamento da agenda; as próprias comissões, ver as comissões. O
  * recurso do plano é conferido por quem chama (team-authorization.ts). */
 export function grantableStaffPermissions(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[],
 ): StaffPermission[] {
-  if (!canManageTeam(role, overrides)) return [];
+  if (!canManageTeam(subject, overrides)) return [];
   return STAFF_PERMISSIONS.filter((p) =>
-    p === OWN_COMMISSIONS_PERMISSION ? canViewCommissions(role, overrides) : canManageAppointmentStatus(role, overrides),
+    p === OWN_COMMISSIONS_PERMISSION ? canViewCommissions(subject, overrides) : canManageAppointmentStatus(subject, overrides),
   );
 }
 
-type PoliticaDoDono = (role: EstablishmentRole, overrides: readonly PermissionOverrideLike[]) => boolean;
+type PoliticaDoDono = (subject: AccessSubject, overrides: readonly PermissionOverrideLike[]) => boolean;
 
 /** Para cada concessão de gerente, a política que o DONO precisa cumprir para
  * poder concedê-la (a mesma que a rota aplica a ele). */
@@ -188,9 +200,9 @@ const POLITICA_DO_DONO: Readonly<Record<ManagerPermission, PoliticaDoDono>> = {
 
 /** Concessões de gerente que ESTE dono pode dar. */
 export function grantableManagerPermissions(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[],
 ): ManagerPermission[] {
-  if (!canManageTeam(role, overrides) || role !== EstablishmentRole.DONO) return [];
-  return MANAGER_PERMISSIONS.filter((p) => POLITICA_DO_DONO[p](role, overrides));
+  if (!canManageTeam(subject, overrides) || subject.role !== EstablishmentRole.DONO) return [];
+  return MANAGER_PERMISSIONS.filter((p) => POLITICA_DO_DONO[p](subject, overrides));
 }

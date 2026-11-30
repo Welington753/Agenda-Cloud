@@ -52,7 +52,13 @@ import {
   MANAGER_PERMISSION_REQUIRES,
   RECEPTIONIST_PERMISSIONS,
 } from '../common/manager-permissions.js';
-import { accessGrantedPermissions, effectiveAccess } from '../common/access-evaluation.js';
+import {
+  accessGrantedPermissions,
+  accessSubject,
+  effectiveAccess,
+  type AccessSubject,
+  type EffectivePermission,
+} from '../common/access-evaluation.js';
 import { isUniqueViolation } from '../auth/unique-violation.js';
 import {
   activeProfessionals,
@@ -92,6 +98,7 @@ interface StaffMembershipRow {
   id: string;
   user_id: string;
   role: TeamRole;
+  access_model: string;
   status: 'ACTIVE' | 'SUSPENDED';
   professional_id: string | null;
   email: string;
@@ -105,17 +112,30 @@ interface StaffMembershipRow {
   overrides: OverrideRow[];
 }
 
-/** O que vale hoje para o vínculo: as três ações próprias e as áreas de
- * gerente, na ordem do catálogo. Com os ajustes EFETIVOS (gerente sem
- * confirmação não tem nada), pela base comum (common/access-evaluation.ts):
- * a recepcionista só as dela, o dono nenhuma. */
+/** O que vale hoje para o vínculo, pela base comum
+ * (common/access-evaluation.ts), com os ajustes EFETIVOS (sem a confirmação
+ * exigida, nada). LEGADO: as três ações próprias e as áreas de gerente, na
+ * ordem do catálogo; a recepcionista só as dela, o dono nenhuma. INDIVIDUAL:
+ * as concessões do catálogo novo, que esta tela não edita. */
 export function grantedTeamPermissions(
-  role: string,
+  subject: AccessSubject,
   permissionsConfirmed: boolean,
   overrides: readonly OverrideRow[],
-): TeamPermission[] {
-  const valem = effectiveOverrides(role, permissionsConfirmed, overrides) as unknown as PermissionOverrideLike[];
-  return accessGrantedPermissions(effectiveAccess(role, valem));
+): EffectivePermission[] {
+  const valem = effectiveOverrides(subject, permissionsConfirmed, overrides) as unknown as PermissionOverrideLike[];
+  return accessGrantedPermissions(effectiveAccess(subject, valem));
+}
+
+/** O vínculo está no modelo INDIVIDUAL: as rotas desta tela (formato antigo,
+ * com o teto por papel) não gravam nada nele (docs/plans/permissoes-individuais.md,
+ * seção 5.3). Recusa antes de qualquer conferência ou gravação. */
+function recusarModeloNovo(vinculo: Pick<StaffMembershipRow, 'role' | 'access_model'>): void {
+  if (accessSubject(vinculo.role, vinculo.access_model).accessModel === 'INDIVIDUAL') {
+    throw conflito(
+      'PERMISSOES_NO_MODELO_NOVO',
+      'Este acesso usa as permissões individuais e não pode ser alterado por esta tela. Recarregue a página.',
+    );
+  }
 }
 
 @Injectable()
@@ -151,6 +171,7 @@ export class TeamService {
         {
           id: string;
           role: string;
+          access_model: string;
           status: string;
           professional_id: string | null;
           user_id: string;
@@ -167,7 +188,7 @@ export class TeamService {
           overrides: OverrideRow[];
         }[]
       >(
-        `SELECT m.id, m.role, m.status, m.professional_id, m.status_changed_at, m.created_at,
+        `SELECT m.id, m.role, m.access_model, m.status, m.professional_id, m.status_changed_at, m.created_at,
                 m.permissions_confirmed_at IS NOT NULL AS permissions_confirmed,
                 u.id AS user_id, u.name, COALESCE(u.email::text, u.username::text) AS email, u.email IS NULL AS sem_email,
                 u.username::text AS username, u.platform_role IS NOT NULL AS papel_plataforma,
@@ -233,7 +254,9 @@ export class TeamService {
           canChangeRole: deEquipe && !v.papel_plataforma && v.vinculos === 1,
           /** Gerente de antes da tela nova: nada vale até o dono confirmar. */
           permissionsPending: v.role === EstablishmentRole.GERENTE && !v.permissions_confirmed,
-          grantedPermissions: deEquipe ? grantedTeamPermissions(v.role, v.permissions_confirmed, v.overrides) : [],
+          grantedPermissions: deEquipe
+            ? grantedTeamPermissions(accessSubject(v.role, v.access_model), v.permissions_confirmed, v.overrides)
+            : [],
         };
       };
       const situacaoDe = (v: (typeof vinculos)[number], profissionalAtivo: boolean | null) => {
@@ -405,7 +428,11 @@ export class TeamService {
             role: vinculo.role,
             status: vinculo.status,
             professionalId: vinculo.professional_id,
-            granted: grantedTeamPermissions(vinculo.role, vinculo.permissions_confirmed, vinculo.overrides),
+            granted: grantedTeamPermissions(
+              accessSubject(vinculo.role, vinculo.access_model),
+              vinculo.permissions_confirmed,
+              vinculo.overrides,
+            ),
           },
         },
         now,
@@ -425,8 +452,9 @@ export class TeamService {
       await requireRecentReauth(manager, sessionId, now);
       const gestor = await resolveTeamManager(manager, actorId, tenantId);
       const vinculo = await this.lockStaffMembership(manager, gestor.tenantId, membershipId);
+      recusarModeloNovo(vinculo);
       // O que a tela mostrava é o que VALE (gerente sem confirmação: nada).
-      const atuais = grantedTeamPermissions(vinculo.role, vinculo.permissions_confirmed, vinculo.overrides).sort();
+      const atuais = grantedTeamPermissions(accessSubject(vinculo.role, vinculo.access_model), vinculo.permissions_confirmed, vinculo.overrides).sort();
       if (JSON.stringify(atuais) !== JSON.stringify([...dto.expectedGranted].sort())) {
         throw conflito('ALTERADO_POR_OUTRA_TELA', 'As permissões mudaram desde que você abriu a tela. Recarregue.');
       }
@@ -478,7 +506,8 @@ export class TeamService {
         // profissional (criação, convite, aceite).
         const tenant = await lockTenantForSeats(manager, gestor.tenantId);
         const vinculo = await this.lockStaffMembership(manager, gestor.tenantId, membershipId);
-        const atuais = grantedTeamPermissions(vinculo.role, vinculo.permissions_confirmed, vinculo.overrides).sort();
+        recusarModeloNovo(vinculo);
+        const atuais = grantedTeamPermissions(accessSubject(vinculo.role, vinculo.access_model), vinculo.permissions_confirmed, vinculo.overrides).sort();
         if (
           vinculo.role !== dto.expected.role ||
           vinculo.professional_id !== dto.expected.professionalId ||
@@ -638,7 +667,7 @@ export class TeamService {
   ): Promise<StaffMembershipRow> {
     const linhas = linhasDe<StaffMembershipRow>(
       await manager.query(
-        `SELECT m.id, m.user_id, m.role::text AS role, m.status, m.professional_id,
+        `SELECT m.id, m.user_id, m.role::text AS role, m.access_model, m.status, m.professional_id,
                 m.permissions_confirmed_at IS NOT NULL AS permissions_confirmed,
                 COALESCE(u.email::text, u.username::text) AS email, u.name, u.status AS user_status,
                 p.active AS professional_active, p.name AS professional_name,

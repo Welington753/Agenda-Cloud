@@ -189,7 +189,7 @@ export class StockCategoriesService {
   ): Promise<CategoryView> {
     try {
       const { tenant, categoryId } = await this.dataSource.transaction(async (manager) => {
-        const autorizado = await autorizarOperacao(manager, userId, tenantId);
+        const autorizado = await autorizarOperacao(manager, userId, tenantId, 'ESTOQUE_PRODUTOS');
         return { tenant: autorizado.tenantId, categoryId: await acao(manager, autorizado.tenantId) };
       });
       const [categoria] = (await this.lerCategorias(this.dataSource.manager, tenant, 'ALL', categoryId));

@@ -7,6 +7,8 @@
 // situação, que é o que eles detalham), nunca da página carregada.
 import { effectiveOverrides } from '../common/tenant-authorization.js';
 import { isManagerPermission } from '../common/manager-permissions.js';
+import { accessSubject, legacySubject } from '../common/access-evaluation.js';
+import { INDIVIDUAL_PERMISSIONS } from '../common/individual-permissions.js';
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { EntityManager } from 'typeorm';
@@ -50,6 +52,7 @@ interface MembershipRow {
   tenantSlug: string;
   tenantStatus: string;
   role: EstablishmentRole;
+  accessModel: string;
   status: string;
   professional: { id: string; name: string; active: boolean } | null;
   createdAt: string;
@@ -59,12 +62,16 @@ interface MembershipRow {
 
 function vinculoParaTela(row: MembershipRow) {
   // Os mesmos ajustes que as rotas usam: o gerente sem confirmação do dono
-  // não tem nenhum `GRANTED` valendo.
-  const valem = effectiveOverrides(row.role, row.permissionsConfirmed, row.overrides);
+  // (e, no INDIVIDUAL, qualquer papel sem ela) não tem nenhum `GRANTED`
+  // valendo. O modelo do vínculo decide a regra, como nas rotas.
+  const subject = accessSubject(row.role, row.accessModel);
+  const valem = effectiveOverrides(subject, row.permissionsConfirmed, row.overrides);
   const concessaoQueVale = (o: { permission: string; mode: string }) =>
     o.mode === PermissionMode.GRANTED &&
-    ((STAFF_PERMISSIONS as readonly string[]).includes(o.permission) ||
-      (row.role === 'GERENTE' && row.permissionsConfirmed && isManagerPermission(o.permission)));
+    (subject.accessModel === 'INDIVIDUAL'
+      ? subject.role !== 'DONO' && row.permissionsConfirmed && (INDIVIDUAL_PERMISSIONS as readonly string[]).includes(o.permission)
+      : (STAFF_PERMISSIONS as readonly string[]).includes(o.permission) ||
+        (row.role === 'GERENTE' && row.permissionsConfirmed && isManagerPermission(o.permission)));
   const denied = row.overrides.filter((o) => o.mode === PermissionMode.DENIED).map((o) => o.permission);
   return {
     id: row.id,
@@ -83,12 +90,12 @@ function vinculoParaTela(row: MembershipRow) {
       .filter((o) => !concessaoQueVale(o))
       .map((o) => `${o.mode}:${o.permission}`)
       .sort(),
-    effectiveAccess: tenantEffectiveAccess(row.role, valem),
+    effectiveAccess: tenantEffectiveAccess(subject, valem),
   };
 }
 
 const MEMBERSHIP_COLUMNS = `m.id, m.tenant_id AS "tenantId", ${TENANT_NAME} AS "tenantName",
-    t.slug AS "tenantSlug", t.status AS "tenantStatus", m.role, m.status, m.created_at AS "createdAt",
+    t.slug AS "tenantSlug", t.status AS "tenantStatus", m.role, m.access_model AS "accessModel", m.status, m.created_at AS "createdAt",
     m.permissions_confirmed_at IS NOT NULL AS "permissionsConfirmed",
     (SELECT json_build_object('id', p.id, 'name', p.name, 'active', p.active) FROM professionals p
       WHERE p.tenant_id = m.tenant_id AND p.id = m.professional_id) AS professional,
@@ -179,7 +186,9 @@ export class AccountsDirectoryService {
       effectiveTenantPermissions: EFFECTIVE_TENANT_PERMISSIONS,
       tenantRoleAccess: (['DONO', 'GERENTE', 'RECEPCIONISTA', 'PROFISSIONAL'] as EstablishmentRole[]).map((role) => ({
         role,
-        areas: tenantEffectiveAccess(role, []).filter((a) => a.allowed).map((a) => a.key),
+        // Tabela de referência dos papéis, sem vínculo: o que cada papel tem
+        // sem ajuste nenhum no modelo LEGADO (no INDIVIDUAL, nada sem concessão).
+        areas: tenantEffectiveAccess(legacySubject(role), []).filter((a) => a.allowed).map((a) => a.key),
       })),
       maxInviteSends: MAX_INVITE_SENDS,
     }));

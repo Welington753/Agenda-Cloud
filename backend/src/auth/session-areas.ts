@@ -9,9 +9,14 @@
 // (commercial/feature-areas.ts). A nova venda pede VENDAS e ESTOQUE; a
 // manutenção das vendas já registradas aparece com VENDAS ligado ou, depois
 // de uma retirada, enquanto houver alguma venda no estabelecimento.
+//
+// O modelo de acesso (LEGADO ou INDIVIDUAL) e a confirmação do dono são lidos
+// aqui, do vínculo, pela mesma regra das rotas (`accessSubject`,
+// `requiresConfirmation`): quem chama passa só o vínculo.
 import type { EntityManager } from 'typeorm';
 import { tenantEffectiveAccess, type OverrideLike } from '../accounts/tenant-effective-access.js';
-import { effectiveOverrides, permissionsConfirmed } from '../common/tenant-authorization.js';
+import { effectiveOverrides } from '../common/tenant-authorization.js';
+import { accessSubject, requiresConfirmation } from '../common/access-evaluation.js';
 import { areaFeatures, ENABLED_FEATURES_SQL, SALES_MAINTENANCE_AREAS } from '../commercial/feature-areas.js';
 import type { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
 import { canViewOwnAgenda } from '../team/staff-access.js';
@@ -25,13 +30,18 @@ export async function sessionAreas(
        FROM membership_permission_overrides WHERE tenant_id = $1 AND membership_id = $2`,
     [membership.tenantId, membership.id],
   );
-  const confirmado = membership.role === 'GERENTE' ? await permissionsConfirmed(manager, membership.id) : false;
-  const valem = effectiveOverrides(membership.role, confirmado, gravados);
-  const areas = tenantEffectiveAccess(membership.role, valem)
+  const [vinculo] = await manager.query<{ access_model: string; confirmed: boolean }[]>(
+    'SELECT access_model, permissions_confirmed_at IS NOT NULL AS confirmed FROM memberships WHERE id = $1 AND tenant_id = $2',
+    [membership.id, membership.tenantId],
+  );
+  const subject = accessSubject(membership.role, vinculo?.access_model);
+  const confirmado = requiresConfirmation(subject) && vinculo?.confirmed === true;
+  const valem = effectiveOverrides(subject, confirmado, gravados);
+  const areas = tenantEffectiveAccess(subject, valem)
     .filter((a) => a.allowed && a.key !== 'AGENDA_PROPRIA_VER')
     .map((a) => a.key);
   // A agenda própria depende também do profissional ligado.
-  if (membership.professionalId && canViewOwnAgenda(membership.role, confirmado)) areas.push('AGENDA_PROPRIA_VER');
+  if (membership.professionalId && canViewOwnAgenda(subject, valem, confirmado)) areas.push('AGENDA_PROPRIA_VER');
   const ligados = new Set(
     (await manager.query<{ key: string }[]>(ENABLED_FEATURES_SQL, [membership.tenantId])).map((l) => l.key),
   );

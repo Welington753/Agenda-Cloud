@@ -163,8 +163,11 @@ describe('impressão geral: a referência congelada e o inventário', () => {
     // As demais são consultadas pelo mesmo nome nos dois lados. Estas duas só
     // no espelho atual de resolveStaffAccess; no antes, o trecho copiado de
     // my-agenda.service.ts as chama diretamente (servicos-recortes.ts).
+    // `canOperateStock` só existe no código atual; no piloto, a mesma chave é
+    // decidida por `canManageStock` (ESTOQUE_GERENCIAR vale como as quatro).
     expect([...depois.usadas].filter((u) => !antes.usadas.has(u)).sort()).toEqual([
       'commissions/commission-access.ts#canViewOwnCommissions',
+      'stock/stock-access.ts#canOperateStock',
       'team/staff-access.ts#staffPermissionGranted',
     ]);
   });
@@ -188,7 +191,9 @@ describe('impressão geral: a referência congelada e o inventário', () => {
       }
     }
     expect(diferentes).toEqual([]);
-    expect(novas).toEqual([]);
+    // As quatro operações do estoque (permissões individuais, etapa 3): a
+    // impressão as compara uma a uma com a regra única do piloto.
+    expect(novas).toEqual(['stock/stock-access.ts#STOCK_OPERATIONS']);
   });
 
   it('quem lê os ajustes gravados direto do banco é só quem está registrado (a rota de serviços não lê mais)', () => {

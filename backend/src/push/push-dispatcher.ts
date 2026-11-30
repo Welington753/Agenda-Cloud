@@ -35,7 +35,7 @@ import { DataSource } from 'typeorm';
 import { canReceiveBookingAlerts } from '../appointments/appointment-access.js';
 import { isTenantUsableForSession } from '../auth/tenant-access.js';
 import type { PermissionOverrideLike } from '../common/tenant-authorization.js';
-import type { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
+import { accessSubject } from '../common/access-evaluation.js';
 import { AppointmentStatus } from '../entities/enums/appointment-status.enum.js';
 import type { TenantStatus } from '../entities/enums/tenant-status.enum.js';
 import { generateId } from '../entities/common/generate-id.js';
@@ -241,7 +241,7 @@ export class DisparadorDePush implements OnApplicationBootstrap, OnModuleDestroy
     for (const d of await destinatarios(manager, alerta, this.agora())) {
       const negacoes = await negacoesDoVinculo(manager, alerta.tenant_id, d.membership_id);
       const podeVer = canReceiveBookingAlerts(
-        d.role as EstablishmentRole,
+        accessSubject(d.role, d.access_model),
         negacoes as unknown as PermissionOverrideLike[],
       );
       const destino = endpointAceito(d.endpoint);

@@ -19,6 +19,7 @@ import {
 } from './sales-access.js';
 import { SALES_PERMISSIONS } from '../migrations/1794528000000-SalesEnumValues.js';
 import { canManageStock, canViewStock } from '../stock/stock-access.js';
+import { legacySubject } from '../common/access-evaluation.js';
 
 const { DONO, GERENTE, RECEPCIONISTA, PROFISSIONAL } = EstablishmentRole;
 const g = (...ps: string[]) => ps.map((p) => ({ permission: p as Permission, mode: PermissionMode.GRANTED }));
@@ -27,15 +28,15 @@ const TODAS = g(...SALES_PERMISSIONS);
 
 function matriz(role: EstablishmentRole, overrides: ReturnType<typeof g>) {
   return {
-    registrar: canRegisterSales(role, overrides),
-    receberPropria: canReceiveSale(role, overrides, { ownSale: true }),
-    receberDeOutra: canReceiveSale(role, overrides, { ownSale: false }),
-    alterarPreco: canOverrideSalePrice(role, overrides),
-    historico: canAccessSalesHistory(role, overrides),
-    verTodas: canViewAllSales(role, overrides),
-    cancelar: canCancelSales(role, overrides),
-    estornar: canRefundSalePayments(role, overrides),
-    estoque: canViewStock(role, overrides) || canManageStock(role, overrides),
+    registrar: canRegisterSales(legacySubject(role), overrides),
+    receberPropria: canReceiveSale(legacySubject(role), overrides, { ownSale: true }),
+    receberDeOutra: canReceiveSale(legacySubject(role), overrides, { ownSale: false }),
+    alterarPreco: canOverrideSalePrice(legacySubject(role), overrides),
+    historico: canAccessSalesHistory(legacySubject(role), overrides),
+    verTodas: canViewAllSales(legacySubject(role), overrides),
+    cancelar: canCancelSales(legacySubject(role), overrides),
+    estornar: canRefundSalePayments(legacySubject(role), overrides),
+    estoque: canViewStock(legacySubject(role), overrides) || canManageStock(legacySubject(role), overrides),
   };
 }
 

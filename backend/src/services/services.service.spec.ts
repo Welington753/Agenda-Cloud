@@ -135,6 +135,7 @@ function montar(opcoes: {
             status: 'ACTIVE',
             tenantId: TENANT_A,
             role: opcoes.role ?? EstablishmentRole.DONO,
+            accessModel: 'LEGADO',
           },
         ],
     opcoes.overrides ?? [],

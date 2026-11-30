@@ -80,6 +80,7 @@ import {
 } from '../availability/time-zone.js';
 import { isExclusionViolation } from '../common/exclusion-violation.js';
 import { resolveAuthorizedTenant } from '../common/tenant-authorization.js';
+import { trimsResponseFields } from '../common/access-evaluation.js';
 import { ConsumersService } from '../consumers/consumers.service.js';
 import { clienteUnificado, principalDoErroDeUnificado, travarTelefoneDoCliente } from '../consumers/consumer-rules.js';
 import { normalizePhone } from '../auth/phone-normalizer.js';
@@ -755,11 +756,11 @@ export class AppointmentsService {
     // gerente com `SOLICITACOES_TRATAR` (sem o cancelamento geral) só passa
     // daqui para isso, conferido abaixo com a reserva travada.
     const authorized = await resolveAuthorizedTenant(this.dataSource.manager, userId, tenantId, {
-      permitido: (role, overrides) => canCancelAppointments(role, overrides) || canHandleBookingRequests(role, overrides),
+      permitido: (subject, overrides) => canCancelAppointments(subject, overrides) || canHandleBookingRequests(subject, overrides),
       mensagemProibido: APPOINTMENT_CANCEL_FORBIDDEN_MESSAGE,
       recurso: FeatureKey.AGENDA,
     });
-    const soSolicitacao = !canCancelAppointments(authorized.role, authorized.overrides);
+    const soSolicitacao = !canCancelAppointments(authorized.subject, authorized.overrides);
 
     const esperado = new Date(dto.expectedStartAt);
 
@@ -1358,17 +1359,18 @@ export class AppointmentsService {
 }
 
 /**
- * O que a resposta mostra para quem pediu. O dono vê tudo, como sempre. O
- * GERENTE vê o telefone e as observações do cliente só com a consulta de
+ * O que a resposta mostra para quem pediu. O dono vê tudo, como sempre. Quem
+ * tem recorte (`trimsResponseFields`: o GERENTE no LEGADO, qualquer papel
+ * que não seja o dono no INDIVIDUAL) vê o telefone e as observações do cliente só com a consulta de
  * clientes (`CONSUMIDORES_VISUALIZAR`), e o preço só com a consulta de
  * recebimentos (`RECEBIMENTOS_VISUALIZAR`): ter a agenda ou as solicitações
  * não entrega contato nem dinheiro por tabela.
  */
-export function recortarParaQuemPediu(view: AppointmentView, quem: Pick<AuthorizedTenant, 'role' | 'overrides'>): AppointmentView {
-  if (quem.role !== 'GERENTE') return view;
+export function recortarParaQuemPediu(view: AppointmentView, quem: Pick<AuthorizedTenant, 'subject' | 'overrides'>): AppointmentView {
+  if (!trimsResponseFields(quem.subject)) return view;
   const overrides = quem.overrides ?? [];
-  const contato = canSeeAppointmentContact(quem.role, overrides);
-  const dinheiro = canSeeAppointmentPrices(quem.role, overrides);
+  const contato = canSeeAppointmentContact(quem.subject, overrides);
+  const dinheiro = canSeeAppointmentPrices(quem.subject, overrides);
   if (contato && dinheiro) return view;
   const hidden: ('price' | 'contact')[] = [];
   if (!dinheiro) hidden.push('price');
