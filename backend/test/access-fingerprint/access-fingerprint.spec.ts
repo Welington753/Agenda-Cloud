@@ -513,6 +513,30 @@ describe('impressão geral: mutantes apanhados', () => {
         politica(r, o).filter((a: { key: string }) => a.key !== 'EQUIPE'),
       );
     },
+    // As cinco áreas novas: cada uma liberada por uma regra errada e plausível.
+    // O esperado sai da cópia congelada do piloto (AREAS_NOVAS sobre as áreas
+    // dele), nunca da função avaliada.
+    ...Object.fromEntries(
+      (
+        [
+          ['ESTOQUE_PRODUTOS', 'ESTOQUE_VER'],
+          ['ESTOQUE_MOVIMENTAR', 'ESTOQUE_VER'],
+          ['ESTOQUE_ESTORNAR', 'ESTOQUE_VER'],
+          ['ESTOQUE_CONFERIR', 'ESTOQUE_VER'],
+          ['VENDAS_RECEBER_OUTRAS', 'VENDAS_RECEBER'],
+        ] as const
+      ).map(([area, errada]) => [
+        `área ${area} liberada por ${errada}`,
+        (i: Implementacao) => {
+          const politica = original(i, 'accounts/tenant-effective-access.ts', 'tenantEffectiveAccess');
+          trocar(i, 'accounts/tenant-effective-access.ts', 'tenantEffectiveAccess', (r, o) => {
+            const areas = politica(r, o) as { key: string; allowed: boolean }[];
+            const fonte = areas.find((a) => a.key === errada)!.allowed;
+            return areas.map((a) => (a.key === area ? { ...a, allowed: fonte } : a));
+          });
+        },
+      ]),
+    ),
     'menu com a agenda própria sem profissional ligado': (i) => {
       const sessao = i.sessionAreas;
       i.sessionAreas = async (m, v) => sessao(m, { ...v, professionalId: v.professionalId ?? 'qualquer' });

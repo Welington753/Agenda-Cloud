@@ -449,8 +449,8 @@ export class SalesService {
 
   /** Lista "A receber": vendas ATIVAS sem recebimento ativo, no alcance de
    * receber desta pessoa, da mais recente para a mais antiga. Busca pelo
-   * número da venda (o identificador, inteiro ou parte) ou pelo nome do
-   * cliente, só dentro do alcance. Sem recurso, como a manutenção das vendas:
+   * nome do cliente ou pelo identificador da venda (inteiro ou parte), só
+   * dentro do alcance. Sem recurso, como a manutenção das vendas:
    * retirar VENDAS não prende o recebimento das vendas já registradas. */
   async receivable(
     userId: string,

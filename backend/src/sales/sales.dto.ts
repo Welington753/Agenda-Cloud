@@ -147,8 +147,8 @@ export const saleConsumerSearchSchema = z.object({ q: z.string().trim().min(2).m
 export type SaleConsumerSearchDto = z.infer<typeof saleConsumerSearchSchema>;
 
 /** Lista "A receber" (docs/plans/permissoes-individuais.md, seção 2.5):
- * busca opcional pelo número da venda (o identificador, inteiro ou parte) ou
- * pelo nome do cliente, e o cursor da página. */
+ * busca opcional pelo nome do cliente ou pelo identificador da venda (inteiro
+ * ou parte), e o cursor da página. A venda não tem número sequencial. */
 export const receivableListQuerySchema = z
   .object({
     q: z.string().trim().min(1).max(80).optional(),

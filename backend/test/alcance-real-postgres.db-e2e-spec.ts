@@ -322,6 +322,7 @@ describe.skipIf(!url)('alcance real por vínculo contra PostgreSQL descartável 
       const real = v.respostas['sessao.areas'];
       // As áreas novas (bloco 2 da etapa 3) saem em pares próprios, pela
       // regra do piloto que cada uma repete no LEGADO.
+      for (const area of Object.keys(AREAS_NOVAS)) expect(['sim', 'nao']).toContain(valor(`sessao.nova.${area}`));
       const novas = Object.keys(AREAS_NOVAS).filter((area) => valor(`sessao.nova.${area}`) === 'sim');
       const esperado = [...(valor('sessao') ?? '').split(',').filter(Boolean), ...novas].sort();
       if (!real.ok || JSON.stringify(real.resumo) !== JSON.stringify(esperado)) {

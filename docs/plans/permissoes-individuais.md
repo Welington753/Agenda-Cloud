@@ -190,7 +190,7 @@ O alcance de receber é dado por duas concessões explícitas, e nenhuma delas i
 - **Conteúdo:** só vendas `ATIVA` sem recebimento ativo, filtradas pelo alcance acima no SQL, sempre com `tenant_id`.
 - **Campos:** número, data e hora, quem registrou, nome do cliente quando houver, itens com quantidade e preço, e total.
 - **Fica de fora:** telefone e e-mail do cliente, vendas recebidas, canceladas ou estornadas, recebimentos de outras pessoas e as compras do cliente na ficha.
-- **Busca:** por número da venda ou nome do cliente, só dentro do mesmo alcance. (A venda não tem número sequencial; o bloco 2 da etapa 3 busca pelo identificador, inteiro ou parte. Um número curto exige migration e fica para decisão.)
+- **Busca:** pelo nome do cliente ou pelo identificador da venda, só dentro do mesmo alcance. A venda não tem número sequencial; a busca aceita o identificador inteiro ou parte dele, e a tela o chama de "identificador da venda", nunca de "número". **Decidido em 30/11/2026:** sem número sequencial nem migration por enquanto.
 - **Ordem:** da mais recente para a mais antiga, paginada como as listas atuais.
 - **Depois de receber:** a venda sai da lista. A pessoa continua vendo aquela venda só pelo recebimento que gravou, em "Meus recebimentos", e o detalhe dela fica acessível porque existe um recebimento dela nessa venda, inclusive depois de estornado.
 - **Detalhe de uma venda de outra pessoa:** acessível só enquanto ela está na lista "A receber" da pessoa, ou quando a pessoa gravou um recebimento nela. Fora disso, 404, como hoje.
@@ -1153,10 +1153,10 @@ Continua sem conversão: nenhuma rota ou tela grava `access_model`, e em produç
 - **Lista "A receber"** (`GET /tenants/:tenantId/sales/receivable`, seção 2.5):
   - **Alcance:** sai de uma única função, `receivableScope` em `sales/sales-access.ts`, usada pela lista, pelo detalhe e pelo recebimento. As vendas próprias pedem `VENDAS_RECEBER`; as de outras pessoas pedem `VENDAS_RECEBER_OUTRAS`. Nenhuma das duas concede Balcão nem a consulta geral.
   - **Conteúdo:** só vendas `ATIVA` sem recebimento ativo, filtradas pelo alcance no SQL e sempre com `tenant_id` (`sales/sales-receivable.ts`).
-  - **Campos:** número (o identificador da venda), data e hora, quem registrou, nome do cliente, itens com quantidade e preço, e total. Telefone e e-mail não saem.
+  - **Campos:** identificador da venda, data e hora, quem registrou, nome do cliente, itens com quantidade e preço, e total. Telefone e e-mail não saem.
   - **Ordem e páginas:** da mais recente para a mais antiga, paginada como as outras listas.
   - **Recurso:** nenhum, como a manutenção das vendas. Retirar VENDAS não prende o recebimento das vendas já registradas.
-  - **Busca:** pelo nome do cliente ou pelo número da venda, só dentro do alcance. **A venda não tem número sequencial:** o "número" é o identificador, inteiro ou parte dele. Um número curto para o cliente exige uma migration (decisão pendente, abaixo).
+  - **Busca:** pelo nome do cliente ou pelo identificador da venda (inteiro ou parte), só dentro do alcance. O rótulo é "identificador da venda": a venda não tem número sequencial, e o responsável decidiu em 30/11/2026 não criar um nem migration agora.
 - **Detalhe para quem só recebe** (`GET .../sales/:saleId`):
   - continua inteiro para a própria venda com `VENDAS_REGISTRAR` e para quem tem a consulta geral;
   - quem só recebe vê um detalhe limitado (`restricted: true`) de uma venda no alcance dele, enquanto ela está na lista ou quando ele gravou um recebimento nela, inclusive depois de estornado. O limitado mostra a venda e os itens, só os recebimentos da própria pessoa e nada do cancelamento;
@@ -1188,7 +1188,7 @@ Continua sem conversão: nenhuma rota ou tela grava `access_model`, e em produç
   - **Sem tela nova:** a lista "A receber" e o detalhe limitado ainda não têm tela.
 - **Testes:**
   - **`test/vendas-receber-cancelar-postgres.db-e2e-spec.ts`** (16 testes, serviços reais em banco descartável) cobre:
-    - a lista: só elegíveis, alcance próprio e alheio, ordem, campos sem telefone, busca por nome e por número dentro do alcance, 403 sem receber, 404 em outro estabelecimento;
+    - a lista: só elegíveis, alcance próprio e alheio, ordem, campos sem telefone, busca pelo nome do cliente e pelo identificador da venda dentro do alcance, 403 sem receber, 404 em outro estabelecimento;
     - nem Balcão nem consulta geral;
     - o detalhe limitado antes e depois de receber, e depois do estorno e de outro recebimento;
     - 404 fora do alcance, e recusa sem efeito no banco;
@@ -1196,7 +1196,15 @@ Continua sem conversão: nenhuma rota ou tela grava `access_model`, e em produç
     - cancelamento: o próprio sem consulta geral, com devolução, auditoria e repetição; o alheio com 404 sem efeito, mesmo já cancelado; o alheio com a consulta geral; o estorno prévio; 403 sem a concessão; 404 em outro estabelecimento; o LEGADO ainda exigindo a consulta geral;
     - áreas do estoque por operação no INDIVIDUAL, com a dependência e `ESTOQUE_GERENCIAR` sem efeito; juntas no LEGADO e no dono, inclusive com `DENIED`; sem o adicional, nenhuma.
 
-    Contraprova: seis mutações temporárias foram apanhadas e desfeitas:
+    Contraprova: seis mutações temporárias foram apanhadas e desfeitas (lista abaixo).
+
+    **Esperados das cinco áreas novas, independentes do código avaliado** (revisão de 30/11/2026):
+    - INDIVIDUAL: a matriz literal (`individual-access.matrix.spec.ts`) escreve à mão as concessões que liberam cada área, e a db-e2e compara com listas literais;
+    - LEGADO: a comparação geral calcula o esperado pela cópia congelada do piloto (`test/access-fingerprint/legacy/`, conferida por hash), aplicando `AREAS_NOVAS` às áreas dela. O código atual entra só com a própria lista;
+    - `paresDeAreas` recusa uma implementação com só parte das áreas novas, para que o lado atual nunca caia na regra derivada, e o alcance real exige o par de cada área;
+    - cinco mutantes novos na comparação geral, um por área, liberando-a por uma regra errada (as quatro do estoque por `ESTOQUE_VER`, `VENDAS_RECEBER_OUTRAS` por `VENDAS_RECEBER`): os cinco são apanhados.
+
+    As seis mutações temporárias:
     - o alcance ignorado;
     - o detalhe com recebimentos alheios;
     - o cancelamento sem conferir de quem é a venda;
@@ -1217,17 +1225,18 @@ Continua sem conversão: nenhuma rota ou tela grava `access_model`, e em produç
   - as suítes de navegador ficam com o CI do PR.
 - **O que ainda falta para o modelo funcionar** (a conversão continua bloqueada):
   - nenhuma rota converte um vínculo nem grava concessões no modelo novo, e não há "Liberar tudo" nem o conjunto concedível do INDIVIDUAL;
-  - as áreas administrativas delegáveis (escolha 2), com as travas da seção 7. A rota de conversão depende delas;
+  - as áreas administrativas delegáveis (escolha 2), com as travas da seção 7. Ficam para depois da primeira entrega da tela de Equipe e acessos, que é só do dono (decisão de 30/11/2026, abaixo);
   - a restrição do dono nos códigos novos: o portal não oferece `DENIED` nos quatro de estoque nem em `VENDAS_RECEBER_OUTRAS`, e o dono continua barrado pelas ações equivalentes;
   - Equipe: o modelo e o cargo não aparecem nas respostas da equipe nem do portal, não há a tela de concessões do INDIVIDUAL e não existe "acesso novo como GERENTE INDIVIDUAL";
   - a sincronia de `ESTOQUE_GERENCIAR` (seção 5.3);
   - as telas da lista "A receber" e do detalhe limitado;
-  - o número da venda: hoje a busca usa o identificador. Um número sequencial por estabelecimento exige migration, gatilho de concorrência e preenchimento das vendas antigas (decisão do responsável);
   - a contagem de vínculos INDIVIDUAL impede o retorno ao par anterior (seção 6.1), e o roteiro de publicação precisa conferir isso antes da primeira conversão.
-- **Próximo bloco (3):**
-  - a delegação administrativa (escolha 2): códigos, políticas, travas da seção 7 (o delegado nunca altera o próprio acesso nem o do dono e nunca concede o que não tem) e testes;
-  - em seguida, a conversão: modelo e cargo nas respostas, escrita das concessões com versão esperada, conjunto concedível no servidor, rota de conversão só do dono com reautenticação e auditoria, e a tela de Equipe e acessos com a matriz;
-  - as telas de "A receber" podem vir junto ou em bloco próprio.
+- **Próximo bloco (3), prioridade definida em 30/11/2026:** a tela "Equipe e acessos" na conta do dono, com o fluxo completo. Só começa depois da revisão deste PR.
+  - O dono cria o login do funcionário, informa o cargo e escolhe as permissões individuais (o vínculo nasce INDIVIDUAL).
+  - Servidor: modelo e cargo nas respostas, conjunto concedível calculado no servidor, escrita das concessões com versão esperada (409), dependências e adicionais validados, reautenticação e auditoria.
+  - Prova: teste entrando como o funcionário criado, conferindo o que ele vê e o que a API recusa.
+  - **Fica para depois:** a delegação da gestão da equipe a outro funcionário (escolha 2). Não é requisito desta primeira entrega.
+  - Converter um vínculo LEGADO existente e as telas de "A receber" entram junto só se couberem sem atrasar o fluxo do dono; senão, em bloco próprio.
 
 ### Resto da etapa 1
 
@@ -1246,5 +1255,5 @@ Continua sem conversão: nenhuma rota ou tela grava `access_model`, e em produç
     - um limite de tempo menor nas capturas, para uma captura travada falhar em segundos e não em 5 minutos, sem retry.
 
     Com jobs separados, a repetição refaz só o job que falhou. Nenhum teste é removido e nenhum retry é aumentado.
-- **Próximo passo concreto:** revisar o PR do bloco 2 da etapa 3 ("A receber", cancelar a própria venda e áreas do estoque) e, aprovado, mesclá-lo com o CI verde no head final. Depois, o bloco 3 descrito acima (delegação administrativa e, em seguida, a conversão, que é a primeira a gravar `access_model`). **Pendência antes de publicar o lote:** rodar o levantamento dos gerentes afetados pela correção de Serviços (`docs/runbooks/consultas/impacto-servicos-gerente-somente-leitura.sql`) numa cópia restaurada de um backup novo; o resultado do backup de 26/11 não representa o piloto atual. Backup novo e acesso ao banco real dependem de autorização.
+- **Próximo passo concreto:** revisar o PR do bloco 2 da etapa 3 ("A receber", cancelar a própria venda e áreas do estoque) e, aprovado, mesclá-lo com o CI verde no head final. Depois, o bloco 3 descrito acima: a tela "Equipe e acessos" do dono (criar o login do funcionário, o cargo e as permissões individuais), que é a primeira a gravar `access_model`. A delegação da gestão da equipe fica para depois. **Pendência antes de publicar o lote:** rodar o levantamento dos gerentes afetados pela correção de Serviços (`docs/runbooks/consultas/impacto-servicos-gerente-somente-leitura.sql`) numa cópia restaurada de um backup novo; o resultado do backup de 26/11 não representa o piloto atual. Backup novo e acesso ao banco real dependem de autorização.
 - **Só neste computador:** as worktrees `C:/wt/perm-impressao`, `C:/wt/servicos-confirmacao` (junções de `node_modules` para `C:/wt/vendas-pr4`), `C:/wt/enum-permission`, `C:/wt/perm-modelo`, `C:/wt/perm-avaliacao` e `C:/wt/perm-bloco2`, as saídas do ensaio e do levantamento em `%USERPROFILE%\AgendaCloud-operacoes` e os backups. O cluster descartável desta rodada fica no scratchpad da sessão e se perde com ele.

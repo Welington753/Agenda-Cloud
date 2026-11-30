@@ -4,8 +4,8 @@
 // (sales-access.ts), a mesma função do recebimento.
 //
 // ELEGÍVEL para receber: venda ATIVA sem recebimento ativo. A lista mostra
-// só as elegíveis dentro do alcance, sempre com `tenant_id`. Campos: número
-// (o identificador da venda), data e hora, quem registrou, nome do cliente,
+// só as elegíveis dentro do alcance, sempre com `tenant_id`. Campos:
+// identificador da venda, data e hora, quem registrou, nome do cliente,
 // itens com quantidade e preço, e total. Nunca telefone nem e-mail do
 // cliente, recebimentos de outras pessoas, cancelamento ou estorno.
 import type { ReceivableScope } from './sales-access.js';

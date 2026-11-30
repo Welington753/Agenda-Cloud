@@ -110,7 +110,7 @@ describe.skipIf(!url)('permissões individuais, etapa 3, bloco 2: receber, cance
       expect([...tempos].sort().reverse()).toEqual(tempos);
     });
 
-    it('busca pelo nome do cliente ou pelo número da venda, só dentro do alcance', async () => {
+    it('busca pelo nome do cliente ou pelo identificador da venda, só dentro do alcance', async () => {
       const caixa = await individual(est, 'caixa-busca', 'RECEPCIONISTA', ['VENDAS_RECEBER', 'VENDAS_RECEBER_OUTRAS']);
       const doCliente = await venderDoDono(true);
       const semCliente = await venderDoDono();

@@ -369,7 +369,13 @@ export const AREAS_NOVAS: Readonly<Record<string, (areas: ReadonlySet<string>) =
  * se ela está na lista; no piloto, pela regra que ela repete. */
 function paresDeAreas(impl: Implementacao, prefixo: string, chaves: readonly string[]): string[] {
   const areasDoModulo = impl.modulos['accounts/tenant-effective-access.ts'].TENANT_AREAS as readonly { key: string }[];
-  const temAsNovas = areasDoModulo.some((a) => a.key in AREAS_NOVAS);
+  const presentes = areasDoModulo.filter((a) => a.key in AREAS_NOVAS).length;
+  // Ou todas (código atual: vale a lista) ou nenhuma (cópia do piloto: vale a
+  // regra). Metade nunca cai na regra, que repetiria o próprio código avaliado.
+  if (presentes !== 0 && presentes !== Object.keys(AREAS_NOVAS).length) {
+    throw new Error(`${impl.nome}: só ${presentes} das áreas novas em TENANT_AREAS`);
+  }
+  const temAsNovas = presentes > 0;
   const conjunto = new Set(chaves);
   const pares = [`${prefixo}=${chaves.filter((k) => !(k in AREAS_NOVAS)).join(',')}`];
   for (const [area, doPiloto] of Object.entries(AREAS_NOVAS)) {
