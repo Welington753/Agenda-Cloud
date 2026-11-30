@@ -502,6 +502,12 @@ O ensaio segue o roteiro de Vendas: backup, restauração, janelas com o par ant
 - Na publicação do caixa, sem ativação: receber continua sem caixa, e a impressão de acesso continua igual.
 - Na ativação, sobre a cópia: a recusa `ATIVACAO_INCOMPLETA`, uma pessoa com caixa concedido e uma com recebimento retirado. Esse ensaio é feito só na cópia, nunca no piloto.
 
+**Três provas diferentes, que não se substituem** (registrado em 30/11/2026, na revisão do bloco 1 da etapa 3). Cada publicação das etapas 2 a 4 precisa das três:
+
+1. **Preservação dos dados.** As migrations não mudam vínculos, ajustes nem restrições: tudo fica igual byte a byte e LEGADO. Prova: o cenário 1 de `test/permission-model-migrations.db-e2e-spec.ts` (de 28 a 30, com a 29 sozinha e a retomada depois de falha), no CI de cada PR, e o mesmo conferido na cópia restaurada.
+2. **Equivalência da aplicação nova.** A API nova, no banco migrado, dá a todo vínculo LEGADO o mesmo alcance do piloto. Prova: a comparação geral com a cópia congelada das políticas (`test/access-fingerprint/`), `test/alcance-real-postgres.db-e2e-spec.ts` (serviços reais, dados fictícios) e o alcance coletado depois da 30 no cenário 1, estável com linhas `APPROVAL` e dos valores novos. Com dados reais, o ensaio de alcance numa cópia de um backup novo (`docs/runbooks/ensaio-alcance-real-permissoes.md`).
+3. **Aplicação anterior com o esquema ampliado.** O par em produção antes da publicação (hoje API e web de `8f71335`) rodando sobre o banco migrado até a 29 e até a 30: login, sessão e menus, Equipe e acessos, agenda própria, Vendas, Estoque e as gravações de convite e de acesso novo. **Nenhum teste automático prova isso.** O CI do #165 rodou os serviços da etapa 2 em 28, 29 e 30, mas esse código não é o do piloto; a partir da etapa 3 a API nova exige a 30 e não roda antes dela. Esse ensaio é obrigatório no roteiro de publicação, numa cópia restaurada; sem ele, o retorno ao par anterior não está aprovado, mesmo com as contagens da seção 6.1 em zero.
+
 ## 6. Condições de retorno ao par anterior
 
 Cada publicação tem as próprias condições. Se alguma contagem for maior que zero no momento da decisão, a publicação é só para frente. Nunca se usa `down` e nunca se restaura backup antigo sobre o piloto. As consultas dessas contagens entram no runbook de cada publicação.
@@ -1007,7 +1013,7 @@ Só a base de banco e o marcador do modelo, conforme a seção 5.1. Nenhuma tela
 - **Compatibilidade com a versão anterior:**
   - **Demonstrado por testes:**
     - políticas: a referência congelada das regras do piloto (`8f71335`) e o código atual leem uma linha `APPROVAL`, ou um dos dez valores em qualquer modo, como não concedida (comparação geral, 480 casos);
-    - serviços: o alcance real pelos serviços atuais sai idêntico no banco em 28, entre a 29 e a 30 e depois, inclusive com linhas `APPROVAL` e dos valores novos em todos os vínculos;
+    - serviços: o alcance real pelos serviços da etapa 2 (head `956ea1c` do #165) sai idêntico no banco em 28, entre a 29 e a 30 e depois, inclusive com linhas `APPROVAL` e dos valores novos em todos os vínculos. A partir da etapa 3 a API exige a 30, e o cenário só coleta depois dela (ver o bloco 1 e as três provas da seção 5.5);
     - banco: vínculos e ajustes existentes ficam iguais byte a byte e todos LEGADO; os dois INSERTs de produção em `memberships` (`team/staff-accounts.service.ts` e `accounts/invites.service.ts`), que não listam as colunas novas, gravam LEGADO e cargo nulo; a 29 confirmada sozinha e a retomada depois de falha da 30.
   - **Só por leitura do código, sem execução:** a API anterior não mapeia as colunas novas na entidade `Membership`, e a conferência de schema dela (`schema-readiness.ts` em `8f71335`) só recusa migrations ausentes: as migrations a mais aparecem em `extra`, sem recusa.
   - **Ainda exige ensaio (seção 5.5):** a aplicação anterior (API e web de `8f71335`) rodando sobre o banco migrado até a 29 e até a 30, com login, sessão e menus, Equipe e acessos, agenda própria e as gravações de convite e de acesso novo. Esse ensaio faz parte do roteiro de publicação; sem ele, o retorno ao par anterior não está aprovado.
@@ -1028,6 +1034,16 @@ Só a base de banco e o marcador do modelo, conforme a seção 5.1. Nenhuma tela
 ### Etapa 3, bloco 1: avaliação LEGADO/INDIVIDUAL no servidor (#166, aberto)
 
 A API passa a avaliar cada vínculo pelo modelo dele. Nenhuma rota ou tela converte um vínculo, e nenhuma tela muda. Em produção, todos os vínculos continuam LEGADO, com o mesmo acesso de hoje. O modelo INDIVIDUAL só é exercitado pelos testes, que marcam `access_model` por SQL. **O modelo não está pronto para uso:** a conversão continua bloqueada até o bloco 2 (abaixo).
+
+- **Revisão antes do merge (30/11/2026):** conferidos o núcleo (`access-evaluation.ts`, `individual-permissions.ts`), `resolveAuthorizedTenant` e cada leitor próprio do modelo, além dos resultados dos testes:
+  - todo caminho que decide acesso monta o sujeito a partir de `memberships.access_model`: pela entidade completa em `resolveAuthorizedTenant`, por SQL nos demais. Nenhum lê só o papel, e o valor padrão da entidade só vale para objetos montados em memória;
+  - o INDIVIDUAL não volta às regras por papel: `accessCan` recusa o que não está no catálogo, e o LEGADO só é calculado com `accessModel === 'LEGADO'`;
+  - permissões, dependências, alcance próprio, recurso contratado e isolamento são conferidos no servidor, antes e independentemente dos menus. `APPROVAL` não concede em nenhum dos dois modelos;
+  - nenhuma rota converte ou grava concessões no modelo novo. As escritas de ajustes são: Equipe (`setPermissions` e `changeAccess`, que recusam INDIVIDUAL com 409 depois de travar a linha), acesso novo criado pelo dono (grava LEGADO, e o DTO só aceita a lista antiga, sem os códigos novos; o convite não grava ajuste) e o portal (só `DENIED` no dono, que decide igual nos dois modelos);
+  - casts da conversão automática: em produção não há `as never` em chamada de política. Nos testes, cada `as never` em volta de uma política recebe `legacySubject(...)` ou o código do piloto, que ainda pergunta por papel. O único papel cru escondido estava em `services-manager-postgres` e foi corrigido antes da abertura;
+  - os serviços reais do db-e2e passam pela montagem do contexto (`resolveAuthorizedTenant` com a entidade lida do banco, `sessionAreas`, agenda própria e Equipe por SQL). As rotas HTTP só repassam o usuário da sessão, sem nada que dependa do modelo, então não ficou lacuna que exigisse teste por HTTP;
+  - prazos: os dois testes ampliados só gastam CPU, sem espera nem repetição (cerca de 2 s e 3 s sozinhos), e o prazo deles caiu de 60 s e 30 s para 20 s. Na bateria inteira da revisão, o lote de mutantes de Comissões estourou os 5 s. Ele já levava 4,4 s no #165, e os outros lotes de mutantes ficam entre 0,7 s e 3,6 s sozinhos, também só CPU. Os lotes de Agenda, Comissões, Clientes, Recebimentos e Equipe ganharam o mesmo prazo de 20 s;
+  - ajustes feitos na revisão: as constantes de `stock-products.service.ts` foram movidas para depois dos imports, e as três provas da migração foram separadas no plano (seção 5.5) e no roteiro do ensaio.
 
 - **Sujeito da avaliação:** toda política recebe `AccessSubject` (papel e modelo), nunca só o papel. O compilador recusa uma chamada só com o papel. O modelo vem de `memberships.access_model`:
   - em `resolveAuthorizedTenant`, pela entidade `Membership`, que mapeia a coluna só para leitura (`insert: false`, `update: false`);
@@ -1094,7 +1110,10 @@ A API passa a avaliar cada vínculo pelo modelo dele. Nenhuma rota ou tela conve
 
     Contraprova: duas mutações temporárias (receber sem distinguir a venda própria, Equipe sem a trava) foram apanhadas e desfeitas.
   - **LEGADO:** as equivalências por área e a comparação geral rodam com o modelo LEGADO (`comoLegado`, só em teste). A impressão do estoque ganhou uma chave por operação, comparada ao `canManageStock` do piloto.
-  - **Migração (cenário 1 de `test/permission-model-migrations.db-e2e-spec.ts`):** o cenário deixou de coletar o alcance real em 28 e entre a 29 e a 30, porque este código lê `access_model` e só roda com a 30, e o manifesto já recusa subir sem ela. Os vínculos e os ajustes continuam conferidos byte a byte entre 28 e 30. O alcance é coletado depois da 30 e não muda com linhas `APPROVAL` e dos valores novos. O que o cenário provava para o código da etapa 2 fica no #165. A igualdade com o piloto segue em `test/alcance-real-postgres.db-e2e-spec.ts`, e a aplicação anterior sobre o banco migrado continua no ensaio da seção 5.5.
+  - **Migração (cenário 1 de `test/permission-model-migrations.db-e2e-spec.ts`):** o cenário deixou de coletar o alcance real em 28 e entre a 29 e a 30, porque este código lê `access_model` e só roda com a 30, e o manifesto já recusa subir sem ela. Exigir a 30 é correto, mas tirar essa coleta não prova nada sobre a aplicação anterior. Separando as três provas da seção 5.5:
+    - **preservação dos dados:** vínculos e ajustes continuam conferidos byte a byte de 28 a 30;
+    - **equivalência da aplicação nova:** o alcance é coletado depois da 30 e não muda com linhas `APPROVAL` e dos valores novos; a igualdade com o piloto segue em `test/alcance-real-postgres.db-e2e-spec.ts` e na comparação geral;
+    - **aplicação anterior com o esquema ampliado:** não é provada por este PR nem por nenhum teste. O que o cenário provava para os serviços da etapa 2 fica no #165, e esse código também não é o do piloto. O ensaio com `8f71335` sobre a cópia migrada continua obrigatório no roteiro de publicação.
   - **Impressão de controle** (`%USERPROFILE%\AgendaCloud-operacoes\permissoes-avaliacao-individual-2026-11-30`): mesmo universo e mesmos casos da etapa 2 (36 permissões, 12.256 casos). A referência corrigida e o código atual saem idênticos. Sem as quatro chaves novas, os três hashes são exatamente os da etapa 2. As chaves novas saem iguais entre o piloto e o atual nos 12.256 casos.
 - **Testes executados localmente, no head do PR:**
   - `npm run test` do backend: 170 arquivos, 2.470 testes;
@@ -1102,7 +1121,7 @@ A API passa a avaliar cada vínculo pelo modelo dele. Nenhuma rota ou tela conve
   - `test:db-e2e` completo num PostgreSQL 18 descartável com TLS e banco novo, migrado até a 30: 54 arquivos e 575 testes (1 pulado, a coleta da cópia);
   - `npm run typecheck`, `tsc -p tsconfig.build.json` e `npm run lint` limpos.
 
-  Dois testes que só gastam CPU ganharam prazo maior, porque estouraram 5 s com a bateria inteira em paralelo: o lote de mutantes de Serviços e Profissionais e as amostras da matriz.
+  Testes que só gastam CPU ganharam prazo de 20 s, porque estouraram 5 s com a bateria inteira em paralelo: os lotes de mutantes das equivalências e as amostras da matriz.
 - **O que falta para o modelo funcionar** (por isso a conversão continua bloqueada):
   - nenhuma rota converte um vínculo nem grava concessões no modelo novo, e não há "Liberar tudo" nem o conjunto concedível do INDIVIDUAL;
   - a lista "A receber" (`GET /sales/receivable`) e o detalhe da venda de outra pessoa para quem só recebe (seção 2.5) não existem. Hoje quem só tem `VENDAS_RECEBER_OUTRAS` recebe pelo identificador da venda, mas não tem onde encontrá-la;

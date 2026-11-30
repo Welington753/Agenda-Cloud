@@ -303,8 +303,9 @@ describe('Serviços e Profissionais: equivalência com a regra anterior à base 
         return depois.size !== referencia[i].size || [...depois].some((p) => !referencia[i].has(p));
       });
     expect(Object.entries(MUTANTES).filter(([, m]) => !apanhado(m)).map(([nome]) => nome)).toEqual([]);
-    // Só CPU: ~3 s sozinho, mais com a bateria inteira em paralelo.
-  }, 30_000);
+    // Só CPU, sem espera nem repetição: ~3 s sozinho, mais com a bateria
+    // inteira em paralelo.
+  }, 20_000);
 
   it('o gerente não confirmado é apanhado se a confirmação deixar de ser aplicada', () => {
     let apanhados = 0;

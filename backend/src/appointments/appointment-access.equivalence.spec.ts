@@ -468,7 +468,9 @@ describe('Agenda e disponibilidade: equivalência com a regra anterior à base c
       .filter(([, mutante]) => !apanhado(mutante))
       .map(([nome]) => nome);
     expect(escapam).toEqual([]);
-  });
+    // Só CPU, sem espera nem repetição: os casos exaustivos contra cada
+    // mutante passam de 5 s com a bateria inteira em paralelo.
+  }, 20_000);
 
   it('o gerente não confirmado é apanhado se a confirmação deixar de ser aplicada', () => {
     // Mesmas políticas, mas lendo os ajustes gravados sem `effectiveOverrides`.

@@ -317,7 +317,9 @@ describe('Comissões: equivalência com a regra anterior à base comum', () => {
         return depois.size !== referencia[i].size || [...depois].some((p) => !referencia[i].has(p));
       });
     expect(Object.entries(MUTANTES).filter(([, m]) => !apanhado(m)).map(([nome]) => nome)).toEqual([]);
-  });
+    // Só CPU, sem espera nem repetição: os casos exaustivos contra cada
+    // mutante passam de 5 s com a bateria inteira em paralelo.
+  }, 20_000);
 
   it('o gerente não confirmado é apanhado se a confirmação deixar de ser aplicada às próprias', () => {
     let apanhados = 0;

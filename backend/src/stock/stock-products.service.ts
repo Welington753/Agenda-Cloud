@@ -37,13 +37,13 @@ import {
   termoDeBusca,
 } from './stock-common.js';
 import type { StockOperation } from './stock-access.js';
-
-const CADASTRO: StockOperation = 'ESTOQUE_PRODUTOS';
-const CADASTRO_COM_SALDO: readonly StockOperation[] = ['ESTOQUE_PRODUTOS', 'ESTOQUE_MOVIMENTAR'];
 import { registrarMovimentacao, travarProduto } from './stock-ledger.js';
 import { estoqueBaixo, type StockPurpose, type StockUnit } from './stock-quantity.js';
 import { impressaoDoProduto } from './stock-request-fingerprint.js';
 import type { CreateProductDto, ProductListQueryDto, UpdateProductDto } from './stock.dto.js';
+
+const CADASTRO: StockOperation = 'ESTOQUE_PRODUTOS';
+const CADASTRO_COM_SALDO: readonly StockOperation[] = ['ESTOQUE_PRODUTOS', 'ESTOQUE_MOVIMENTAR'];
 
 export interface ProductView {
   id: string;

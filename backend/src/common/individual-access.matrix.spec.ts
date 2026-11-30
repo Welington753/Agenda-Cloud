@@ -125,8 +125,9 @@ function sorteador(semente: number) {
   };
 }
 
-// Só CPU (amostras sorteadas): prazo maior para a bateria inteira em paralelo.
-describe('modelo INDIVIDUAL contra a matriz aprovada', { timeout: 60_000 }, () => {
+// Só CPU, sem espera nem repetição: as amostras sorteadas levam até ~2 s
+// sozinhas e passaram de 5 s com a bateria inteira em paralelo.
+describe('modelo INDIVIDUAL contra a matriz aprovada', { timeout: 20_000 }, () => {
   it('cada combinação da tabela libera a operação, em qualquer papel', () => {
     const falhas: string[] = [];
     for (const { op, politica, libera } of MATRIZ) {
