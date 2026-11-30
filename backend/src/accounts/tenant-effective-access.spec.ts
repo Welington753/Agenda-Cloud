@@ -18,7 +18,14 @@ const allowed = (role: EstablishmentRole, overrides = [] as { permission: Permis
 /** Áreas do funcionário (agenda própria): nunca do DONO. */
 const AREAS_DO_FUNCIONARIO = TENANT_AREAS.filter((area) => area.key.startsWith('AGENDA_PROPRIA_')).map((a) => a.key);
 const AREAS_DO_DONO = TENANT_AREAS.filter((area) => !AREAS_DO_FUNCIONARIO.includes(area.key)).map((a) => a.key);
-const GRANTED_DE_DONO = Object.values(Permission).map((permission) => ({ permission, mode: PermissionMode.GRANTED }));
+/** Todas as permissões que não são do funcionário. Com o enum alinhado ao
+ * banco, `Object.values(Permission)` também traz as do funcionário, que dão
+ * área ao PROFISSIONAL de propósito (GRANTED_DE_FUNCIONARIO, abaixo): elas
+ * ficam fora, como antes. As do gerente que entraram no enum não dão nada a
+ * quem não é GERENTE e já estavam em GRANTED_DE_GERENTE. */
+const GRANTED_DE_DONO = Object.values(Permission)
+  .filter((permission) => !(STAFF_PERMISSIONS as readonly string[]).includes(permission))
+  .map((permission) => ({ permission, mode: PermissionMode.GRANTED }));
 const GRANTED_DE_GERENTE = MANAGER_PERMISSIONS.map((permission) => ({
   permission: permission as unknown as Permission,
   mode: PermissionMode.GRANTED,

@@ -35,7 +35,12 @@ describe('política do funcionário', () => {
   });
 
   it('permissões do dono com GRANTED não liberam nada ao funcionário', () => {
-    const todas = Object.values(Permission).map(granted);
+    // Todas as que não são do funcionário (o enum alinhado ao banco também
+    // traz as dele, que liberam de propósito).
+    const todas = Object.values(Permission)
+      .filter((p) => !(STAFF_PERMISSIONS as readonly string[]).includes(p))
+      .map(granted);
+    expect(todas).toHaveLength(32);
     expect(staffGrantedPermissions(EstablishmentRole.PROFISSIONAL, todas)).toEqual([]);
   });
 
