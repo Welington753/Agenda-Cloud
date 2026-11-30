@@ -20,6 +20,7 @@ import type { EstablishmentRole } from '../entities/enums/establishment-role.enu
 import type { FeatureKey } from '../entities/enums/feature-key.enum.js';
 import type { Permission } from '../entities/enums/permission.enum.js';
 import { PermissionMode } from '../entities/enums/permission-mode.enum.js';
+import { accessSubject, requiresConfirmation, type AccessSubject } from './access-evaluation.js';
 
 /** Mensagem única para "não existe" e "você não tem vínculo com ele" — nunca
  * distinguir os dois revelaria a existência de estabelecimentos de terceiros. */
@@ -55,6 +56,8 @@ export interface AuthorizedTenant {
   tenantId: string;
   membershipId: string;
   role: EstablishmentRole;
+  /** Papel e modelo de acesso: o que as políticas recebem (nunca só o papel). */
+  subject: AccessSubject;
   /** Os ajustes que valem (ver `effectiveOverrides`), para quem precisa
    * decidir, depois da prova, o que a resposta mostra. */
   overrides?: readonly PermissionOverrideLike[];
@@ -68,14 +71,16 @@ export interface AuthorizedTenant {
  * (`memberships.permissions_confirmed_at`, migration TeamManagerAccess). Um
  * GERENTE antigo, de antes dessa tela, continua sem área nenhuma mesmo que
  * tenha `GRANTED` gravado: os `DENIED` ficam (só restringem), os `GRANTED`
- * somem. Para os demais papéis nada muda.
+ * somem. No modelo INDIVIDUAL a mesma regra vale para qualquer papel (a
+ * passagem para INDIVIDUAL marca a confirmação): sem ela, nada é concedido.
+ * Para o dono e para os demais papéis do LEGADO nada muda.
  */
 export function effectiveOverrides<T extends { mode: string }>(
-  role: EstablishmentRole | string,
+  subject: AccessSubject,
   permissionsConfirmed: boolean,
   overrides: readonly T[],
 ): T[] {
-  if (role === 'GERENTE' && !permissionsConfirmed) return overrides.filter((o) => o.mode !== 'GRANTED');
+  if (requiresConfirmation(subject) && !permissionsConfirmed) return overrides.filter((o) => o.mode !== 'GRANTED');
   return [...overrides];
 }
 
@@ -90,8 +95,9 @@ export async function permissionsConfirmed(manager: EntityManager, membershipId:
 }
 
 export interface PoliticaDeAcesso {
-  /** Função pura do módulo: decide com o papel e os overrides em mãos. */
-  permitido: (role: EstablishmentRole, overrides: readonly PermissionOverrideLike[]) => boolean;
+  /** Função pura do módulo: decide com o sujeito (papel e modelo de acesso)
+   * e os overrides em mãos. */
+  permitido: (subject: AccessSubject, overrides: readonly PermissionOverrideLike[]) => boolean;
   /** Mensagem do 403 — cada módulo fala da sua área. */
   mensagemProibido: string;
   /** Recurso do plano que a área usa (ver commercial/feature-areas.ts).
@@ -143,15 +149,17 @@ export async function resolveAuthorizedTenant(
   const gravados = await manager.find(MembershipPermissionOverride, {
     where: { tenantId, membershipId: membership.id },
   });
-  // Só o GERENTE com alguma concessão depende da confirmação; os demais
-  // papéis (e o gerente sem nenhum GRANTED) não leem a coluna.
-  const precisaConfirmacao = membership.role === 'GERENTE' && gravados.some((o) => o.mode === 'GRANTED');
+  // O modelo do vínculo decide a regra; valor desconhecido falha aqui.
+  const subject = accessSubject(membership.role, membership.accessModel);
+  // Só quem depende da confirmação (gerente no LEGADO, qualquer papel no
+  // INDIVIDUAL) e tem alguma concessão lê a coluna.
+  const precisaConfirmacao = requiresConfirmation(subject) && gravados.some((o) => o.mode === 'GRANTED');
   const confirmado = precisaConfirmacao ? await permissionsConfirmed(manager, membership.id) : false;
-  const overrides = effectiveOverrides(membership.role, confirmado, gravados);
+  const overrides = effectiveOverrides(subject, confirmado, gravados);
 
-  if (!politica.permitido(membership.role, overrides)) {
+  if (!politica.permitido(subject, overrides)) {
     throw new ForbiddenException(politica.mensagemProibido);
   }
 
-  return { tenantId, membershipId: membership.id, role: membership.role, overrides };
+  return { tenantId, membershipId: membership.id, role: membership.role, subject, overrides };
 }

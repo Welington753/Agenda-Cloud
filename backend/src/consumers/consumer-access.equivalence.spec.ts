@@ -37,8 +37,12 @@ import { MANAGER_PERMISSIONS } from '../common/manager-permissions.js';
 import { STAFF_PERMISSIONS, grantableManagerPermissions } from '../team/staff-access.js';
 import { canViewAllSales } from '../sales/sales-access.js';
 import { canSeeAppointmentPrices } from '../appointments/appointment-access.js';
-import * as clientes from './consumer-access.js';
+import { comoLegado } from '../common/testing/legacy-policies.js';
+import * as clientesVivo from './consumer-access.js';
 import { itemDoHistoricoParaQuemPediu, oQueOHistoricoMostra, type AtendimentoResumido, type ItemDoHistorico } from './consumer-profile.service.js';
+import { legacySubject } from '../common/access-evaluation.js';
+
+const clientes = comoLegado(clientesVivo);
 
 const CV = 'CONSUMIDORES_VISUALIZAR';
 const CG = 'CONSUMIDORES_GERENCIAR';
@@ -148,10 +152,10 @@ const ATUAL: Fontes = {
     gerenciar: clientes.canManageConsumers,
     unificar: clientes.canMergeConsumers,
   },
-  historico: (role, ov, recurso) => oQueOHistoricoMostra({ role, overrides: ov }, recurso),
+  historico: (role, ov, recurso) => oQueOHistoricoMostra({ subject: legacySubject(role), overrides: ov }, recurso),
   // A mesma composição de `purchases` em sales/sales.service.ts.
-  compras: (role, ov) => canViewAllSales(role, ov) && clientes.canViewConsumers(role, ov),
-  concede: (role, ov, p) => grantableManagerPermissions(role, ov).includes(p),
+  compras: (role, ov) => canViewAllSales(legacySubject(role), ov) && clientes.canViewConsumers(role, ov),
+  concede: (role, ov, p) => grantableManagerPermissions(legacySubject(role), ov).includes(p),
 };
 
 interface Caso {
@@ -163,7 +167,7 @@ interface Caso {
 
 function impressao(f: Fontes, caso: Caso): Set<string> {
   const { role, confirmado } = caso;
-  const ov = effectiveOverrides(role, confirmado, caso.gravados);
+  const ov = effectiveOverrides(legacySubject(role), confirmado, caso.gravados);
   const pares = new Set<string>();
   if (f.pode.ver(role, ov)) pares.add('clientes.ver:todos');
   if (f.pode.gerenciar(role, ov)) pares.add('clientes.gerenciar:todos');
@@ -243,7 +247,7 @@ const MUTANTES: Record<string, Fontes> = {
     historico: (r, ov, recurso) => ({ ...ATUAL.historico(r, ov, recurso), veDinheiro: r !== GERENTE || refConcedida(ov, CV) }),
   }),
   'histórico mostra recebimentos sem o recurso contratado': trocar({ historico: (r, ov) => ATUAL.historico(r, ov, true) }),
-  'compras na ficha sem a consulta de clientes': trocar({ compras: (r, ov) => canViewAllSales(r, ov) }),
+  'compras na ficha sem a consulta de clientes': trocar({ compras: (r, ov) => canViewAllSales(legacySubject(r), ov) }),
   'dono concede cadastrar clientes com CONSUMIDORES_VISUALIZAR negada': trocar({
     concede: (r, ov, p) => (r === DONO && p === CG ? !refNegada(ov, [EG, CG]) : ATUAL.concede(r, ov, p)),
   }),
@@ -353,12 +357,12 @@ function* casosDosCampos(): Generator<{ caso: Caso; recurso: boolean; item: stri
 }
 
 function camposAtuais(caso: Caso, recurso: boolean, item: ItemComPrecos, recebimento: Recebimento | undefined) {
-  const ov = effectiveOverrides(caso.role, caso.confirmado, caso.gravados);
-  return itemDoHistoricoParaQuemPediu(item, recebimento, oQueOHistoricoMostra({ role: caso.role, overrides: ov }, recurso));
+  const ov = effectiveOverrides(legacySubject(caso.role), caso.confirmado, caso.gravados);
+  return itemDoHistoricoParaQuemPediu(item, recebimento, oQueOHistoricoMostra({ subject: legacySubject(caso.role), overrides: ov }, recurso));
 }
 
 function camposDaReferencia(caso: Caso, recurso: boolean, item: ItemComPrecos, recebimento: Recebimento | undefined) {
-  const ov = effectiveOverrides(caso.role, caso.confirmado, caso.gravados);
+  const ov = effectiveOverrides(legacySubject(caso.role), caso.confirmado, caso.gravados);
   const { veDinheiro, veRecebimentos } = refHistorico(caso.role, ov, recurso);
   return refItem(item, recebimento, veDinheiro, veRecebimentos);
 }
@@ -390,12 +394,14 @@ describe('Clientes: equivalência com a regra anterior à base comum', () => {
         return depois.size !== referencia[i].size || [...depois].some((p) => !referencia[i].has(p));
       });
     expect(Object.entries(MUTANTES).filter(([, m]) => !apanhado(m)).map(([nome]) => nome)).toEqual([]);
-  });
+    // Só CPU, sem espera nem repetição: os casos exaustivos contra cada
+    // mutante passam de 5 s com a bateria inteira em paralelo.
+  }, 20_000);
 
   it('o gerente não confirmado é apanhado se a confirmação deixar de ser aplicada', () => {
     let apanhados = 0;
     for (const caso of casosDoGrupo('buscar, cadastrar, unificar, compras e concessão')) {
-      const valem = effectiveOverrides(caso.role, caso.confirmado, caso.gravados);
+      const valem = effectiveOverrides(legacySubject(caso.role), caso.confirmado, caso.gravados);
       for (const a of ACOES) if (refPode(caso.role, valem, a) !== ATUAL.pode[a](caso.role, caso.gravados)) apanhados++;
     }
     expect(apanhados).toBeGreaterThan(0);
@@ -407,7 +413,7 @@ describe('Clientes: equivalência com a regra anterior à base comum', () => {
         const politica = clientes[nome as keyof typeof clientes] as (r: EstablishmentRole) => boolean;
         expect(politica(role), `${role} ${nome}`).toBe(refPode(role, [], a));
       }
-      expect(oQueOHistoricoMostra({ role }, true), role).toEqual(refHistorico(role, [], true));
+      expect(oQueOHistoricoMostra({ subject: legacySubject(role) }, true), role).toEqual(refHistorico(role, [], true));
     }
   });
 
@@ -461,30 +467,30 @@ describe('Clientes: equivalência com a regra anterior à base comum', () => {
     const item = ITENS['dois preços'];
     const { precos: _precos, ...semPrecos } = item;
     void _precos;
-    expect(itemDoHistoricoParaQuemPediu(item, ativo, oQueOHistoricoMostra({ role: DONO, overrides: [] }, true))).toEqual({
+    expect(itemDoHistoricoParaQuemPediu(item, ativo, oQueOHistoricoMostra({ subject: legacySubject(DONO), overrides: [] }, true))).toEqual({
       ...semPrecos,
       priceCents: 8000,
       payment: ativo,
       hidden: [],
     });
-    expect(itemDoHistoricoParaQuemPediu(item, ativo, oQueOHistoricoMostra({ role: DONO, overrides: [] }, false))).toEqual({
+    expect(itemDoHistoricoParaQuemPediu(item, ativo, oQueOHistoricoMostra({ subject: legacySubject(DONO), overrides: [] }, false))).toEqual({
       ...semPrecos,
       priceCents: 8000,
       hidden: ['payment'],
     });
-    expect(itemDoHistoricoParaQuemPediu(item, undefined, oQueOHistoricoMostra({ role: GERENTE, overrides: G(CV) }, true))).toEqual({
+    expect(itemDoHistoricoParaQuemPediu(item, undefined, oQueOHistoricoMostra({ subject: legacySubject(GERENTE), overrides: G(CV) }, true))).toEqual({
       ...semPrecos,
       priceCents: null,
       hidden: ['price', 'payment'],
     });
-    expect(itemDoHistoricoParaQuemPediu(item, undefined, oQueOHistoricoMostra({ role: GERENTE, overrides: G(CV, RV, AV, PV) }, true))).toEqual({
+    expect(itemDoHistoricoParaQuemPediu(item, undefined, oQueOHistoricoMostra({ subject: legacySubject(GERENTE), overrides: G(CV, RV, AV, PV) }, true))).toEqual({
       ...semPrecos,
       priceCents: 8000,
       payment: null,
       hidden: [],
     });
     // Dono com a agenda negada: vê o preço, não o recebimento.
-    expect(oQueOHistoricoMostra({ role: DONO, overrides: D(AV) }, true)).toEqual({ veDinheiro: true, veRecebimentos: false });
+    expect(oQueOHistoricoMostra({ subject: legacySubject(DONO), overrides: D(AV) }, true)).toEqual({ veDinheiro: true, veRecebimentos: false });
   });
 
   it('recusas e limites nomeados, e mensagens iguais', () => {
@@ -502,13 +508,13 @@ describe('Clientes: equivalência com a regra anterior à base comum', () => {
     expect(clientes.canManageConsumers(GERENTE, G(CG))).toBe(false);
     expect(clientes.canManageConsumers(GERENTE, G(CG, CV))).toBe(true);
     expect(clientes.canManageConsumers(GERENTE, [...G(CG, CV), ...D(CV)])).toBe(false);
-    expect(clientes.canViewConsumers(GERENTE, effectiveOverrides(GERENTE, false, G(CV)))).toBe(false);
+    expect(clientes.canViewConsumers(GERENTE, effectiveOverrides(legacySubject(GERENTE), false, G(CV)))).toBe(false);
     expect(clientes.canMergeConsumers(GERENTE, G(...MANAGER_PERMISSIONS))).toBe(false);
     // O preço do histórico segue o mesmo recorte do preço na agenda.
     for (const role of PAPEIS) {
       for (const estados of combinacoes(4)) {
         const ov = ajustes(estados, [CV, AV, PV, RV]);
-        expect(oQueOHistoricoMostra({ role, overrides: ov }, true).veDinheiro).toBe(canSeeAppointmentPrices(role, ov));
+        expect(oQueOHistoricoMostra({ subject: legacySubject(role), overrides: ov }, true).veDinheiro).toBe(canSeeAppointmentPrices(legacySubject(role), ov));
       }
     }
     expect(clientes.CONSUMERS_FORBIDDEN_MESSAGE).toBe('Você não tem permissão para acessar os clientes deste estabelecimento.');

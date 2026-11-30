@@ -29,6 +29,7 @@ import {
   effectiveOverrides,
   type PermissionOverrideLike,
 } from '../common/tenant-authorization.js';
+import { accessSubject } from '../common/access-evaluation.js';
 import type { AppointmentStatus } from '../entities/enums/appointment-status.enum.js';
 import { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
 import { requireCommercialAccess } from '../commercial/commercial-gate.js';
@@ -103,6 +104,7 @@ export class MyAgendaService {
       {
         membership_id: string;
         role: EstablishmentRole;
+        access_model: string;
         status: string;
         tenant_status: string;
         timezone: string;
@@ -113,7 +115,7 @@ export class MyAgendaService {
         overrides: OverrideRow[];
       }[]
     >(
-      `SELECT m.id AS membership_id, m.role, m.status, t.status::text AS tenant_status, t.timezone,
+      `SELECT m.id AS membership_id, m.role, m.access_model, m.status, t.status::text AS tenant_status, t.timezone,
               m.permissions_confirmed_at IS NOT NULL AS permissions_confirmed,
               p.id AS professional_id, p.name AS professional_name, p.active AS professional_active,
               COALESCE((SELECT json_agg(json_build_object('permission', o.permission, 'mode', o.mode))
@@ -129,17 +131,21 @@ export class MyAgendaService {
     if (linha.status !== 'ACTIVE') throw new ForbiddenException(MEMBERSHIP_SUSPENDED_MESSAGE);
     // Validade e recurso: mesma regra de common/tenant-authorization.ts.
     await requireCommercialAccess(manager, tenantId, FeatureKey.EQUIPE);
-    if (!canViewOwnAgenda(linha.role, linha.permissions_confirmed)) {
+    // Papel e modelo de acesso do vínculo: no INDIVIDUAL a agenda própria é a
+    // concessão `ATENDIMENTO_PROPRIO_VER`, por isso os ajustes que valem vêm
+    // antes da pergunta.
+    const subject = accessSubject(linha.role, linha.access_model);
+    const valem = effectiveOverrides(subject, linha.permissions_confirmed, linha.overrides);
+    if (!canViewOwnAgenda(subject, valem, linha.permissions_confirmed)) {
       throw new ForbiddenException(OWN_AGENDA_FORBIDDEN_MESSAGE);
     }
     if (!linha.professional_id || !linha.professional_active) {
       throw new ForbiddenException(PROFESSIONAL_INACTIVE_MESSAGE);
     }
-    const valem = effectiveOverrides(linha.role, linha.permissions_confirmed, linha.overrides);
     const allowed = Object.fromEntries(
       STAFF_ACTIONS.map((acao) => [
         acao,
-        staffPermissionGranted(linha.role, valem, STAFF_PERMISSION_OF_ACTION[acao]),
+        staffPermissionGranted(subject, valem, STAFF_PERMISSION_OF_ACTION[acao]),
       ]),
     ) as Record<StaffAction, boolean>;
     return {
@@ -148,7 +154,7 @@ export class MyAgendaService {
       professional: { id: linha.professional_id, name: linha.professional_name ?? '' },
       timezone: linha.timezone,
       allowed,
-      ownCommissions: canViewOwnCommissions(linha.role, valem as readonly PermissionOverrideLike[]),
+      ownCommissions: canViewOwnCommissions(subject, valem as readonly PermissionOverrideLike[]),
     };
   }
 

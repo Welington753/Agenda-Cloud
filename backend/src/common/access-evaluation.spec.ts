@@ -26,6 +26,7 @@ import { MANAGER_PERMISSIONS, MANAGER_PERMISSION_REQUIRES, managerCan, reception
 import { STAFF_PERMISSIONS } from './staff-permissions.js';
 import { algumaNegada, type PermissionOverrideLike } from './tenant-authorization.js';
 import { staffPermissionGranted } from '../team/staff-access.js';
+import { legacySubject } from './access-evaluation.js';
 
 const PAPEIS = Object.values(EstablishmentRole);
 
@@ -54,7 +55,7 @@ describe('access-evaluation (modelo LEGADO)', () => {
       for (const alvo of MANAGER_PERMISSIONS) {
         for (const modos of [[PermissionMode.GRANTED], [PermissionMode.DENIED], [PermissionMode.GRANTED, PermissionMode.DENIED]]) {
           const ov = modos.map((mode) => ({ permission: alvo as Permission, mode }));
-          for (const p of MANAGER_PERMISSIONS) expect(accessCan(effectiveAccess(role, ov), p), `${role} ${alvo} ${modos} ${p}`).toBe(antes(role, ov, p));
+          for (const p of MANAGER_PERMISSIONS) expect(accessCan(effectiveAccess(legacySubject(role), ov), p), `${role} ${alvo} ${modos} ${p}`).toBe(antes(role, ov, p));
         }
       }
     }
@@ -75,7 +76,7 @@ describe('access-evaluation (modelo LEGADO)', () => {
         else if (r < 0.45) ov.push({ permission, mode: PermissionMode.DENIED });
         else if (r < 0.5) ov.push({ permission, mode: PermissionMode.GRANTED }, { permission, mode: PermissionMode.DENIED });
       }
-      const acesso = effectiveAccess(role, ov);
+      const acesso = effectiveAccess(legacySubject(role), ov);
       for (const p of MANAGER_PERMISSIONS) {
         if (accessCan(acesso, p) !== antes(role, ov, p) && diferencas.length < 5) diferencas.push(`${role} caso ${i} ${p}`);
       }
@@ -98,19 +99,19 @@ describe('access-evaluation (modelo LEGADO)', () => {
     const D = (...ps: string[]) => ps.map((p) => ({ permission: p as Permission, mode: PermissionMode.DENIED }));
     const ver: LegacyAction = { grants: ['AGENDA_VISUALIZAR'], ownerDenials: [Permission.AGENDA_VISUALIZAR] };
     // Dono: só a lista dele conta (a dependência do gerente não).
-    expect(accessAllows(effectiveAccess('DONO', D('PROFISSIONAIS_VISUALIZAR')), ver)).toBe(true);
-    expect(accessAllows(effectiveAccess('DONO', D('AGENDA_VISUALIZAR')), ver)).toBe(false);
+    expect(accessAllows(effectiveAccess(legacySubject('DONO'), D('PROFISSIONAIS_VISUALIZAR')), ver)).toBe(true);
+    expect(accessAllows(effectiveAccess(legacySubject('DONO'), D('AGENDA_VISUALIZAR')), ver)).toBe(false);
     // Gerente: a concessão e as dependências dela.
-    expect(accessAllows(effectiveAccess('GERENTE', G('AGENDA_VISUALIZAR')), ver)).toBe(false);
-    expect(accessAllows(effectiveAccess('GERENTE', G('AGENDA_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR')), ver)).toBe(true);
+    expect(accessAllows(effectiveAccess(legacySubject('GERENTE'), G('AGENDA_VISUALIZAR')), ver)).toBe(false);
+    expect(accessAllows(effectiveAccess(legacySubject('GERENTE'), G('AGENDA_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR')), ver)).toBe(true);
     // `null` de um lado fecha aquele lado; concessões vazias nunca liberam.
     const tudo = G(...MANAGER_PERMISSIONS);
-    expect(accessAllows(effectiveAccess('DONO'), { grants: ['SOLICITACOES_TRATAR'], ownerDenials: null })).toBe(false);
-    expect(accessAllows(effectiveAccess('GERENTE', tudo), { grants: null, ownerDenials: [] })).toBe(false);
-    expect(accessAllows(effectiveAccess('GERENTE', tudo), { grants: [], ownerDenials: [] })).toBe(false);
-    expect(accessAllows(effectiveAccess('DONO'), { grants: null, ownerDenials: [] })).toBe(true);
+    expect(accessAllows(effectiveAccess(legacySubject('DONO')), { grants: ['SOLICITACOES_TRATAR'], ownerDenials: null })).toBe(false);
+    expect(accessAllows(effectiveAccess(legacySubject('GERENTE'), tudo), { grants: null, ownerDenials: [] })).toBe(false);
+    expect(accessAllows(effectiveAccess(legacySubject('GERENTE'), tudo), { grants: [], ownerDenials: [] })).toBe(false);
+    expect(accessAllows(effectiveAccess(legacySubject('DONO')), { grants: null, ownerDenials: [] })).toBe(true);
     // Papéis sem concessão de gerente, nunca.
-    for (const role of ['PROFISSIONAL', 'RECEPCIONISTA']) expect(accessAllows(effectiveAccess(role, tudo), ver), role).toBe(false);
+    for (const role of ['PROFISSIONAL', 'RECEPCIONISTA']) expect(accessAllows(effectiveAccess(legacySubject(role), tudo), ver), role).toBe(false);
   });
 
   it('accessAllows com a lista do dono igual às dependências vale o mesmo que accessCan', () => {
@@ -118,7 +119,7 @@ describe('access-evaluation (modelo LEGADO)', () => {
       for (const alvo of MANAGER_PERMISSIONS) {
         for (const modo of [PermissionMode.GRANTED, PermissionMode.DENIED]) {
           const ov = [{ permission: alvo as Permission, mode: modo }];
-          const acesso = effectiveAccess(role, ov);
+          const acesso = effectiveAccess(legacySubject(role), ov);
           for (const p of MANAGER_PERMISSIONS) {
             const acao: LegacyAction = { grants: [p], ownerDenials: requiredFor(p) as readonly string[] as Permission[] };
             expect(accessAllows(acesso, acao), `${role} ${alvo} ${modo} ${p}`).toBe(accessCan(acesso, p));
@@ -143,11 +144,11 @@ describe('access-evaluation (modelo LEGADO)', () => {
         STAFF_PERMISSIONS.forEach((permission, i) => {
           for (const mode of estados[Math.floor(k / estados.length ** i) % estados.length]) ov.push({ permission: permission as Permission, mode });
         });
-        const acesso = effectiveAccess(role, ov);
+        const acesso = effectiveAccess(legacySubject(role), ov);
         for (const p of STAFF_PERMISSIONS) {
           expect(accessCanOwn(acesso, p), `${role} ${k} ${p}`).toBe(antesProprio(role, ov, p));
           expect(staffCan(acesso, p), `${role} ${k} ${p}`).toBe(antesProprio(role, ov, p));
-          expect(staffPermissionGranted(role, ov, p), `${role} ${k} ${p}`).toBe(antesProprio(role, ov, p));
+          expect(staffPermissionGranted(legacySubject(role), ov, p), `${role} ${k} ${p}`).toBe(antesProprio(role, ov, p));
         }
       }
     }
@@ -165,7 +166,7 @@ describe('access-evaluation (modelo LEGADO)', () => {
         if (r < 0.3) ov.push({ permission: permission as Permission, mode: PermissionMode.GRANTED });
         else if (r < 0.4) ov.push({ permission: permission as Permission, mode: PermissionMode.DENIED });
       }
-      const acesso = effectiveAccess(role, ov);
+      const acesso = effectiveAccess(legacySubject(role), ov);
       for (const p of MANAGER_PERMISSIONS) {
         const pode = staffCan(acesso, p);
         if (pode !== accessCan(acesso, p) || pode !== antes(role, ov, p)) diferentes.push(`${role} ${i} ${p}`);
@@ -180,27 +181,27 @@ describe('access-evaluation (modelo LEGADO)', () => {
       for (const permissionsConfirmed of [true, false]) {
         const esperado = role === 'PROFISSIONAL' || (role === 'GERENTE' && permissionsConfirmed);
         for (const ov of [[], tudo, tudo.map((o) => ({ ...o, mode: PermissionMode.DENIED }))]) {
-          expect(accessHasOwnAgenda(effectiveAccess(role, ov, { permissionsConfirmed })), `${role} ${permissionsConfirmed}`).toBe(esperado);
+          expect(accessHasOwnAgenda(effectiveAccess(legacySubject(role), ov, { permissionsConfirmed })), `${role} ${permissionsConfirmed}`).toBe(esperado);
         }
         expect(legacyOwnAgenda(role, permissionsConfirmed)).toBe(esperado);
       }
       // Sem a opção, como não confirmado.
-      expect(accessHasOwnAgenda(effectiveAccess(role, tudo))).toBe(role === 'PROFISSIONAL');
+      expect(accessHasOwnAgenda(effectiveAccess(legacySubject(role), tudo))).toBe(role === 'PROFISSIONAL');
     }
   });
 
   it('accessGrantedPermissions: as de funcionário e depois as de gerente ou da recepcionista, na ordem do catálogo; o dono nenhuma', () => {
     const tudo = [...MANAGER_PERMISSIONS, ...STAFF_PERMISSIONS].map((p) => ({ permission: p as Permission, mode: PermissionMode.GRANTED }));
-    expect(accessGrantedPermissions(effectiveAccess('DONO', tudo))).toEqual([]);
-    expect(accessGrantedPermissions(effectiveAccess('GERENTE', tudo))).toEqual([...STAFF_PERMISSIONS, ...MANAGER_PERMISSIONS]);
-    expect(accessGrantedPermissions(effectiveAccess('PROFISSIONAL', tudo))).toEqual([...STAFF_PERMISSIONS]);
-    expect(accessGrantedPermissions(effectiveAccess('RECEPCIONISTA', tudo))).toEqual(['VENDAS_REGISTRAR', 'VENDAS_RECEBER', 'VENDAS_ALTERAR_PRECO']);
+    expect(accessGrantedPermissions(effectiveAccess(legacySubject('DONO'), tudo))).toEqual([]);
+    expect(accessGrantedPermissions(effectiveAccess(legacySubject('GERENTE'), tudo))).toEqual([...STAFF_PERMISSIONS, ...MANAGER_PERMISSIONS]);
+    expect(accessGrantedPermissions(effectiveAccess(legacySubject('PROFISSIONAL'), tudo))).toEqual([...STAFF_PERMISSIONS]);
+    expect(accessGrantedPermissions(effectiveAccess(legacySubject('RECEPCIONISTA'), tudo))).toEqual(['VENDAS_REGISTRAR', 'VENDAS_RECEBER', 'VENDAS_ALTERAR_PRECO']);
   });
 
   it('alcance próprio: o dono e a recepcionista nunca; concessões de gerente não entram nele, nem as de funcionário nas de gerente', () => {
     const tudo = [...MANAGER_PERMISSIONS, ...STAFF_PERMISSIONS].map((p) => ({ permission: p as Permission, mode: PermissionMode.GRANTED }));
     for (const role of ['DONO', 'RECEPCIONISTA']) {
-      for (const p of STAFF_PERMISSIONS) expect(accessCanOwn(effectiveAccess(role, tudo), p), `${role} ${p}`).toBe(false);
+      for (const p of STAFF_PERMISSIONS) expect(accessCanOwn(effectiveAccess(legacySubject(role), tudo), p), `${role} ${p}`).toBe(false);
     }
     expect(legacyOwnPermissions('GERENTE', tudo)).toEqual(new Set(STAFF_PERMISSIONS));
     expect(legacyOwnPermissions('PROFISSIONAL', tudo)).toEqual(new Set(STAFF_PERMISSIONS));

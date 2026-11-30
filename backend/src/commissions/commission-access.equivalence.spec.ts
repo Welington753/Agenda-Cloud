@@ -39,7 +39,11 @@ import { effectiveOverrides, type PermissionOverrideLike } from '../common/tenan
 import { MANAGER_PERMISSIONS } from '../common/manager-permissions.js';
 import { STAFF_PERMISSIONS, canViewOwnAgenda, grantableStaffPermissions } from '../team/staff-access.js';
 import { TENANT_AREAS } from '../accounts/tenant-effective-access.js';
-import * as comissoes from './commission-access.js';
+import { comoLegado } from '../common/testing/legacy-policies.js';
+import * as comissoesVivo from './commission-access.js';
+import { legacySubject } from '../common/access-evaluation.js';
+
+const comissoes = comoLegado(comissoesVivo);
 
 const KV = 'COMISSOES_VISUALIZAR';
 const KG = 'COMISSOES_GERENCIAR';
@@ -120,7 +124,7 @@ const REFERENCIA: Fontes = {
 function areaDaSessao(chave: AreaDaSessao): Pol {
   const area = TENANT_AREAS.find((a) => a.key === chave);
   if (!area) throw new Error(`área ${chave} ausente de TENANT_AREAS`);
-  return area.policy;
+  return (role, ov) => area.policy(legacySubject(role), ov);
 }
 
 /** Cada política `can*` exportada, com o par que ela decide. */
@@ -130,9 +134,9 @@ const ATUAL: Fontes = {
   verTodas: comissoes.canViewCommissions,
   configurar: comissoes.canManageCommissionRules,
   propriasConcedida: comissoes.canViewOwnCommissions,
-  agendaPropria: canViewOwnAgenda,
+  agendaPropria: (role, confirmado) => canViewOwnAgenda(legacySubject(role), [], confirmado),
   vinculoValido: (v) => v === 'profissional ativo',
-  concedeProprias: (role, ov) => grantableStaffPermissions(role, ov).includes(KP),
+  concedeProprias: (role, ov) => grantableStaffPermissions(legacySubject(role), ov).includes(KP),
   sessao: Object.fromEntries(AREAS_DA_SESSAO.map((k) => [k, areaDaSessao(k)])) as Record<AreaDaSessao, Pol>,
 };
 
@@ -146,7 +150,7 @@ interface Caso {
 
 function impressao(f: Fontes, caso: Caso): Set<string> {
   const { role, confirmado, vinculo, gravados } = caso;
-  const ov = effectiveOverrides(role, confirmado, gravados);
+  const ov = effectiveOverrides(legacySubject(role), confirmado, gravados);
   const pares = new Set<string>();
   if (f.verTodas(role, ov)) pares.add('comissoes.ver:todos');
   if (f.configurar(role, ov)) pares.add('comissoes.configurar:todos');
@@ -313,12 +317,14 @@ describe('Comissões: equivalência com a regra anterior à base comum', () => {
         return depois.size !== referencia[i].size || [...depois].some((p) => !referencia[i].has(p));
       });
     expect(Object.entries(MUTANTES).filter(([, m]) => !apanhado(m)).map(([nome]) => nome)).toEqual([]);
-  });
+    // Só CPU, sem espera nem repetição: os casos exaustivos contra cada
+    // mutante passam de 5 s com a bateria inteira em paralelo.
+  }, 20_000);
 
   it('o gerente não confirmado é apanhado se a confirmação deixar de ser aplicada às próprias', () => {
     let apanhados = 0;
     for (const caso of casosDoGrupo('ver as próprias')) {
-      const valem = effectiveOverrides(caso.role, caso.confirmado, caso.gravados);
+      const valem = effectiveOverrides(legacySubject(caso.role), caso.confirmado, caso.gravados);
       if (refPropriasConcedida(caso.role, valem) !== comissoes.canViewOwnCommissions(caso.role, caso.gravados)) apanhados++;
     }
     expect(apanhados).toBeGreaterThan(0);
@@ -359,7 +365,7 @@ describe('Comissões: equivalência com a regra anterior à base comum', () => {
     expect(proprias(PROFISSIONAL, [...G(KP), ...D(KP)])).toBe(false);
     expect(proprias(DONO, G(KP))).toBe(false);
     expect(proprias(RECEPCIONISTA, G(KP))).toBe(false);
-    expect(proprias(GERENTE, effectiveOverrides(GERENTE, false, G(KP)))).toBe(false);
+    expect(proprias(GERENTE, effectiveOverrides(legacySubject(GERENTE), false, G(KP)))).toBe(false);
     // A concessão das próprias não dá a consulta de todos.
     expect(ver(PROFISSIONAL, G(KP, KV))).toBe(false);
   });

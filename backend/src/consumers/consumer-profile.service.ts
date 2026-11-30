@@ -110,13 +110,13 @@ interface LinhaAtiva {
  * consumer-access.equivalence.spec.ts.
  */
 export function oQueOHistoricoMostra(
-  quem: Pick<AuthorizedTenant, 'role' | 'overrides'>,
+  quem: Pick<AuthorizedTenant, 'subject' | 'overrides'>,
   recursoDePagamentos: boolean,
 ): { veDinheiro: boolean; veRecebimentos: boolean } {
   const overrides = quem.overrides ?? [];
   return {
-    veDinheiro: canSeeAppointmentPrices(quem.role, overrides),
-    veRecebimentos: recursoDePagamentos && canViewPayments(quem.role, overrides),
+    veDinheiro: canSeeAppointmentPrices(quem.subject, overrides),
+    veRecebimentos: recursoDePagamentos && canViewPayments(quem.subject, overrides),
   };
 }
 

@@ -22,15 +22,14 @@
 // Nenhuma permissão nova é criada: os três valores já existem no enum real.
 //
 // BASE COMUM (docs/plans/permissoes-individuais.md, etapa 1): a política
-// decide só por `accessAllows(effectiveAccess(role, overrides), …)`, sem
+// decide só por `accessAllows(effectiveAccess(subject, overrides), …)`, sem
 // mudança de regra. O gerente precisa das três concedidas (a dependência de
 // `AGENDA_VISUALIZAR` já é `PROFISSIONAIS_VISUALIZAR`); o dono, de nenhuma
 // das três negada. Equivalência com a regra anterior em
 // appointments/appointment-access.equivalence.spec.ts.
-import { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
 import { Permission } from '../entities/enums/permission.enum.js';
 import type { PermissionOverrideLike } from '../common/tenant-authorization.js';
-import { accessAllows, accessCan, effectiveAccess, type LegacyAction } from '../common/access-evaluation.js';
+import { accessAllows, accessCan, effectiveAccess, type LegacyAction, type AccessSubject, trimsResponseFields } from '../common/access-evaluation.js';
 
 export const AVAILABILITY_FORBIDDEN_MESSAGE =
   'Você não tem permissão para consultar a agenda deste estabelecimento.';
@@ -47,19 +46,21 @@ const CONSULTAR: LegacyAction = {
 };
 
 export function canViewAvailability(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[] = [],
 ): boolean {
-  return accessAllows(effectiveAccess(role, overrides), CONSULTAR);
+  return accessAllows(effectiveAccess(subject, overrides), CONSULTAR);
 }
 
-/** Preço dos serviços na resposta da consulta: só o GERENTE tem recorte, e vê
+/** Preço dos serviços na resposta da consulta: recorte só para quem recebe
+ * concessões (`trimsResponseFields`: o GERENTE no LEGADO, qualquer papel que
+ * não seja o dono no INDIVIDUAL), que vê
  * o preço com a consulta de recebimentos. O dono vê sempre, mesmo com DENIED
  * nela, como antes. */
 export function canSeeAvailabilityPrices(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[] = [],
 ): boolean {
-  if (role !== EstablishmentRole.GERENTE) return true;
-  return accessCan(effectiveAccess(role, overrides), 'RECEBIMENTOS_VISUALIZAR');
+  if (!trimsResponseFields(subject)) return true;
+  return accessCan(effectiveAccess(subject, overrides), 'RECEBIMENTOS_VISUALIZAR');
 }

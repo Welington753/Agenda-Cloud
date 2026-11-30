@@ -35,7 +35,7 @@ class BancoFalso {
   /** A conferência das chaves acha linha de outro usuário com outras chaves. */
   chavesDivergentes = false;
   consultas: { sql: string; params: unknown[] }[] = [];
-  memberships: Registro[] = [{ id: 'm_a', userId: USUARIO, tenantId: TENANT, role: EstablishmentRole.DONO, status: 'ACTIVE' }];
+  memberships: Registro[] = [{ id: 'm_a', userId: USUARIO, tenantId: TENANT, role: EstablishmentRole.DONO, accessModel: 'LEGADO', status: 'ACTIVE' }];
   tenants: Registro[] = [{ id: TENANT, status: TenantStatus.ACTIVE }];
 
   query(sql: string, params: unknown[] = []): Promise<unknown> {

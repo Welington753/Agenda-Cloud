@@ -32,6 +32,7 @@ import { effectiveOverrides } from '../src/common/tenant-authorization.js';
 import { canManageServices, canViewServices } from '../src/services/service-access.js';
 import { SERVICES_FORBIDDEN_MESSAGE } from '../src/services/services.service.js';
 import { comTodosOsRecursos } from './support/plano-de-teste.js';
+import { legacySubject } from '../src/common/access-evaluation.js';
 
 const url = process.env.DB_E2E_DIRECT_URL;
 if (url && !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname)) {
@@ -410,7 +411,7 @@ describe.skipIf(!url)('serviços do gerente pela API contra PostgreSQL descartá
     // e a rota corrigida (ajustes que valem) recusa.
     const ajustes = (v: (typeof semeados)[number]) => v.ajustes.map(([permission, mode]) => ({ permission, mode })) as never[];
     const perde = (v: (typeof semeados)[number], pode: typeof canViewServices) =>
-      pode(v.role as never, ajustes(v)) && !pode(v.role as never, effectiveOverrides(v.role, v.confirmado, ajustes(v)));
+      pode(legacySubject(v.role), ajustes(v)) && !pode(legacySubject(v.role), effectiveOverrides(legacySubject(v.role), v.confirmado, ajustes(v)));
     const esperados = semeados
       .filter((v) => perde(v, canViewServices))
       .map((v) => ({ membershipId: v.membershipId, situacao: v.status ?? 'ACTIVE', consultar: true, gerenciar: perde(v, canManageServices) }));

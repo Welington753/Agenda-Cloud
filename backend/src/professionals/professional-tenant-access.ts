@@ -16,9 +16,7 @@ import {
   resolveAuthorizedTenant,
   TENANT_NOT_FOUND_MESSAGE,
   type AuthorizedTenant,
-  type PermissionOverrideLike,
 } from '../common/tenant-authorization.js';
-import type { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
 import { canManageProfessionals, canViewProfessionals } from './professional-access.js';
 import { FeatureKey } from '../entities/enums/feature-key.enum.js';
 
@@ -35,10 +33,8 @@ export async function resolveAuthorizedProfessionalsTenant(
   operation: 'view' | 'manage',
 ): Promise<AuthorizedTenant> {
   return resolveAuthorizedTenant(manager, userId, tenantId, {
-    permitido: (role: EstablishmentRole, overrides: readonly PermissionOverrideLike[]) =>
-      operation === 'manage'
-        ? canManageProfessionals(role, overrides)
-        : canViewProfessionals(role, overrides),
+    permitido: (subject, overrides) =>
+      operation === 'manage' ? canManageProfessionals(subject, overrides) : canViewProfessionals(subject, overrides),
     mensagemProibido: PROFESSIONALS_FORBIDDEN_MESSAGE,
     recurso: FeatureKey.PROFISSIONAIS,
   });

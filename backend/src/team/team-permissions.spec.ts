@@ -9,10 +9,11 @@ import { grantableManagerPermissions } from './staff-access.js';
 import { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
 import type { TeamPermission } from './team.dto.js';
 import { staffAccessChangeSchema, staffAccountSchema } from './team.dto.js';
+import { legacySubject } from '../common/access-evaluation.js';
 
 const DONO_COMPLETO = {
   grantable: ['ATENDIMENTO_PROPRIO_INICIAR' as const],
-  grantableManager: grantableManagerPermissions(EstablishmentRole.DONO, []),
+  grantableManager: grantableManagerPermissions(legacySubject(EstablishmentRole.DONO), []),
   managerWithoutFeature: [] as ManagerPermission[],
 };
 

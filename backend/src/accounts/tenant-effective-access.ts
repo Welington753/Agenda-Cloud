@@ -17,6 +17,7 @@
 import { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
 import { Permission } from '../entities/enums/permission.enum.js';
 import type { PermissionMode } from '../entities/enums/permission-mode.enum.js';
+import type { AccessSubject } from '../common/access-evaluation.js';
 import {
   canCancelAppointments,
   canCreateAppointments,
@@ -49,7 +50,7 @@ export interface OverrideLike {
   mode: PermissionMode;
 }
 
-type Politica = (role: EstablishmentRole, overrides: readonly OverrideLike[]) => boolean;
+type Politica = (subject: AccessSubject, overrides: readonly OverrideLike[]) => boolean;
 
 export const TENANT_AREAS: readonly { key: string; label: string; policy: Politica }[] = [
   { key: 'AGENDA_VER', label: 'Ver a agenda', policy: canViewAppointments },
@@ -62,8 +63,7 @@ export const TENANT_AREAS: readonly { key: string; label: string; policy: Politi
   {
     key: 'SOLICITACOES_TRATAR',
     label: 'Aceitar e recusar solicitações',
-    policy: (role, o) =>
-      canHandleBookingRequests(role, o) || (canManageAppointmentStatus(role, o) && canCancelAppointments(role, o)),
+    policy: (s, o) => canHandleBookingRequests(s, o) || (canManageAppointmentStatus(s, o) && canCancelAppointments(s, o)),
   },
   { key: 'RECEBIMENTOS_VER', label: 'Ver recebimentos', policy: canViewPayments },
   { key: 'RECEBIMENTOS_REGISTRAR', label: 'Registrar recebimentos', policy: canRecordPayments },
@@ -90,21 +90,21 @@ export const TENANT_AREAS: readonly { key: string; label: string; policy: Politi
   { key: 'VENDAS_ESTORNAR_RECEBIMENTO', label: 'Estornar recebimentos de vendas', policy: canRefundSalePayments },
   { key: 'AGENDAMENTO_ONLINE', label: 'Configurar o agendamento online', policy: canManagePublicBooking },
   { key: 'EQUIPE', label: 'Gerenciar equipe e acessos', policy: canManageTeam },
-  { key: 'AGENDA_PROPRIA_VER', label: 'Ver a própria agenda (funcionário)', policy: (role) => canViewOwnAgenda(role) },
+  { key: 'AGENDA_PROPRIA_VER', label: 'Ver a própria agenda (funcionário)', policy: (s, o) => canViewOwnAgenda(s, o) },
   {
     key: 'AGENDA_PROPRIA_INICIAR',
     label: 'Iniciar os próprios atendimentos',
-    policy: (role, o) => staffPermissionGranted(role, o, 'ATENDIMENTO_PROPRIO_INICIAR'),
+    policy: (s, o) => staffPermissionGranted(s, o, 'ATENDIMENTO_PROPRIO_INICIAR'),
   },
   {
     key: 'AGENDA_PROPRIA_CONCLUIR',
     label: 'Concluir os próprios atendimentos',
-    policy: (role, o) => staffPermissionGranted(role, o, 'ATENDIMENTO_PROPRIO_CONCLUIR'),
+    policy: (s, o) => staffPermissionGranted(s, o, 'ATENDIMENTO_PROPRIO_CONCLUIR'),
   },
   {
     key: 'AGENDA_PROPRIA_FALTA',
     label: 'Marcar falta nos próprios atendimentos',
-    policy: (role, o) => staffPermissionGranted(role, o, 'ATENDIMENTO_PROPRIO_FALTA'),
+    policy: (s, o) => staffPermissionGranted(s, o, 'ATENDIMENTO_PROPRIO_FALTA'),
   },
   {
     key: 'AGENDA_PROPRIA_COMISSOES',
@@ -159,12 +159,12 @@ export interface AreaAccess {
 }
 
 export function tenantEffectiveAccess(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly OverrideLike[],
 ): AreaAccess[] {
   return TENANT_AREAS.map((area) => ({
     key: area.key,
     label: area.label,
-    allowed: area.policy(role, overrides),
+    allowed: area.policy(subject, overrides),
   }));
 }

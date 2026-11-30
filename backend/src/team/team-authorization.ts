@@ -51,10 +51,10 @@ export async function resolveTeamManager(manager: EntityManager, userId: string,
   }
   return {
     ...authorized,
-    grantable: grantableStaffPermissions(authorized.role, overrides).filter(
+    grantable: grantableStaffPermissions(authorized.subject, overrides).filter(
       (p) => p !== OWN_COMMISSIONS_PERMISSION || comissoes,
     ),
-    grantableManager: grantableManagerPermissions(authorized.role, overrides).filter((p) => !semRecurso.includes(p)),
+    grantableManager: grantableManagerPermissions(authorized.subject, overrides).filter((p) => !semRecurso.includes(p)),
     managerWithoutFeature: semRecurso,
   };
 }

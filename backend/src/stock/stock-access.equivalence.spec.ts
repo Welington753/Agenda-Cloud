@@ -29,13 +29,25 @@ import { Permission } from '../entities/enums/permission.enum.js';
 import { PermissionMode } from '../entities/enums/permission-mode.enum.js';
 import { effectiveOverrides, type PermissionOverrideLike } from '../common/tenant-authorization.js';
 import { MANAGER_PERMISSIONS } from '../common/manager-permissions.js';
-import * as estoque from './stock-access.js';
+import { comoLegado } from '../common/testing/legacy-policies.js';
+import * as estoqueVivo from './stock-access.js';
+import { legacySubject } from '../common/access-evaluation.js';
+
+const estoque = comoLegado(estoqueVivo);
 
 // ---- Referência congelada (01a3c86 = 8f71335) -----------------------------
 
+// As quatro operações do modelo novo (permissões individuais, seção 5.3) não
+// existem no piloto: no LEGADO, `ESTOQUE_GERENCIAR` vale como as quatro
+// (seção 5.2), então a referência de cada uma é a de operar.
+const OPERAR = ['ESTOQUE_VISUALIZAR', 'ESTOQUE_GERENCIAR'] as const;
 const REF_EXIGE = {
   consultar: ['ESTOQUE_VISUALIZAR'],
-  operar: ['ESTOQUE_VISUALIZAR', 'ESTOQUE_GERENCIAR'],
+  operar: OPERAR,
+  ESTOQUE_PRODUTOS: OPERAR,
+  ESTOQUE_MOVIMENTAR: OPERAR,
+  ESTOQUE_ESTORNAR: OPERAR,
+  ESTOQUE_CONFERIR: OPERAR,
 } as const;
 type Acao = keyof typeof REF_EXIGE;
 const ACOES = Object.keys(REF_EXIGE) as Acao[];
@@ -58,11 +70,27 @@ function refPode(role: string, ov: readonly PermissionOverrideLike[], acao: Acao
 type Politica = (role: EstablishmentRole, ov: readonly PermissionOverrideLike[], acao: Acao) => boolean;
 
 /** Cada política `can*` exportada por stock-access.ts, com a ação. */
-const COBERTAS: Record<Acao, string> = { consultar: 'canViewStock', operar: 'canManageStock' };
+const COBERTAS: Record<Acao, string> = {
+  consultar: 'canViewStock',
+  operar: 'canManageStock',
+  ESTOQUE_PRODUTOS: 'canOperateStock',
+  ESTOQUE_MOVIMENTAR: 'canOperateStock',
+  ESTOQUE_ESTORNAR: 'canOperateStock',
+  ESTOQUE_CONFERIR: 'canOperateStock',
+};
 
-const atual: Politica = (role, ov, acao) => (acao === 'consultar' ? estoque.canViewStock(role, ov) : estoque.canManageStock(role, ov));
+const atual: Politica = (role, ov, acao) =>
+  acao === 'consultar'
+    ? estoque.canViewStock(role, ov)
+    : acao === 'operar'
+      ? estoque.canManageStock(role, ov)
+      : estoque.canOperateStock(role, ov, acao);
 
 const MUTANTES: Record<string, Politica> = {
+  'o LEGADO lê o código novo gravado em vez de ESTOQUE_GERENCIAR': (role, ov, acao) =>
+    acao === 'ESTOQUE_MOVIMENTAR' && role === EstablishmentRole.GERENTE
+      ? refConcedida(ov, 'ESTOQUE_VISUALIZAR') && refConcedida(ov, 'ESTOQUE_MOVIMENTAR')
+      : atual(role, ov, acao),
   'recepcionista passa a ver com GRANTED': (role, ov, acao) =>
     role === EstablishmentRole.RECEPCIONISTA ? REF_EXIGE[acao].every((p) => refConcedida(ov, p)) : atual(role, ov, acao),
   'operar deixa de exigir a consulta': (role, ov, acao) =>
@@ -151,7 +179,7 @@ function* casosSorteados(quantidade: number): Generator<Caso> {
 /** Ações em que a política difere da referência. O serviço aplica a
  * confirmação antes da política, igual para os dois. */
 function comparar(politica: Politica, caso: Caso): Acao[] {
-  const ov = effectiveOverrides(caso.role, caso.confirmado, caso.gravados);
+  const ov = effectiveOverrides(legacySubject(caso.role), caso.confirmado, caso.gravados);
   return ACOES.filter((acao) => refPode(caso.role, ov, acao) !== politica(caso.role, ov, acao));
 }
 
@@ -170,7 +198,7 @@ function diferencas(politica: Politica, casos: Iterable<Caso>): { total: number;
 describe('Estoque: equivalência com a regra anterior à base comum', () => {
   it('cobre todas as políticas can* exportadas (política nova exige caso novo)', () => {
     const exportadas = Object.keys(estoque).filter((k) => k.startsWith('can')).sort();
-    expect(exportadas).toEqual(Object.values(COBERTAS).sort());
+    expect(exportadas).toEqual([...new Set(Object.values(COBERTAS))].sort());
   });
 
   it('todas as combinações de estoque e vizinhos, nos quatro papéis, confirmado ou não', () => {
@@ -201,7 +229,7 @@ describe('Estoque: equivalência com a regra anterior à base comum', () => {
     // Mesma política, mas lendo os ajustes gravados sem `effectiveOverrides`.
     let apanhados = 0;
     for (const caso of casosExaustivos()) {
-      const valem = effectiveOverrides(caso.role, caso.confirmado, caso.gravados);
+      const valem = effectiveOverrides(legacySubject(caso.role), caso.confirmado, caso.gravados);
       for (const acao of ACOES) {
         if (refPode(caso.role, valem, acao) !== atual(caso.role, caso.gravados, acao)) apanhados++;
       }
@@ -214,8 +242,8 @@ describe('Estoque: equivalência com a regra anterior à base comum', () => {
     const D = (...ps: string[]) => ps.map((p) => ({ permission: p as Permission, mode: PermissionMode.DENIED }));
     const operar = G('ESTOQUE_VISUALIZAR', 'ESTOQUE_GERENCIAR');
     // Gerente não confirmado: os GRANTED somem antes da política.
-    expect(estoque.canManageStock(EstablishmentRole.GERENTE, effectiveOverrides('GERENTE', false, operar))).toBe(false);
-    expect(estoque.canManageStock(EstablishmentRole.GERENTE, effectiveOverrides('GERENTE', true, operar))).toBe(true);
+    expect(estoque.canManageStock(EstablishmentRole.GERENTE, effectiveOverrides(legacySubject('GERENTE'), false, operar))).toBe(false);
+    expect(estoque.canManageStock(EstablishmentRole.GERENTE, effectiveOverrides(legacySubject('GERENTE'), true, operar))).toBe(true);
     // Concedido e negado ao mesmo tempo: DENIED vence.
     expect(estoque.canViewStock(EstablishmentRole.GERENTE, [...operar, ...D('ESTOQUE_VISUALIZAR')])).toBe(false);
     // Dono: DENIED na consulta tira também operar; DENIED em operar mantém a consulta.

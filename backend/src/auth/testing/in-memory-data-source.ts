@@ -440,6 +440,11 @@ async function fakeStaffLoginQuery(
   // permissão nem a confirmação do gerente.
   if (sql.includes('FROM membership_permission_overrides WHERE tenant_id = $1 AND membership_id = $2')) return [];
   if (sql.startsWith('SELECT permissions_confirmed_at IS NOT NULL AS confirmed FROM memberships')) return [];
+  // O modelo de acesso e a confirmação (session-areas.ts): o fake não guarda
+  // passagem para INDIVIDUAL; todo vínculo é LEGADO, como o DEFAULT do banco.
+  if (sql.startsWith('SELECT access_model, permissions_confirmed_at IS NOT NULL AS confirmed FROM memberships')) {
+    return [{ access_model: 'LEGADO', confirmed: false }];
+  }
   // Validade e recursos (commercial/): o fake não guarda períodos
   // (estabelecimento anterior ao controle, que opera) e liga todos os recursos.
   if (sql.startsWith(ACCESS_PERIODS_SQL)) return [];

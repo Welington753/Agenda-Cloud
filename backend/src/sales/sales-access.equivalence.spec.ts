@@ -17,7 +17,11 @@ import { Permission } from '../entities/enums/permission.enum.js';
 import { PermissionMode } from '../entities/enums/permission-mode.enum.js';
 import { effectiveOverrides, type PermissionOverrideLike } from '../common/tenant-authorization.js';
 import { MANAGER_PERMISSIONS } from '../common/manager-permissions.js';
-import * as vendas from './sales-access.js';
+import { comoLegado } from '../common/testing/legacy-policies.js';
+import * as vendasVivo from './sales-access.js';
+import { legacySubject } from '../common/access-evaluation.js';
+
+const vendas = comoLegado(vendasVivo);
 
 // ---- Referência congelada (4e0d841) ---------------------------------------
 
@@ -134,7 +138,7 @@ function sorteador(semente: number) {
 
 function comparar(role: EstablishmentRole, confirmado: boolean, gravados: readonly PermissionOverrideLike[]): string[] {
   // O serviço aplica a confirmação antes da política, igual para os dois.
-  const ov = effectiveOverrides(role, confirmado, gravados);
+  const ov = effectiveOverrides(legacySubject(role), confirmado, gravados);
   const antes = referencia(role, ov);
   const depois = atual(role, ov);
   return Object.keys(antes).filter((acao) => antes[acao] !== depois[acao]);
@@ -187,8 +191,8 @@ describe('Vendas: equivalência com a regra anterior à base comum', () => {
     expect(vendas.canReceiveSale(EstablishmentRole.RECEPCIONISTA, rec, { ownSale: false })).toBe(false);
     // Gerente não confirmado: os GRANTED somem antes da política.
     const tudo = G(...VENDAS);
-    expect(vendas.canRegisterSales(EstablishmentRole.GERENTE, effectiveOverrides('GERENTE', false, tudo))).toBe(false);
-    expect(vendas.canRegisterSales(EstablishmentRole.GERENTE, effectiveOverrides('GERENTE', true, tudo))).toBe(true);
+    expect(vendas.canRegisterSales(EstablishmentRole.GERENTE, effectiveOverrides(legacySubject('GERENTE'), false, tudo))).toBe(false);
+    expect(vendas.canRegisterSales(EstablishmentRole.GERENTE, effectiveOverrides(legacySubject('GERENTE'), true, tudo))).toBe(true);
     // DENIED vence GRANTED; DENIED numa dependência bloqueia a ação.
     expect(vendas.canViewAllSales(EstablishmentRole.GERENTE, [...tudo, ...D('VENDAS_VISUALIZAR')])).toBe(false);
     expect(vendas.canCancelSales(EstablishmentRole.DONO, D('VENDAS_VISUALIZAR'))).toBe(false);

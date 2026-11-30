@@ -6,11 +6,15 @@
 // 1. a partir das 28, com vínculos de todos os papéis (confirmados ou não,
 //    com ajustes ignorados, conflitantes e restrições do dono): pelo modo
 //    `each` e pelo caminho do piloto (uma por vez). Vínculos e ajustes ficam
-//    byte a byte iguais, todos ficam LEGADO e sem cargo, e o ALCANCE REAL
-//    (os serviços de verdade, por vínculo, test/alcance-real) sai idêntico
-//    antes e depois. Depois disso, linhas APPROVAL e dos valores novos em
-//    todos os vínculos também não mudam o alcance: são lidas como não
-//    concedidas;
+//    byte a byte iguais e todos ficam LEGADO e sem cargo. O ALCANCE REAL (os
+//    serviços de verdade, por vínculo, test/alcance-real) é coletado depois
+//    da 30, e linhas APPROVAL e dos valores novos em todos os vínculos não o
+//    mudam: no LEGADO são lidas como não concedidas. Até o #165 o alcance
+//    também era coletado em 28 e entre a 29 e a 30, com o código da etapa 2;
+//    desde a etapa 3 o código lê `access_model` e só roda com a 30 (o
+//    manifesto já recusa subir sem ela). A igualdade com o piloto fica em
+//    alcance-real-postgres.db-e2e-spec.ts, e a aplicação anterior sobre o
+//    banco migrado, no ensaio da seção 5.5;
 // 2. os CHECKs das colunas novas, e um vínculo gravado como a API grava hoje
 //    (sem as colunas) fica LEGADO;
 // 3. falha da 30 seguida de retomada: a 29 fica confirmada, a 30 é desfeita
@@ -286,7 +290,7 @@ describe.skipIf(!url)('migrations das permissões individuais (etapa 2) contra P
     }
   });
 
-  it('1. a partir das 28 com vínculos de todos os papéis: each e uma por vez; vínculos, ajustes e alcance real idênticos, todos LEGADO', async () => {
+  it('1. a partir das 28 com vínculos de todos os papéis: each e uma por vez; vínculos e ajustes idênticos, todos LEGADO; alcance real estável depois da 30', async () => {
     for (const umaPorVez of [false, true]) {
       const banco = await novoBanco();
       await migrar(banco, ULTIMA_ANTES);
@@ -295,8 +299,6 @@ describe.skipIf(!url)('migrations das permissões individuais (etapa 2) contra P
       expect(antes.migrations).toHaveLength(28);
       expect(antes.enums).toEqual([]);
       expect(antes.colunas).toEqual([]);
-      const alcanceAntes = await coletar(banco, tenantId);
-      expect(alcanceAntes.vinculos).toHaveLength(12);
 
       if (umaPorVez) {
         // Execução 1: só a 29, confirmada ao sair (a 30 fora do DataSource).
@@ -306,8 +308,6 @@ describe.skipIf(!url)('migrations das permissões individuais (etapa 2) contra P
         expect(meio.enums).toEqual(TODOS_OS_ENUMS);
         expect(meio.colunas).toEqual([]);
         expect(meio.vinculos).toBe(antes.vinculos);
-        // A API de hoje convive com a 29 aplicada e a 30 pendente.
-        expect(await coletar(banco, tenantId)).toEqual(alcanceAntes);
         // Execução 2, conexão nova: só a 30.
         expect(await migrar(banco, MODELO, 'all')).toEqual([MODELO]);
       } else {
@@ -316,7 +316,9 @@ describe.skipIf(!url)('migrations das permissões individuais (etapa 2) contra P
       const depois = await estado(banco);
       conferirAplicada(depois, antes);
       expect(depois.modelos).toEqual([{ access_model: 'LEGADO', job_title: null, n: 12 }]);
-      expect(await coletar(banco, tenantId)).toEqual(alcanceAntes);
+      const alcanceDepois = await coletar(banco, tenantId);
+      expect(alcanceDepois.vinculos).toHaveLength(12);
+      expect(JSON.stringify(alcanceDepois)).not.toContain('QueryFailedError');
 
       if (umaPorVez) {
         // Linhas que só as etapas 3 e 4 vão gravar: APPROVAL em tudo o que o
@@ -338,7 +340,7 @@ describe.skipIf(!url)('migrations das permissões individuais (etapa 2) contra P
           );
           expect(rows.map((r) => r.mode)).toEqual(['APPROVAL', 'DENIED', 'GRANTED']);
         });
-        expect(await coletar(banco, tenantId)).toEqual(alcanceAntes);
+        expect(await coletar(banco, tenantId)).toEqual(alcanceDepois);
       }
     }
   }, 600_000);
@@ -364,8 +366,8 @@ describe.skipIf(!url)('migrations das permissões individuais (etapa 2) contra P
       await c.query(`UPDATE memberships SET access_model = 'LEGADO' WHERE id = $1`, [membershipId]);
 
       // Os dois INSERTs de produção em `memberships`, com as colunas que eles
-      // listam hoje (nenhum código nomeia as colunas novas: guarda
-      // `permission-model-inactive.spec.ts`):
+      // listam hoje (nenhum código grava as colunas novas: guarda
+      // `permission-model-guard.spec.ts`):
       // - team/staff-accounts.service.ts (acesso criado pelo dono);
       // - accounts/invites.service.ts (convite aceito, inclusive o do DONO).
       const novaConta = async () => {

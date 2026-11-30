@@ -57,6 +57,8 @@ import {
   oQueOHistoricoMostra as dHistorico,
 } from '../../src/consumers/consumer-profile.service.js';
 import { grantedTeamPermissions as dEfetivasEquipe } from '../../src/team/team.service.js';
+import { legacySubject } from '../../src/common/access-evaluation.js';
+import { comoLegado } from '../../src/common/testing/legacy-policies.js';
 
 // ANTES: cópia congelada de 8f71335.
 import * as aTenantAreas from './legacy/accounts/tenant-effective-access.js';
@@ -233,26 +235,42 @@ export function implementacaoDepois(): Implementacao {
   const impl: Implementacao = {
     nome: 'depois (atual)',
     modulos: {
-      'accounts/tenant-effective-access.ts': dTenantAreas,
-      'appointments/appointment-access.ts': dAgenda,
-      'availability/availability-access.ts': dDisponibilidade,
-      'commissions/commission-access.ts': dComissoes,
+      // O código atual avalia o sujeito (papel e modelo); a comparação com o
+      // piloto pergunta por papel, que é o modelo LEGADO (comoLegado).
+      'accounts/tenant-effective-access.ts': {
+        ...dTenantAreas,
+        TENANT_AREAS: dTenantAreas.TENANT_AREAS.map((area) => ({
+          ...area,
+          policy: (r: EstablishmentRole, o: readonly Ajuste[]) => area.policy(legacySubject(r), o as never),
+        })),
+        tenantEffectiveAccess: (r: EstablishmentRole, o: readonly Ajuste[]) =>
+          dTenantAreas.tenantEffectiveAccess(legacySubject(r), o as never),
+      },
+      'appointments/appointment-access.ts': comoLegado(dAgenda),
+      'availability/availability-access.ts': comoLegado(dDisponibilidade),
+      'commissions/commission-access.ts': comoLegado(dComissoes),
       'common/manager-permissions.ts': dGerente,
-      'consumers/consumer-access.ts': dClientes,
-      'payments/payment-access.ts': dRecebimentos,
-      'professionals/professional-access.ts': dProfissionais,
-      'public-booking/public-booking-access.ts': dAgendamentoOnline,
-      'sales/sales-access.ts': dVendas,
-      'services/service-access.ts': dServicos,
-      'stock/stock-access.ts': dEstoque,
-      'team/staff-access.ts': dEquipe,
+      'consumers/consumer-access.ts': comoLegado(dClientes),
+      'payments/payment-access.ts': comoLegado(dRecebimentos),
+      'professionals/professional-access.ts': comoLegado(dProfissionais),
+      'public-booking/public-booking-access.ts': comoLegado(dAgendamentoOnline),
+      'sales/sales-access.ts': comoLegado(dVendas),
+      'services/service-access.ts': comoLegado(dServicos),
+      'stock/stock-access.ts': comoLegado(dEstoque),
+      'team/staff-access.ts': {
+        ...comoLegado(dEquipe),
+        // A mesma forma da referência: (papel, confirmação).
+        canViewOwnAgenda: (r: EstablishmentRole, confirmado = false) =>
+          dEquipe.canViewOwnAgenda(legacySubject(r), [], confirmado),
+      },
     },
-    effectiveOverrides: (role, confirmado, ov) => dEffectiveOverrides(role, confirmado, ov),
-    recorteDaAgenda: (view, quem) => dRecorte(view, quem as never),
-    precosDaConsulta: (servicos, quem) => dPrecos(servicos as never, quem as never),
-    historico: (quem, recurso) => dHistorico(quem as never, recurso),
+    effectiveOverrides: (role, confirmado, ov) => dEffectiveOverrides(legacySubject(role), confirmado, ov),
+    recorteDaAgenda: (view, quem) => dRecorte(view, { subject: legacySubject(quem.role), overrides: quem.overrides } as never),
+    precosDaConsulta: (servicos, quem) =>
+      dPrecos(servicos as never, { subject: legacySubject(quem.role), overrides: quem.overrides } as never),
+    historico: (quem, recurso) => dHistorico({ subject: legacySubject(quem.role), overrides: quem.overrides } as never, recurso),
     itemDoHistorico: (item, recebimento, ve) => dItemHistorico(item, recebimento, ve),
-    efetivasDaEquipe: (role, confirmado, gravados) => dEfetivasEquipe(role, confirmado, gravados),
+    efetivasDaEquipe: (role, confirmado, gravados) => dEfetivasEquipe(legacySubject(role), confirmado, gravados),
     agendaPropria: () => {
       throw new Error('definido abaixo');
     },
@@ -333,6 +351,9 @@ export const ACOES: readonly {
   { chave: 'equipe.gerenciar:estabelecimento', modulo: 'team/staff-access.ts', nome: 'canManageTeam', entrada: 'valem' },
 ];
 
+/** As quatro operações do estoque, na ordem da migration 29. */
+export const OPERACOES_DO_ESTOQUE = ['ESTOQUE_PRODUTOS', 'ESTOQUE_MOVIMENTAR', 'ESTOQUE_ESTORNAR', 'ESTOQUE_CONFERIR'] as const;
+
 const PROFISSIONAL_ID = 'prof-1';
 const MEMBERSHIP_ID = 'vinculo-1';
 const TENANT_ID = 'estabelecimento-1';
@@ -343,6 +364,9 @@ export function gerenciadorSimulado(c: Cenario): EntityManager {
   return {
     query: async (sql: string) => {
       if (sql.includes('membership_permission_overrides')) return c.gravados.map((o) => ({ ...o }));
+      // O código atual lê o modelo e a confirmação juntos; o piloto, só a
+      // confirmação do gerente. Os casos da comparação são todos LEGADO.
+      if (sql.includes('access_model')) return [{ access_model: 'LEGADO', confirmed: c.confirmado }];
       if (sql.includes('permissions_confirmed_at')) return [{ confirmed: c.confirmado }];
       if (sql === ENABLED_FEATURES_SQL) return [...c.recursos].map((key) => ({ key }));
       if (sql.includes('FROM sales')) return [{ existe: c.haVendas }];
@@ -404,6 +428,19 @@ export async function accessFingerprint(impl: Implementacao, c: Cenario): Promis
     const ov = entradas[impl.entradaDaRota[acao.chave] ?? acao.entrada];
     const pode = acao.extra === undefined ? politica(c.role, ov) : politica(c.role, ov, acao.extra);
     pares.push(`${acao.chave}=${pode ? 'sim' : 'nao'}`);
+  }
+
+  // As quatro operações do estoque (permissões individuais, seção 5.3). O
+  // piloto tem uma só, `canManageStock`: no LEGADO, `ESTOQUE_GERENCIAR` vale
+  // como as quatro (seção 5.2), então a referência de cada operação é ela.
+  const estoque = 'stock/stock-access.ts';
+  const operacoes = (impl.modulos[estoque].STOCK_OPERATIONS as readonly string[] | undefined) ?? OPERACOES_DO_ESTOQUE;
+  for (const operacao of OPERACOES_DO_ESTOQUE) {
+    const pode =
+      'canOperateStock' in impl.modulos[estoque]
+        ? fn<(r: EstablishmentRole, o: readonly Ajuste[], op: string) => boolean>(impl, estoque, 'canOperateStock')(c.role, entradas.valem, operacao)
+        : fn<Politica>(impl, estoque, 'canManageStock')(c.role, entradas.valem);
+    pares.push(`estoque.${operacao}:todos=${operacoes.includes(operacao) && pode ? 'sim' : 'nao'}`);
   }
 
   // Agenda própria (rota /me/agenda e as ações e comissões dela).

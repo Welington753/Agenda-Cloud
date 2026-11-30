@@ -20,27 +20,26 @@
 // Unificar usa `accessAllows` com a lista literal do dono e nenhuma
 // concessão. Equivalência com a regra anterior em
 // consumer-access.equivalence.spec.ts.
-import { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
 import { Permission } from '../entities/enums/permission.enum.js';
-import { accessAllows, accessCan, effectiveAccess, type LegacyAction } from '../common/access-evaluation.js';
+import { accessAllows, accessCan, effectiveAccess, type LegacyAction, type AccessSubject } from '../common/access-evaluation.js';
 import type { PermissionOverrideLike } from '../common/tenant-authorization.js';
 
 export const CONSUMERS_FORBIDDEN_MESSAGE =
   'Você não tem permissão para acessar os clientes deste estabelecimento.';
 
 export function canViewConsumers(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[] = [],
 ): boolean {
-  return accessCan(effectiveAccess(role, overrides), 'CONSUMIDORES_VISUALIZAR');
+  return accessCan(effectiveAccess(subject, overrides), 'CONSUMIDORES_VISUALIZAR');
 }
 
 /** Cadastrar exige as duas: quem não pode nem ver a lista também não cadastra. */
 export function canManageConsumers(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[] = [],
 ): boolean {
-  return accessCan(effectiveAccess(role, overrides), 'CONSUMIDORES_GERENCIAR');
+  return accessCan(effectiveAccess(subject, overrides), 'CONSUMIDORES_GERENCIAR');
 }
 
 export const CONSUMERS_MERGE_FORBIDDEN_MESSAGE = 'Só o dono do estabelecimento unifica cadastros de clientes.';
@@ -57,8 +56,8 @@ const UNIFICAR: LegacyAction = {
  * unificação.
  */
 export function canMergeConsumers(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[] = [],
 ): boolean {
-  return accessAllows(effectiveAccess(role, overrides), UNIFICAR);
+  return accessAllows(effectiveAccess(subject, overrides), UNIFICAR);
 }

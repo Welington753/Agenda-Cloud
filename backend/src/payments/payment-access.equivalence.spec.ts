@@ -38,7 +38,11 @@ import { STAFF_PERMISSIONS } from '../team/staff-access.js';
 import { canViewAppointments } from '../appointments/appointment-access.js';
 import { canViewCommissions } from '../commissions/commission-access.js';
 import { oQueOHistoricoMostra } from '../consumers/consumer-profile.service.js';
-import * as recebimentos from './payment-access.js';
+import { comoLegado } from '../common/testing/legacy-policies.js';
+import * as recebimentosVivo from './payment-access.js';
+import { legacySubject } from '../common/access-evaluation.js';
+
+const recebimentos = comoLegado(recebimentosVivo);
 
 const AV = 'AGENDA_VISUALIZAR';
 const PV = 'PROFISSIONAIS_VISUALIZAR';
@@ -120,8 +124,8 @@ const ATUAL: Fontes = {
     estornar: recebimentos.canRefundPayments,
     operarComoDono: recebimentos.canManagePayments,
   },
-  comissoes: canViewCommissions,
-  historico: (role, ov, recurso) => oQueOHistoricoMostra({ role, overrides: ov }, recurso),
+  comissoes: (role, ov) => canViewCommissions(legacySubject(role), ov),
+  historico: (role, ov, recurso) => oQueOHistoricoMostra({ subject: legacySubject(role), overrides: ov }, recurso),
 };
 
 interface Caso {
@@ -133,7 +137,7 @@ interface Caso {
 
 function impressao(f: Fontes, caso: Caso): Set<string> {
   const { role, confirmado } = caso;
-  const ov = effectiveOverrides(role, confirmado, caso.gravados);
+  const ov = effectiveOverrides(legacySubject(role), confirmado, caso.gravados);
   const pares = new Set<string>();
   if (f.pode.consultar(role, ov)) pares.add('recebimentos.consultar:todos');
   if (f.pode.registrar(role, ov)) pares.add('recebimentos.registrar:todos');
@@ -321,12 +325,14 @@ describe('Recebimentos: equivalência com a regra anterior à base comum', () =>
         return depois.size !== referencia[i].size || [...depois].some((p) => !referencia[i].has(p));
       });
     expect(Object.entries(MUTANTES).filter(([, m]) => !apanhado(m)).map(([nome]) => nome)).toEqual([]);
-  });
+    // Só CPU, sem espera nem repetição: os casos exaustivos contra cada
+    // mutante passam de 5 s com a bateria inteira em paralelo.
+  }, 20_000);
 
   it('o gerente não confirmado é apanhado se a confirmação deixar de ser aplicada', () => {
     let apanhados = 0;
     for (const caso of casosDoGrupo('consultar, registrar e estornar')) {
-      const valem = effectiveOverrides(caso.role, caso.confirmado, caso.gravados);
+      const valem = effectiveOverrides(legacySubject(caso.role), caso.confirmado, caso.gravados);
       for (const a of ACOES) if (refPode(caso.role, valem, a) !== ATUAL.pode[a](caso.role, caso.gravados)) apanhados++;
     }
     expect(apanhados).toBeGreaterThan(0);
@@ -368,12 +374,12 @@ describe('Recebimentos: equivalência com a regra anterior à base comum', () =>
     expect(recebimentos.canRefundPayments(GERENTE, G(RR, RV, AV, PV))).toBe(false);
     expect(recebimentos.canRefundPayments(GERENTE, G(RE, RV, AV, PV))).toBe(true);
     expect(recebimentos.canRefundPayments(GERENTE, [...G(RE, RV, AV, PV), ...D(RE)])).toBe(false);
-    expect(recebimentos.canViewPayments(GERENTE, effectiveOverrides(GERENTE, false, G(RV, AV, PV)))).toBe(false);
+    expect(recebimentos.canViewPayments(GERENTE, effectiveOverrides(legacySubject(GERENTE), false, G(RV, AV, PV)))).toBe(false);
     expect(recebimentos.canManagePayments(GERENTE, G(...MANAGER_PERMISSIONS))).toBe(false);
     // A lista do dono continua igual à de ver a agenda.
     for (const estados of combinacoes(5)) {
       const ov = ajustes(estados, [AV, PV, RV, RR, RE]);
-      expect(recebimentos.canViewPayments(DONO, ov)).toBe(canViewAppointments(DONO, ov));
+      expect(recebimentos.canViewPayments(DONO, ov)).toBe(canViewAppointments(legacySubject(DONO), ov));
     }
     expect(recebimentos.PAYMENTS_FORBIDDEN_MESSAGE).toBe('Você não tem permissão para ver ou registrar recebimentos deste estabelecimento.');
     expect(recebimentos.PAYMENT_RECORD_FORBIDDEN_MESSAGE).toBe(recebimentos.PAYMENTS_FORBIDDEN_MESSAGE);

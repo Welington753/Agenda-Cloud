@@ -9,9 +9,10 @@ import {
 } from './tenant-effective-access.js';
 import { STAFF_PERMISSIONS } from '../team/staff-access.js';
 import { MANAGER_PERMISSIONS } from '../common/manager-permissions.js';
+import { legacySubject } from '../common/access-evaluation.js';
 
 const allowed = (role: EstablishmentRole, overrides = [] as { permission: Permission; mode: PermissionMode }[]) =>
-  tenantEffectiveAccess(role, overrides)
+  tenantEffectiveAccess(legacySubject(role), overrides)
     .filter((area) => area.allowed)
     .map((area) => area.key);
 

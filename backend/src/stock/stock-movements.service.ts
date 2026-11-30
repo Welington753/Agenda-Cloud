@@ -40,6 +40,7 @@ import {
   iso,
   numero,
 } from './stock-common.js';
+import type { StockOperation } from './stock-access.js';
 import { registrarMovimentacao, travarProduto } from './stock-ledger.js';
 import {
   REVERSIBLE_KINDS,
@@ -157,9 +158,9 @@ export class StockMovementsService {
   }
 
   async create(userId: string, tenantId: string, dto: CreateMovementDto, now = new Date()): Promise<{ created: boolean; movement: MovementView }> {
-    const autorizado = await autorizarOperacao(this.dataSource.manager, userId, tenantId);
+    const autorizado = await autorizarOperacao(this.dataSource.manager, userId, tenantId, 'ESTOQUE_MOVIMENTAR');
     const impressao = impressaoDaMovimentacao(dto);
-    return this.comChave(autorizado.tenantId, userId, dto.requestKey, impressao, async (manager, t) => {
+    return this.comChave('ESTOQUE_MOVIMENTAR', autorizado.tenantId, userId, dto.requestKey, impressao, async (manager, t) => {
       if (dto.kind === 'SAIDA_VENDA' && (await featureEnabled(manager, t, FeatureKey.VENDAS))) {
         throw conflito(
           'USE_VENDAS',
@@ -197,9 +198,9 @@ export class StockMovementsService {
     dto: ReverseMovementDto,
     now = new Date(),
   ): Promise<{ created: boolean; movement: MovementView }> {
-    const autorizado = await autorizarOperacao(this.dataSource.manager, userId, tenantId);
+    const autorizado = await autorizarOperacao(this.dataSource.manager, userId, tenantId, 'ESTOQUE_ESTORNAR');
     const impressao = impressaoDoEstorno({ movementId, reason: dto.reason });
-    return this.comChave(autorizado.tenantId, userId, dto.requestKey, impressao, async (manager, t) => {
+    return this.comChave('ESTOQUE_ESTORNAR', autorizado.tenantId, userId, dto.requestKey, impressao, async (manager, t) => {
       const [original] = linhasDe<{ product_id: string; kind: StockMovementKind; delta_milli: string; sale_id?: string | null }>(
         await manager.query(`SELECT product_id, kind, delta_milli::text AS delta_milli, sale_id FROM stock_movements WHERE tenant_id = $1 AND id = $2`, [
           t,
@@ -235,6 +236,7 @@ export class StockMovementsService {
   /** Reenvio pela chave (mesma operação devolve o original), gravação numa
    * transação com o acesso conferido de novo, e corrida pela mesma chave. */
   private async comChave(
+    operacao: StockOperation,
     tenantId: string,
     userId: string,
     chave: string,
@@ -245,7 +247,7 @@ export class StockMovementsService {
     if (repetido) return { created: false, movement: conferirRepeticao(repetido, impressao) };
     try {
       const id = await this.dataSource.transaction(async (manager) => {
-        const t = (await autorizarOperacao(manager, userId, tenantId)).tenantId;
+        const t = (await autorizarOperacao(manager, userId, tenantId, operacao)).tenantId;
         return gravar(manager, t);
       });
       return { created: true, movement: await this.porId(this.dataSource.manager, tenantId, id) };

@@ -16,22 +16,21 @@
 // DONO é dono DESTE estabelecimento, nunca administrador global: esta função
 // nunca é consultada sem um `Membership` do próprio tenant em mãos (ver
 // services.service.ts, que entrega os ajustes gravados do vínculo).
-import type { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
-import { accessCan, effectiveAccess } from '../common/access-evaluation.js';
+import { accessCan, effectiveAccess, type AccessSubject } from '../common/access-evaluation.js';
 import type { PermissionOverrideLike } from '../common/tenant-authorization.js';
 
 export function canViewServices(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[] = [],
 ): boolean {
-  return accessCan(effectiveAccess(role, overrides), 'SERVICOS_VISUALIZAR');
+  return accessCan(effectiveAccess(subject, overrides), 'SERVICOS_VISUALIZAR');
 }
 
 /** Gerenciar exige também poder visualizar: um DENIED em VISUALIZAR sem
  * DENIED em GERENCIAR nunca pode resultar em "edita o que não pode ver". */
 export function canManageServices(
-  role: EstablishmentRole,
+  subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[] = [],
 ): boolean {
-  return accessCan(effectiveAccess(role, overrides), 'SERVICOS_GERENCIAR');
+  return accessCan(effectiveAccess(subject, overrides), 'SERVICOS_GERENCIAR');
 }

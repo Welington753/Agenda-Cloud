@@ -36,10 +36,14 @@ import {
   numero,
   termoDeBusca,
 } from './stock-common.js';
+import type { StockOperation } from './stock-access.js';
 import { registrarMovimentacao, travarProduto } from './stock-ledger.js';
 import { estoqueBaixo, type StockPurpose, type StockUnit } from './stock-quantity.js';
 import { impressaoDoProduto } from './stock-request-fingerprint.js';
 import type { CreateProductDto, ProductListQueryDto, UpdateProductDto } from './stock.dto.js';
+
+const CADASTRO: StockOperation = 'ESTOQUE_PRODUTOS';
+const CADASTRO_COM_SALDO: readonly StockOperation[] = ['ESTOQUE_PRODUTOS', 'ESTOQUE_MOVIMENTAR'];
 
 export interface ProductView {
   id: string;
@@ -160,13 +164,16 @@ export class StockProductsService {
   }
 
   async create(userId: string, tenantId: string, dto: CreateProductDto, now = new Date()): Promise<{ created: boolean; product: ProductView }> {
-    const autorizado = await autorizarOperacao(this.dataSource.manager, userId, tenantId);
+    // O saldo inicial é um movimento: no INDIVIDUAL, cadastrar com saldo pede
+    // também `ESTOQUE_MOVIMENTAR` (no LEGADO e no dono, as duas valem juntas).
+    const operacoes = dto.initialQuantityMilli ? CADASTRO_COM_SALDO : CADASTRO;
+    const autorizado = await autorizarOperacao(this.dataSource.manager, userId, tenantId, operacoes);
     const impressao = impressaoDoProduto(dto);
     const repetido = await this.porChave(this.dataSource.manager, autorizado.tenantId, userId, dto.requestKey);
     if (repetido) return { created: false, product: conferirRepeticao(repetido, impressao) };
     try {
       const id = await this.dataSource.transaction(async (manager) => {
-        const t = (await autorizarOperacao(manager, userId, tenantId)).tenantId;
+        const t = (await autorizarOperacao(manager, userId, tenantId, operacoes)).tenantId;
         await this.conferirVinculo(manager, t, dto.categoryId, dto.subcategoryId);
         const novo = generateId();
         await manager.query(
@@ -225,7 +232,7 @@ export class StockProductsService {
   async update(userId: string, tenantId: string, productId: string, dto: UpdateProductDto, now = new Date()): Promise<ProductView> {
     try {
       const t = await this.dataSource.transaction(async (manager) => {
-        const tenant = (await autorizarOperacao(manager, userId, tenantId)).tenantId;
+        const tenant = (await autorizarOperacao(manager, userId, tenantId, 'ESTOQUE_PRODUTOS')).tenantId;
         const atual = await this.travarCadastro(manager, tenant, productId);
         if (new Date(atual.updated_at).getTime() !== new Date(dto.expectedUpdatedAt).getTime()) {
           throw conflito('TELA_DESATUALIZADA', 'O produto foi alterado em outra tela. Recarregue antes de salvar.');
@@ -266,7 +273,7 @@ export class StockProductsService {
 
   async archive(userId: string, tenantId: string, productId: string, now = new Date()): Promise<ProductView> {
     const t = await this.dataSource.transaction(async (manager) => {
-      const tenant = (await autorizarOperacao(manager, userId, tenantId)).tenantId;
+      const tenant = (await autorizarOperacao(manager, userId, tenantId, 'ESTOQUE_PRODUTOS')).tenantId;
       const atual = await this.travarCadastro(manager, tenant, productId);
       if (atual.archived_at) return tenant;
       await manager.query(`UPDATE stock_products SET archived_at = $3, updated_at = $3 WHERE tenant_id = $1 AND id = $2`, [tenant, productId, now]);
@@ -282,7 +289,7 @@ export class StockProductsService {
 
   async reactivate(userId: string, tenantId: string, productId: string, now = new Date()): Promise<ProductView> {
     const t = await this.dataSource.transaction(async (manager) => {
-      const tenant = (await autorizarOperacao(manager, userId, tenantId)).tenantId;
+      const tenant = (await autorizarOperacao(manager, userId, tenantId, 'ESTOQUE_PRODUTOS')).tenantId;
       const atual = await this.travarCadastro(manager, tenant, productId);
       if (!atual.archived_at) return tenant;
       await this.conferirVinculo(manager, tenant, atual.category_id, atual.subcategory_id);

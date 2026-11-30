@@ -7,6 +7,8 @@ Este ensaio faz parte da etapa 1 de `docs/plans/permissoes-individuais.md` (seç
 - `backend/test/access-fingerprint/access-fingerprint.spec.ts`: a comparação pura com a cópia congelada das políticas do piloto;
 - `backend/test/alcance-real-postgres.db-e2e-spec.ts`: respostas reais com dados fictícios, conferidas com a mesma cópia congelada.
 
+**O que este ensaio não prova.** Ele compara o código do piloto com o código novo, os dois lendo a mesma cópia. Não roda a aplicação anterior sobre o banco migrado pelas migrations 29 e 30 (etapa 2 em diante). Esse é um ensaio separado e obrigatório no roteiro de publicação, descrito nas "três provas" da seção 5.5 do plano: preservação dos dados, equivalência da aplicação nova e aplicação anterior com o esquema ampliado.
+
 ## Regras
 
 - **Nunca o piloto.** O ensaio roda só num PostgreSQL local descartável com TLS, restaurado de um backup que já existe neste computador. Não conecta ao piloto, não busca credenciais de produção e não faz backup novo.

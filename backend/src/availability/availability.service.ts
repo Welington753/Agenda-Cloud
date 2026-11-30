@@ -188,15 +188,16 @@ export interface AvailabilityView {
   emptyReason: MotivoSemHorario | null;
 }
 
-/** Preços da consulta para quem pediu: só o GERENTE sem a consulta de
+/** Preços da consulta para quem pediu: só quem tem recorte (o GERENTE no
+ * LEGADO, qualquer papel que não seja o dono no INDIVIDUAL) sem a consulta de
  * recebimentos recebe os preços `null` e `priceHidden: true`
  * (`canSeeAvailabilityPrices`). O total é `null` também quando algum serviço
  * é sob consulta. */
 export function precosParaQuemPediu(
   servicos: readonly Pick<Service, 'id' | 'name' | 'durationMinutes' | 'priceCents'>[],
-  quem: Pick<AuthorizedTenant, 'role' | 'overrides'>,
+  quem: Pick<AuthorizedTenant, 'subject' | 'overrides'>,
 ): Pick<AvailabilityView, 'services' | 'totalPriceCents' | 'priceHidden'> {
-  const veDinheiro = canSeeAvailabilityPrices(quem.role, quem.overrides ?? []);
+  const veDinheiro = canSeeAvailabilityPrices(quem.subject, quem.overrides ?? []);
   const itens = servicos.map((s) => ({
     id: s.id,
     name: s.name,

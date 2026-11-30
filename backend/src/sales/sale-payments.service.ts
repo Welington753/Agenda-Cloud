@@ -83,7 +83,7 @@ export class SalePaymentsService {
           ),
         );
         if (!venda) throw VENDA_NAO_ENCONTRADA();
-        if (!canReceiveSale(aa.role, aa.overrides ?? [], { ownSale: venda.recorded_by_user_id === userId })) {
+        if (!canReceiveSale(aa.subject, aa.overrides ?? [], { ownSale: venda.recorded_by_user_id === userId })) {
           throw new ForbiddenException({
             code: 'VENDA_DE_OUTRA_PESSOA',
             message: 'Você só pode receber as vendas que registrou.',

@@ -43,10 +43,15 @@ import { PermissionMode } from '../entities/enums/permission-mode.enum.js';
 import { effectiveOverrides, type PermissionOverrideLike } from '../common/tenant-authorization.js';
 import { MANAGER_PERMISSIONS } from '../common/manager-permissions.js';
 import { STAFF_PERMISSIONS, canViewOwnAgenda, staffPermissionGranted } from '../team/staff-access.js';
-import * as agenda from './appointment-access.js';
-import * as disponibilidade from '../availability/availability-access.js';
+import { comoLegado } from '../common/testing/legacy-policies.js';
+import * as agendaVivo from './appointment-access.js';
+import * as disponibilidadeVivo from '../availability/availability-access.js';
 import { recortarParaQuemPediu, type AppointmentView } from './appointments.service.js';
 import { precosParaQuemPediu } from '../availability/availability.service.js';
+import { legacySubject } from '../common/access-evaluation.js';
+
+const agenda = comoLegado(agendaVivo);
+const disponibilidade = comoLegado(disponibilidadeVivo);
 
 const AV = 'AGENDA_VISUALIZAR';
 const AG = 'AGENDA_GERENCIAR';
@@ -177,8 +182,8 @@ const ATUAL: Fontes = {
     agendaPreco: agenda.canSeeAppointmentPrices,
     disponibilidadePreco: disponibilidade.canSeeAvailabilityPrices,
   },
-  agendaPropria: (role, confirmado, prof) => canViewOwnAgenda(role, confirmado) && prof === 'ativo',
-  staff: (role, ov, p) => staffPermissionGranted(role, ov, p as (typeof STAFF_PERMISSIONS)[number]),
+  agendaPropria: (role, confirmado, prof) => canViewOwnAgenda(legacySubject(role), [], confirmado) && prof === 'ativo',
+  staff: (role, ov, p) => staffPermissionGranted(legacySubject(role), ov, p as (typeof STAFF_PERMISSIONS)[number]),
 };
 
 interface Caso {
@@ -194,7 +199,7 @@ interface Caso {
  * gerais (appointments.service.ts). */
 function impressao(f: Fontes, caso: Caso): Set<string> {
   const { role, confirmado, prof } = caso;
-  const ov = effectiveOverrides(role, confirmado, caso.gravados);
+  const ov = effectiveOverrides(legacySubject(role), confirmado, caso.gravados);
   const pares = new Set<string>();
   const pode = (a: Acao) => f.pode[a](role, ov);
   if (pode('ver')) pares.add('agenda.ver:todos');
@@ -296,7 +301,7 @@ const MUTANTES: Record<string, Fontes> = {
     agendaPropria: (r, _c, prof) => (r === EstablishmentRole.GERENTE || r === EstablishmentRole.PROFISSIONAL) && prof === 'ativo',
   }),
   'profissional inativo mantém a agenda própria': trocar({
-    agendaPropria: (r, c, prof) => canViewOwnAgenda(r, c) && prof !== 'sem',
+    agendaPropria: (r, c, prof) => canViewOwnAgenda(legacySubject(r), [], c) && prof !== 'sem',
   }),
   'ação própria passa a valer sem GRANTED': trocar({
     staff: (r, ov, p) => (r === EstablishmentRole.PROFISSIONAL || r === EstablishmentRole.GERENTE) && !negada(ov, [p]),
@@ -463,13 +468,15 @@ describe('Agenda e disponibilidade: equivalência com a regra anterior à base c
       .filter(([, mutante]) => !apanhado(mutante))
       .map(([nome]) => nome);
     expect(escapam).toEqual([]);
-  });
+    // Só CPU, sem espera nem repetição: os casos exaustivos contra cada
+    // mutante passam de 5 s com a bateria inteira em paralelo.
+  }, 20_000);
 
   it('o gerente não confirmado é apanhado se a confirmação deixar de ser aplicada', () => {
     // Mesmas políticas, mas lendo os ajustes gravados sem `effectiveOverrides`.
     let apanhados = 0;
     for (const caso of casosDoGrupo('andamento, cancelamento e solicitações')) {
-      const valem = effectiveOverrides(caso.role, caso.confirmado, caso.gravados);
+      const valem = effectiveOverrides(legacySubject(caso.role), caso.confirmado, caso.gravados);
       for (const a of ACOES) if (refPode(caso.role, valem, a) !== ATUAL.pode[a](caso.role, caso.gravados)) apanhados++;
     }
     expect(apanhados).toBeGreaterThan(0);
@@ -492,7 +499,7 @@ describe('Agenda e disponibilidade: equivalência com a regra anterior à base c
     // Gerente: a agenda exige PROFISSIONAIS_VISUALIZAR concedida.
     expect(agenda.canViewAppointments(GERENTE, G(AV))).toBe(false);
     expect(agenda.canViewAppointments(GERENTE, G(AV, PV))).toBe(true);
-    expect(agenda.canViewAppointments(GERENTE, effectiveOverrides(GERENTE, false, G(AV, PV)))).toBe(false);
+    expect(agenda.canViewAppointments(GERENTE, effectiveOverrides(legacySubject(GERENTE), false, G(AV, PV)))).toBe(false);
     expect(agenda.canViewAppointments(GERENTE, [...G(AV, PV), ...D(AV)])).toBe(false);
     expect(agenda.canReceiveBookingAlerts(GERENTE, G(AV, PV))).toBe(false);
     // Recorte do gerente; o dono vê tudo mesmo com DENIED nos recebimentos.
@@ -594,11 +601,11 @@ describe('Agenda e disponibilidade: campos devolvidos iguais à regra anterior',
     const vistos = new Set<string>();
     let casos = 0;
     for (const caso of casosDoRecorte()) {
-      const ov = effectiveOverrides(caso.role, caso.confirmado, caso.gravados);
+      const ov = effectiveOverrides(legacySubject(caso.role), caso.confirmado, caso.gravados);
       for (const precos of [[5000, 2500], [5000, null]]) {
         const original = vista(precos);
         const copia = structuredClone(original);
-        const depois = recortarParaQuemPediu(original, { role: caso.role, overrides: ov });
+        const depois = recortarParaQuemPediu(original, { subject: legacySubject(caso.role), overrides: ov });
         expect(depois, caso.rotulo).toEqual(refRecorteDaVista(copia, caso.role, ov));
         expect(original, caso.rotulo).toEqual(copia);
         vistos.add(JSON.stringify(depois.hidden ?? null));
@@ -617,9 +624,9 @@ describe('Agenda e disponibilidade: campos devolvidos iguais à regra anterior',
       [{ id: 's1', name: 'Corte', durationMinutes: 30, priceCents: 5000 }, { id: 's3', name: 'Sob consulta', durationMinutes: 20, priceCents: null }],
     ];
     for (const caso of casosDoRecorte()) {
-      const ov = effectiveOverrides(caso.role, caso.confirmado, caso.gravados);
+      const ov = effectiveOverrides(legacySubject(caso.role), caso.confirmado, caso.gravados);
       for (const servicos of listas) {
-        const depois = precosParaQuemPediu(servicos, { role: caso.role, overrides: ov });
+        const depois = precosParaQuemPediu(servicos, { subject: legacySubject(caso.role), overrides: ov });
         expect(depois, caso.rotulo).toEqual(refPrecosDaConsulta(servicos, caso.role, ov));
         vistos.add(depois.priceHidden);
       }
@@ -629,13 +636,13 @@ describe('Agenda e disponibilidade: campos devolvidos iguais à regra anterior',
 
   it('o dono vê contato e preço mesmo com DENIED; o gerente sem concessão vê o nome, nunca o telefone nem o preço', () => {
     const D = (...ps: string[]) => ps.map((p) => ({ permission: p as Permission, mode: PermissionMode.DENIED }));
-    const dono = recortarParaQuemPediu(vista([5000]), { role: EstablishmentRole.DONO, overrides: D(CV, RV) });
+    const dono = recortarParaQuemPediu(vista([5000]), { subject: legacySubject(EstablishmentRole.DONO), overrides: D(CV, RV) });
     expect(dono).toMatchObject({ priceCents: 5000, notes: 'observação interna', consumer: { whatsapp: '11999990000' } });
     expect(dono.hidden).toBeUndefined();
-    const gerente = recortarParaQuemPediu(vista([5000]), { role: EstablishmentRole.GERENTE, overrides: [] });
+    const gerente = recortarParaQuemPediu(vista([5000]), { subject: legacySubject(EstablishmentRole.GERENTE), overrides: [] });
     expect(gerente).toMatchObject({ priceCents: null, notes: null, consumer: { name: 'Cliente Fictício', whatsapp: null }, hidden: ['price', 'contact'] });
     expect(gerente.services.map((s) => s.priceCents)).toEqual([null]);
-    expect(precosParaQuemPediu([{ id: 's1', name: 'Corte', durationMinutes: 30, priceCents: 5000 }], { role: EstablishmentRole.GERENTE })).toEqual({
+    expect(precosParaQuemPediu([{ id: 's1', name: 'Corte', durationMinutes: 30, priceCents: 5000 }], { subject: legacySubject(EstablishmentRole.GERENTE) })).toEqual({
       services: [{ id: 's1', name: 'Corte', durationMinutes: 30, priceCents: null }],
       totalPriceCents: null,
       priceHidden: true,

@@ -41,7 +41,7 @@ import { canViewConsumers } from '../consumers/consumer-access.js';
 import { clienteUnificado, principalDoErroDeUnificado } from '../consumers/consumer-rules.js';
 import { mesDaData } from '../dashboard/dashboard-period.js';
 import { generateId } from '../entities/common/generate-id.js';
-import type { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
+import type { AccessSubject } from '../common/access-evaluation.js';
 import { SALE_ACTIVE_PAYMENT_CONSTRAINT } from '../migrations/1794614400000-SalesModule.js';
 import { canViewStock } from '../stock/stock-access.js';
 import {
@@ -81,7 +81,7 @@ import {
   type SaleView,
 } from './sales-views.js';
 
-type Politica = (role: EstablishmentRole, overrides: readonly PermissionOverrideLike[]) => boolean;
+type Politica = (subject: AccessSubject, overrides: readonly PermissionOverrideLike[]) => boolean;
 
 /** Teto da busca de clientes da venda (a rota nunca vira lista de clientes). */
 export const LIMITE_DA_BUSCA_DE_CLIENTES = 20;
@@ -131,7 +131,7 @@ export class SalesService {
   async catalog(userId: string, tenantId: string, query: SaleCatalogQueryDto): Promise<{ products: CatalogItemView[]; showsBalance: boolean; nextCursor: string | null }> {
     const manager = this.dataSource.manager;
     const a = await autorizarVendas(manager, userId, tenantId, canRegisterSales, SALES_NEW_SALE_FEATURES);
-    const veSaldo = canViewStock(a.role, ov(a));
+    const veSaldo = canViewStock(a.subject, ov(a));
     const params: unknown[] = [a.tenantId];
     const parametro = (v: unknown) => {
       params.push(v);
@@ -239,7 +239,7 @@ export class SalesService {
     now: Date,
   ): Promise<string> {
     const t = a.tenantId;
-    const veSaldo = canViewStock(a.role, ov(a));
+    const veSaldo = canViewStock(a.subject, ov(a));
     if (dto.consumerId) await travarCliente(tx, t, dto.consumerId);
 
     // Produtos travados por ordem de id: duas vendas com os mesmos produtos
@@ -276,7 +276,7 @@ export class SalesService {
       });
     }
     const precoDiferente = recusar((i, p) => p.salePriceCents === null || i.unitPriceCents !== p.salePriceCents);
-    if (precoDiferente.length && !canOverrideSalePrice(a.role, ov(a))) {
+    if (precoDiferente.length && !canOverrideSalePrice(a.subject, ov(a))) {
       throw new ForbiddenException({
         code: 'PRECO_NAO_AUTORIZADO',
         message: 'Você não tem permissão para vender com preço diferente do sugerido ou sem preço sugerido.',
@@ -428,8 +428,8 @@ export class SalesService {
     const manager = this.dataSource.manager;
     const a = await autorizarVendas(manager, userId, tenantId, canAccessSalesHistory, SALES_MAINTENANCE_FEATURES);
     const venda = await vendaPorId(manager, a.tenantId, saleId);
-    const propria = venda.recordedBy.id === userId && canRegisterSales(a.role, ov(a));
-    if (!propria && !canViewAllSales(a.role, ov(a))) throw VENDA_NAO_ENCONTRADA();
+    const propria = venda.recordedBy.id === userId && canRegisterSales(a.subject, ov(a));
+    if (!propria && !canViewAllSales(a.subject, ov(a))) throw VENDA_NAO_ENCONTRADA();
     return venda;
   }
 

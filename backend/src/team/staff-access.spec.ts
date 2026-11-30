@@ -11,26 +11,27 @@ import {
   staffGrantedPermissions,
   staffPermissionGranted,
 } from './staff-access.js';
+import { legacySubject } from '../common/access-evaluation.js';
 
 const granted = (permission: string) => ({ permission, mode: PermissionMode.GRANTED as string });
 const denied = (permission: string) => ({ permission, mode: PermissionMode.DENIED as string });
 
 describe('política do funcionário', () => {
   it('só PROFISSIONAL vê a própria agenda', () => {
-    expect(canViewOwnAgenda(EstablishmentRole.PROFISSIONAL)).toBe(true);
+    expect(canViewOwnAgenda(legacySubject(EstablishmentRole.PROFISSIONAL))).toBe(true);
     for (const role of [EstablishmentRole.DONO, EstablishmentRole.GERENTE, EstablishmentRole.RECEPCIONISTA]) {
-      expect(canViewOwnAgenda(role)).toBe(false);
+      expect(canViewOwnAgenda(legacySubject(role))).toBe(false);
     }
   });
 
   it('ações começam desligadas; GRANTED liga uma a uma; DENIED sempre vence', () => {
     const role = EstablishmentRole.PROFISSIONAL;
-    expect(staffGrantedPermissions(role, [])).toEqual([]);
-    expect(staffGrantedPermissions(role, [granted('ATENDIMENTO_PROPRIO_INICIAR')])).toEqual([
+    expect(staffGrantedPermissions(legacySubject(role), [])).toEqual([]);
+    expect(staffGrantedPermissions(legacySubject(role), [granted('ATENDIMENTO_PROPRIO_INICIAR')])).toEqual([
       'ATENDIMENTO_PROPRIO_INICIAR',
     ]);
     expect(
-      staffPermissionGranted(role, [granted('ATENDIMENTO_PROPRIO_FALTA'), denied('ATENDIMENTO_PROPRIO_FALTA')], 'ATENDIMENTO_PROPRIO_FALTA'),
+      staffPermissionGranted(legacySubject(role), [granted('ATENDIMENTO_PROPRIO_FALTA'), denied('ATENDIMENTO_PROPRIO_FALTA')], 'ATENDIMENTO_PROPRIO_FALTA'),
     ).toBe(false);
   });
 
@@ -44,39 +45,39 @@ describe('política do funcionário', () => {
       .map(granted);
     expect(todas).toHaveLength(42);
     expect(todas.map((o) => o.permission)).toContain('ATENDIMENTO_PROPRIO_VER');
-    expect(staffGrantedPermissions(EstablishmentRole.PROFISSIONAL, todas)).toEqual([]);
+    expect(staffGrantedPermissions(legacySubject(EstablishmentRole.PROFISSIONAL), todas)).toEqual([]);
   });
 
   it('GRANTED de funcionário num DONO não vira ação de funcionário', () => {
-    expect(staffGrantedPermissions(EstablishmentRole.DONO, STAFF_PERMISSIONS.map(granted))).toEqual([]);
+    expect(staffGrantedPermissions(legacySubject(EstablishmentRole.DONO), STAFF_PERMISSIONS.map(granted))).toEqual([]);
   });
 });
 
 describe('gestão da equipe pelo dono', () => {
   it('só DONO, e EQUIPE_GERENCIAR negado tira a gestão', () => {
-    expect(canManageTeam(EstablishmentRole.DONO)).toBe(true);
-    expect(canManageTeam(EstablishmentRole.PROFISSIONAL)).toBe(false);
-    expect(canManageTeam(EstablishmentRole.GERENTE)).toBe(false);
+    expect(canManageTeam(legacySubject(EstablishmentRole.DONO))).toBe(true);
+    expect(canManageTeam(legacySubject(EstablishmentRole.PROFISSIONAL))).toBe(false);
+    expect(canManageTeam(legacySubject(EstablishmentRole.GERENTE))).toBe(false);
     expect(
-      canManageTeam(EstablishmentRole.DONO, [{ permission: Permission.EQUIPE_GERENCIAR, mode: PermissionMode.DENIED }]),
+      canManageTeam(legacySubject(EstablishmentRole.DONO), [{ permission: Permission.EQUIPE_GERENCIAR, mode: PermissionMode.DENIED }]),
     ).toBe(false);
   });
 
   it('o dono só concede o que ele mesmo pode fazer', () => {
-    expect(grantableStaffPermissions(EstablishmentRole.DONO, [])).toEqual([...STAFF_PERMISSIONS]);
+    expect(grantableStaffPermissions(legacySubject(EstablishmentRole.DONO), [])).toEqual([...STAFF_PERMISSIONS]);
     // Sem o andamento da agenda, nenhuma das três ações; as próprias
     // comissões dependem de o dono ver as comissões.
     expect(
-      grantableStaffPermissions(EstablishmentRole.DONO, [
+      grantableStaffPermissions(legacySubject(EstablishmentRole.DONO), [
         { permission: Permission.AGENDA_GERENCIAR, mode: PermissionMode.DENIED },
       ]),
     ).toEqual(['COMISSOES_PROPRIAS_VISUALIZAR']);
     expect(
-      grantableStaffPermissions(EstablishmentRole.DONO, [
+      grantableStaffPermissions(legacySubject(EstablishmentRole.DONO), [
         { permission: Permission.COMISSOES_VISUALIZAR, mode: PermissionMode.DENIED },
       ]),
     ).toEqual(['ATENDIMENTO_PROPRIO_INICIAR', 'ATENDIMENTO_PROPRIO_CONCLUIR', 'ATENDIMENTO_PROPRIO_FALTA']);
-    expect(grantableStaffPermissions(EstablishmentRole.PROFISSIONAL, [])).toEqual([]);
+    expect(grantableStaffPermissions(legacySubject(EstablishmentRole.PROFISSIONAL), [])).toEqual([]);
   });
 });
 
