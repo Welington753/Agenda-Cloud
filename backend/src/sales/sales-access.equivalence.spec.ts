@@ -60,7 +60,13 @@ function referencia(role: string, ov: readonly PermissionOverrideLike[]): Record
     'receber:propria': receber,
     'receber:de-outra-pessoa': receber && todas,
     'receber:alguma': receber,
+    'receber:de-outras-pessoas-alguma': receber && todas,
+    // "Meus recebimentos": antes, a consulta das próprias operações.
+    'consultar:proprios-recebimentos': registrar || todas,
     'cancelar:todas': refPode(role, ov, 'VENDAS_CANCELAR'),
+    // Antes, cancelar não distinguia a venda própria.
+    'cancelar:propria': refPode(role, ov, 'VENDAS_CANCELAR'),
+    'cancelar:de-outra-pessoa': refPode(role, ov, 'VENDAS_CANCELAR'),
     'estornar:todas': refPode(role, ov, 'VENDAS_ESTORNAR_RECEBIMENTO'),
   };
 }
@@ -70,8 +76,11 @@ function referencia(role: string, ov: readonly PermissionOverrideLike[]): Record
 /** Cada política `can*` exportada por sales-access.ts, com o alcance. */
 const COBERTAS = [
   'canAccessSalesHistory',
+  'canCancelSale',
   'canCancelSales',
+  'canListOwnSalePayments',
   'canOverrideSalePrice',
+  'canReceiveOthersSales',
   'canReceiveSale',
   'canReceiveSales',
   'canRefundSalePayments',
@@ -88,7 +97,11 @@ function atual(role: EstablishmentRole, ov: readonly PermissionOverrideLike[]): 
     'receber:propria': vendas.canReceiveSale(role, ov, { ownSale: true }),
     'receber:de-outra-pessoa': vendas.canReceiveSale(role, ov, { ownSale: false }),
     'receber:alguma': vendas.canReceiveSales(role, ov),
+    'receber:de-outras-pessoas-alguma': vendas.canReceiveOthersSales(role, ov),
+    'consultar:proprios-recebimentos': vendas.canListOwnSalePayments(role, ov),
     'cancelar:todas': vendas.canCancelSales(role, ov),
+    'cancelar:propria': vendas.canCancelSale(role, ov, { ownSale: true }),
+    'cancelar:de-outra-pessoa': vendas.canCancelSale(role, ov, { ownSale: false }),
     'estornar:todas': vendas.canRefundSalePayments(role, ov),
   };
 }

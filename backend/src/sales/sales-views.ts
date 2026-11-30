@@ -54,6 +54,9 @@ export interface SaleView {
   /** Recebimento não estornado (no máximo um por venda). */
   activePaymentId: string | null;
   cancellation: { cancelledAt: string; reason: string; cancelledBy: Pessoa } | null;
+  /** Detalhe limitado de quem só recebe (sales-receivable.ts): só os
+   * recebimentos da própria pessoa e nada do cancelamento. */
+  restricted: boolean;
 }
 
 /** Linha das listas: itens resumidos e o recebimento ativo (ou o último
@@ -255,6 +258,7 @@ export async function vendaPorId(manager: EntityManager, tenantId: string, saleI
             cancelledBy: { id: v.cancelled_by_user_id, name: v.cancelled_by_name ?? '' },
           }
         : null,
+    restricted: false,
   };
 }
 

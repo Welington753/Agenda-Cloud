@@ -46,12 +46,24 @@ describe("ações da venda pelas áreas da sessão", () => {
     expect(acoesDaVenda(venda({ quem: "outra" }), "eu", tem).receber).toBe(false);
   });
 
-  it("venda de outra pessoa: receber exige também a consulta geral", () => {
-    expect(acoesDaVenda(venda({ quem: "outra" }), "eu", com("VENDAS_RECEBER", "VENDAS_VER_TODAS")).receber).toBe(true);
+  it("venda de outra pessoa: receber pela área VENDAS_RECEBER_OUTRAS, que a API calcula", () => {
+    // No modelo atual a API manda a área com receber e a consulta geral.
+    expect(acoesDaVenda(venda({ quem: "outra" }), "eu", com("VENDAS_RECEBER", "VENDAS_VER_TODAS", "VENDAS_RECEBER_OUTRAS")).receber).toBe(true);
+    // Permissões individuais: a consulta geral sem a área não recebe de outra pessoa...
+    expect(acoesDaVenda(venda({ quem: "outra" }), "eu", com("VENDAS_RECEBER", "VENDAS_VER_TODAS")).receber).toBe(false);
+    // ...e a área sem a consulta geral recebe.
+    expect(acoesDaVenda(venda({ quem: "outra" }), "eu", com("VENDAS_RECEBER", "VENDAS_RECEBER_OUTRAS")).receber).toBe(true);
+  });
+
+  it("cancelar a própria venda não exige a consulta geral; a de outra pessoa exige", () => {
+    const so = com("VENDAS_CANCELAR");
+    expect(acoesDaVenda(venda(), "eu", so).cancelar).toBe(true);
+    expect(acoesDaVenda(venda({ quem: "outra" }), "eu", so).cancelar).toBe(false);
+    expect(acoesDaVenda(venda({ quem: "outra" }), "eu", com("VENDAS_CANCELAR", "VENDAS_VER_TODAS")).cancelar).toBe(true);
   });
 
   it("estorno antes do cancelamento", () => {
-    const dono = com("VENDAS_RECEBER", "VENDAS_VER_TODAS", "VENDAS_CANCELAR", "VENDAS_ESTORNAR_RECEBIMENTO");
+    const dono = com("VENDAS_RECEBER", "VENDAS_RECEBER_OUTRAS", "VENDAS_VER_TODAS", "VENDAS_CANCELAR", "VENDAS_ESTORNAR_RECEBIMENTO");
     expect(acoesDaVenda(venda({ activePaymentId: "r" }), "eu", dono)).toEqual({
       receber: false,
       estornar: true,

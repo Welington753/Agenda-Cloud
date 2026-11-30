@@ -744,6 +744,7 @@ describe.skipIf(!url)('isolamento entre estabelecimentos pela API contra Postgre
         true,
       ],
       ['GET /tenants/:tenantId/sales/payments', 'dono', (t) => `${p(t)}/sales/payments?scope=all`, null, 200, false],
+      ['GET /tenants/:tenantId/sales/receivable', 'dono', (t) => `${p(t)}/sales/receivable`, null, 200, false],
       [
         'POST /tenants/:tenantId/sales/payments/:paymentId/refund',
         'dono',

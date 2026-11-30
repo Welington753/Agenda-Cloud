@@ -147,7 +147,7 @@ export default function CategoriasDoEstoquePage() {
       titulo={TITULO}
       descricao="Agrupe os produtos do seu jeito. Subcategorias são opcionais."
       acoes={
-        ctx.podeOperar &&
+        ctx.operacoes.cadastrar &&
         estado.status === "carregada" && (
           <Botao onClick={() => abrir({ tipo: "nova-categoria" })} disabled={gravando}>
             <Plus size={16} aria-hidden="true" /> Nova categoria
@@ -187,7 +187,7 @@ export default function CategoriasDoEstoquePage() {
               tenantId={tenantId}
               categoria={escolhida}
               subcategoriaId={subEscolhida}
-              podeOperar={ctx.podeOperar}
+              podeOperar={ctx.operacoes.cadastrar}
               gravando={gravando}
               erro={erro}
               aoEditar={() => abrir({ tipo: "renomear-categoria", categoria: escolhida })}

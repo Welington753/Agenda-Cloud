@@ -12,6 +12,7 @@ import {
   cancelSaleSchema,
   createSaleSchema,
   purchaseListQuerySchema,
+  receivableListQuerySchema,
   recordSalePaymentSchema,
   refundSalePaymentSchema,
   saleCatalogQuerySchema,
@@ -22,6 +23,7 @@ import {
   type CancelSaleDto,
   type CreateSaleDto,
   type PurchaseListQueryDto,
+  type ReceivableListQueryDto,
   type RecordSalePaymentDto,
   type RefundSalePaymentDto,
   type SaleCatalogQueryDto,
@@ -60,6 +62,18 @@ export class SalesController {
     @Query(new ZodValidationPipe(saleConsumerSearchSchema)) query: SaleConsumerSearchDto,
   ) {
     return this.sales.searchConsumers(identidade(req).userId, tenantId, query.q);
+  }
+
+  /** Vendas que a pessoa pode receber (`VENDAS_RECEBER`, e as de outras
+   * pessoas com `VENDAS_RECEBER_OUTRAS`), sem a consulta geral. */
+  @Get('receivable')
+  @Header('Cache-Control', 'private, no-store')
+  receivable(
+    @Req() req: AuthenticatedRequest,
+    @Param('tenantId') tenantId: string,
+    @Query(new ZodValidationPipe(receivableListQuerySchema)) query: ReceivableListQueryDto,
+  ) {
+    return this.sales.receivable(identidade(req).userId, tenantId, query);
   }
 
   @Get('payments')

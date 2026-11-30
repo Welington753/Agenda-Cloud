@@ -174,12 +174,16 @@ export default function ProdutosDoEstoquePage() {
       acoes={
         ctx.podeOperar && (
           <>
-            <LinkBotao variante="secundaria" href={`${ROTA_ESTOQUE_MOVIMENTACOES}?novo=1`}>
-              <ArrowLeftRight size={16} aria-hidden="true" /> Registrar movimentação
-            </LinkBotao>
-            <Botao onClick={abrirNovo}>
-              <Plus size={16} aria-hidden="true" /> Novo produto
-            </Botao>
+            {ctx.operacoes.movimentar && (
+              <LinkBotao variante="secundaria" href={`${ROTA_ESTOQUE_MOVIMENTACOES}?novo=1`}>
+                <ArrowLeftRight size={16} aria-hidden="true" /> Registrar movimentação
+              </LinkBotao>
+            )}
+            {ctx.operacoes.cadastrar && (
+              <Botao onClick={abrirNovo}>
+                <Plus size={16} aria-hidden="true" /> Novo produto
+              </Botao>
+            )}
           </>
         )
       }
@@ -262,7 +266,7 @@ export default function ProdutosDoEstoquePage() {
           </div>
         )}
         {estado.status === "carregada" && estado.itens.length === 0 && (
-          <ListaVazia vazia={listaVaziaDeProdutos(filtros, ctx.podeOperar)} aoCadastrar={abrirNovo} />
+          <ListaVazia vazia={listaVaziaDeProdutos(filtros, ctx.operacoes.cadastrar)} aoCadastrar={abrirNovo} />
         )}
         {estado.status === "carregada" && estado.itens.length > 0 && (
           <>
@@ -284,7 +288,7 @@ export default function ProdutosDoEstoquePage() {
                   <LinhaProduto
                     key={p.id}
                     produto={p}
-                    podeOperar={ctx.podeOperar}
+                    podeOperar={ctx.operacoes.cadastrar}
                     gravando={gravando}
                     aoEditar={() => abrirPainel({ modo: "editar", produto: p })}
                     aoDuplicar={() => abrirPainel({ modo: "novo", chave: novaChaveDeEnvio(), modelo: modeloDaCopia(p, listaDeCategorias) })}
@@ -328,6 +332,7 @@ export default function ProdutosDoEstoquePage() {
             enviando={gravando}
             erro={erro}
             aviso={edicao.modo === "novo" && edicao.aviso}
+            permiteSaldoInicial={ctx.operacoes.movimentar}
             modelo={edicao.modo === "novo" ? edicao.modelo : null}
             aoCriarCategoria={(nome) => criarNaHora(() => criarCategoria(tenantId, nome), (c) => c.id)}
             aoCriarSubcategoria={(id, nome) =>

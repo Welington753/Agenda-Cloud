@@ -190,7 +190,7 @@ O alcance de receber é dado por duas concessões explícitas, e nenhuma delas i
 - **Conteúdo:** só vendas `ATIVA` sem recebimento ativo, filtradas pelo alcance acima no SQL, sempre com `tenant_id`.
 - **Campos:** número, data e hora, quem registrou, nome do cliente quando houver, itens com quantidade e preço, e total.
 - **Fica de fora:** telefone e e-mail do cliente, vendas recebidas, canceladas ou estornadas, recebimentos de outras pessoas e as compras do cliente na ficha.
-- **Busca:** por número da venda ou nome do cliente, só dentro do mesmo alcance.
+- **Busca:** pelo nome do cliente ou pelo identificador da venda, só dentro do mesmo alcance. A venda não tem número sequencial; a busca aceita o identificador inteiro ou parte dele, e a tela o chama de "identificador da venda", nunca de "número". **Decidido em 30/11/2026:** sem número sequencial nem migration por enquanto.
 - **Ordem:** da mais recente para a mais antiga, paginada como as listas atuais.
 - **Depois de receber:** a venda sai da lista. A pessoa continua vendo aquela venda só pelo recebimento que gravou, em "Meus recebimentos", e o detalhe dela fica acessível porque existe um recebimento dela nessa venda, inclusive depois de estornado.
 - **Detalhe de uma venda de outra pessoa:** acessível só enquanto ela está na lista "A receber" da pessoa, ou quando a pessoa gravou um recebimento nela. Fora disso, 404, como hoje.
@@ -607,7 +607,7 @@ O protótipo ainda mostra a versão anterior destes pontos. Ele não foi alterad
 
 ## Estado e retomada
 
-Atualizado em 30/11/2026, depois do merge do #165 (etapa 2, migrations das permissões) e da abertura do PR do primeiro bloco da etapa 3 (avaliação LEGADO/INDIVIDUAL no servidor, sem conversão).
+Atualizado em 30/11/2026, depois do merge do #166 (etapa 3, bloco 1: avaliação LEGADO/INDIVIDUAL no servidor) e da abertura do PR do bloco 2 ("A receber", cancelar a própria venda e áreas do estoque, ainda sem conversão).
 
 A etapa 1 sai em PRs, um por área, sem mudança de comportamento. Cada PR parte da integração depois que o anterior foi mesclado. A única mudança intencional de acesso da etapa é a correção de Serviços, em PR próprio.
 
@@ -625,9 +625,10 @@ A etapa 1 sai em PRs, um por área, sem mudança de comportamento. Cada PR parte
 | #163 Confirmação do gerente em Serviços | `fix/servicos-confirmacao-gerente` | mesclado em 30/11/2026 como `b64771a` (head `fa86a45`, CI 46407342628) | `C:/wt/servicos-confirmacao` |
 | #164 Enum `Permission` alinhado ao banco | `fix/enum-permission-alinhado` | mesclado em 30/11/2026 como `deb5c1c` (head `0770be9`, CI 46415714397 e 46415714273) | `C:/wt/enum-permission` |
 | #165 Etapa 2: migrations das permissões | `feat/permissoes-modelo-base` | mesclado em 30/11/2026 como `50ea7a7` (head `956ea1c`, CI 46429392631, verde na segunda tentativa, e 46429392380) | `C:/wt/perm-modelo` |
-| #166 Etapa 3, bloco 1: avaliação LEGADO/INDIVIDUAL | `feat/permissoes-avaliacao-individual` | aberto para revisão, base `integration/nestjs-typeorm-frontend` (`50ea7a7`); não mesclar sem revisão; head e CI no PR | `C:/wt/perm-avaliacao` |
+| #166 Etapa 3, bloco 1: avaliação LEGADO/INDIVIDUAL | `feat/permissoes-avaliacao-individual` | mesclado em 30/11/2026 como `0a271b5` (head `ffda751`, CI 46466874769 e 46466874904) | `C:/wt/perm-avaliacao` |
+| Etapa 3, bloco 2: "A receber", cancelar a própria venda e áreas do estoque | `feat/permissoes-receber-cancelar-estoque` | aberto para revisão, base `integration/nestjs-typeorm-frontend` (`0a271b5`); não mesclar sem revisão; head e CI no PR | `C:/wt/perm-bloco2` |
 
-As worktrees têm `node_modules` como junções para `C:/wt/vendas-pr4`, exceto `C:/wt/enum-permission`, com `npm ci` próprio no backend, e `C:/wt/perm-modelo` e `C:/wt/perm-avaliacao`, cujo `backend/node_modules` é junção para o de `C:/wt/enum-permission` (a raiz de `C:/wt/perm-avaliacao` aponta para `C:/wt/vendas-pr4`); isso só existe neste computador. As branches dos PRs mesclados continuam no remoto. A referência local `backup/permissoes-base-estoque-450cd2f` (em `C:/wt/perm-estoque`) guarda o head anterior ao rebase do Estoque.
+As worktrees têm `node_modules` como junções para `C:/wt/vendas-pr4`, exceto `C:/wt/enum-permission`, com `npm ci` próprio no backend, e `C:/wt/perm-modelo`, `C:/wt/perm-avaliacao` e `C:/wt/perm-bloco2`, cujo `backend/node_modules` é junção para o de `C:/wt/enum-permission` (a raiz das duas últimas aponta para `C:/wt/vendas-pr4`); isso só existe neste computador. As branches dos PRs mesclados continuam no remoto. A referência local `backup/permissoes-base-estoque-450cd2f` (em `C:/wt/perm-estoque`) guarda o head anterior ao rebase do Estoque.
 
 ### Mesclados: #154 (base comum e Vendas) e #155 (Estoque)
 
@@ -1031,9 +1032,12 @@ Só a base de banco e o marcador do modelo, conforme a seção 5.1. Nenhuma tela
   - `npm run typecheck`, `tsc -p tsconfig.build.json` e `npm run lint` limpos.
 - **Pendente antes de publicar a etapa 2:** o ensaio da 29 e da 30 numa cópia restaurada de um backup novo (seção 5.5), com a impressão e o alcance real antes e depois e a aplicação anterior rodando sobre a cópia migrada, e o roteiro de publicação com esse ensaio e as contagens de retorno acima. Backup novo e acesso ao banco real dependem de autorização.
 
-### Etapa 3, bloco 1: avaliação LEGADO/INDIVIDUAL no servidor (#166, aberto)
+### Mesclado: #166 (etapa 3, bloco 1: avaliação LEGADO/INDIVIDUAL no servidor)
 
-A API passa a avaliar cada vínculo pelo modelo dele. Nenhuma rota ou tela converte um vínculo, e nenhuma tela muda. Em produção, todos os vínculos continuam LEGADO, com o mesmo acesso de hoje. O modelo INDIVIDUAL só é exercitado pelos testes, que marcam `access_model` por SQL. **O modelo não está pronto para uso:** a conversão continua bloqueada até o bloco 2 (abaixo).
+- **Merge (30/11/2026):** commit de merge `0a271b5`, head `ffda751`, CI 46466874769 (navegador e API) e 46466874904 (migrations), verdes no head final. Auto-Deploy conferido desligado nos dois serviços antes do merge. Nada publicado.
+- **Itens resolvidos pelo bloco 2 (abaixo):** a lista "A receber", cancelar a própria venda e as áreas da sessão por operação do estoque. O resto da lista "O que falta" continua valendo e está repetido no bloco 2.
+
+A API passa a avaliar cada vínculo pelo modelo dele. Nenhuma rota ou tela converte um vínculo, e nenhuma tela muda. Em produção, todos os vínculos continuam LEGADO, com o mesmo acesso de hoje. O modelo INDIVIDUAL só é exercitado pelos testes, que marcam `access_model` por SQL. **O modelo não está pronto para uso:** a conversão continua bloqueada (ver o bloco 2, abaixo, e o que ainda falta).
 
 - **Revisão antes do merge (30/11/2026):** conferidos o núcleo (`access-evaluation.ts`, `individual-permissions.ts`), `resolveAuthorizedTenant` e cada leitor próprio do modelo, além dos resultados dos testes:
   - todo caminho que decide acesso monta o sujeito a partir de `memberships.access_model`: pela entidade completa em `resolveAuthorizedTenant`, por SQL nos demais. Nenhum lê só o papel, e o valor padrão da entidade só vale para objetos montados em memória;
@@ -1132,7 +1136,7 @@ A API passa a avaliar cada vínculo pelo modelo dele. Nenhuma rota ou tela conve
   - Equipe: o modelo do vínculo não aparece nas respostas da equipe nem do portal, não há a tela de concessões do INDIVIDUAL e não existe "acesso novo como GERENTE INDIVIDUAL";
   - a sincronia de `ESTOQUE_GERENCIAR` (seção 5.3) e o cargo na tela;
   - a contagem de vínculos INDIVIDUAL já impede o retorno ao par anterior (seção 6.1), e o roteiro de publicação precisa conferir isso antes da primeira conversão.
-- **Próximo bloco (2), para uma tela funcional:**
+- **Próximo bloco (2), como previsto na abertura do #166** (o bloco 2 real ficou com "A receber", o cancelamento e as áreas do estoque; a conversão depende também da delegação administrativa):
   - rota de conversão só do dono, com reautenticação: trava o vínculo, grava `access_model = 'INDIVIDUAL'`, a confirmação e o conjunto escolhido, validado pelas dependências e pelos adicionais, com auditoria;
   - escrita das concessões do INDIVIDUAL com versão esperada (409), e o conjunto concedível calculado no servidor;
   - modelo e cargo nas respostas de Equipe e do portal;
@@ -1141,6 +1145,98 @@ A API passa a avaliar cada vínculo pelo modelo dele. Nenhuma rota ou tela conve
   - em seguida, a tela de Equipe e acessos com a matriz.
 
   A delegação administrativa e o cancelamento da própria venda podem vir em blocos próprios. Nada disso ativa o modelo para estabelecimentos reais sem o roteiro de publicação.
+
+### Etapa 3, bloco 2: "A receber", cancelar a própria venda e áreas do estoque (PR aberto)
+
+Continua sem conversão: nenhuma rota ou tela grava `access_model`, e em produção todos os vínculos seguem LEGADO, com o mesmo acesso de hoje. O INDIVIDUAL só é exercitado pelos testes, que marcam a coluna por SQL. **O modelo continua sem uso real;** a conversão segue bloqueada (lista abaixo).
+
+- **Lista "A receber"** (`GET /tenants/:tenantId/sales/receivable`, seção 2.5):
+  - **Alcance:** sai de uma única função, `receivableScope` em `sales/sales-access.ts`, usada pela lista, pelo detalhe e pelo recebimento. As vendas próprias pedem `VENDAS_RECEBER`; as de outras pessoas pedem `VENDAS_RECEBER_OUTRAS`. Nenhuma das duas concede Balcão nem a consulta geral.
+  - **Conteúdo:** só vendas `ATIVA` sem recebimento ativo, filtradas pelo alcance no SQL e sempre com `tenant_id` (`sales/sales-receivable.ts`).
+  - **Campos:** identificador da venda, data e hora, quem registrou, nome do cliente, itens com quantidade e preço, e total. Telefone e e-mail não saem.
+  - **Ordem e páginas:** da mais recente para a mais antiga, paginada como as outras listas.
+  - **Recurso:** nenhum, como a manutenção das vendas. Retirar VENDAS não prende o recebimento das vendas já registradas.
+  - **Busca:** pelo nome do cliente ou pelo identificador da venda (inteiro ou parte), só dentro do alcance. O rótulo é "identificador da venda": a venda não tem número sequencial, e o responsável decidiu em 30/11/2026 não criar um nem migration agora.
+- **Detalhe para quem só recebe** (`GET .../sales/:saleId`):
+  - continua inteiro para a própria venda com `VENDAS_REGISTRAR` e para quem tem a consulta geral;
+  - quem só recebe vê um detalhe limitado (`restricted: true`) de uma venda no alcance dele, enquanto ela está na lista ou quando ele gravou um recebimento nela, inclusive depois de estornado. O limitado mostra a venda e os itens, só os recebimentos da própria pessoa e nada do cancelamento;
+  - fora disso, 404, como hoje;
+  - "Meus recebimentos" (`GET .../sales/payments?scope=mine`) também abre para quem só recebe (`canListOwnSalePayments`).
+
+  No LEGADO o detalhe limitado nunca é alcançado: receber exige registrar, e receber de outra pessoa exige a consulta geral.
+- **Receber:** o recebimento usa o mesmo alcance da lista. A venda de outra pessoa fora dele continua recusada com 403 `VENDA_DE_OUTRA_PESSOA`, sem gravar nada.
+- **Cancelar a própria venda** (escolha 6, `canCancelSale`):
+  - no INDIVIDUAL, `VENDAS_CANCELAR` não depende mais de `VENDAS_VISUALIZAR` (`INDIVIDUAL_PERMISSION_REQUIRES`);
+  - a rota trava a venda e confere de quem ela é. A de outra pessoa exige a consulta geral; sem ela, 404, e a situação da venda não aparece;
+  - continuam o motivo, a senha confirmada há pouco, o estorno prévio (409 `RECEBIMENTO_ATIVO`), a devolução ao estoque, a auditoria (`SALE_CANCELLED`), a repetição pelo motivo e o isolamento;
+  - no LEGADO, `VENDAS_CANCELAR` já exige a consulta geral, então nada muda.
+- **Áreas da sessão e do portal** (`accounts/tenant-effective-access.ts`), das mesmas políticas das rotas:
+  - **Estoque:** uma área por operação: `ESTOQUE_PRODUTOS`, `ESTOQUE_MOVIMENTAR`, `ESTOQUE_ESTORNAR` e `ESTOQUE_CONFERIR`. "Operar o estoque" (`ESTOQUE_GERENCIAR`) continua valendo com qualquer uma.
+  - **Vendas:** a área `VENDAS_RECEBER_OUTRAS`, de manutenção (`SALES_MAINTENANCE_AREAS`).
+  - **LEGADO e dono:** as quatro de estoque vêm sempre juntas com "Operar o estoque", e `VENDAS_RECEBER_OUTRAS` vem com receber e a consulta geral.
+- **Web** (só apresentação; a API recusa do mesmo jeito):
+  - **Estoque:** cada botão segue a área da operação (`src/lib/estoque/operacoes.ts`):
+    - cadastro de produtos e categorias: `ESTOQUE_PRODUTOS`;
+    - nova movimentação: `ESTOQUE_MOVIMENTAR`;
+    - estorno: `ESTOQUE_ESTORNAR`;
+    - conferência: `ESTOQUE_CONFERIR`;
+    - saldo inicial no cadastro: só com `ESTOQUE_MOVIMENTAR`.
+  - **API anterior:** se ela manda só `ESTOQUE_GERENCIAR`, a tela trata como as quatro.
+  - **Vendas:**
+    - receber a venda de outra pessoa segue `VENDAS_RECEBER_OUTRAS`;
+    - cancelar a de outra pessoa exige também `VENDAS_VER_TODAS`.
+  - **Sem tela nova:** a lista "A receber" e o detalhe limitado ainda não têm tela.
+- **Testes:**
+  - **`test/vendas-receber-cancelar-postgres.db-e2e-spec.ts`** (16 testes, serviços reais em banco descartável) cobre:
+    - a lista: só elegíveis, alcance próprio e alheio, ordem, campos sem telefone, busca pelo nome do cliente e pelo identificador da venda dentro do alcance, 403 sem receber, 404 em outro estabelecimento;
+    - nem Balcão nem consulta geral;
+    - o detalhe limitado antes e depois de receber, e depois do estorno e de outro recebimento;
+    - 404 fora do alcance, e recusa sem efeito no banco;
+    - LEGADO sem mudança;
+    - cancelamento: o próprio sem consulta geral, com devolução, auditoria e repetição; o alheio com 404 sem efeito, mesmo já cancelado; o alheio com a consulta geral; o estorno prévio; 403 sem a concessão; 404 em outro estabelecimento; o LEGADO ainda exigindo a consulta geral;
+    - áreas do estoque por operação no INDIVIDUAL, com a dependência e `ESTOQUE_GERENCIAR` sem efeito; juntas no LEGADO e no dono, inclusive com `DENIED`; sem o adicional, nenhuma.
+
+    Contraprova: seis mutações temporárias foram apanhadas e desfeitas (lista abaixo).
+
+    **Esperados das cinco áreas novas, independentes do código avaliado** (revisão de 30/11/2026):
+    - INDIVIDUAL: a matriz literal (`individual-access.matrix.spec.ts`) escreve à mão as concessões que liberam cada área, e a db-e2e compara com listas literais;
+    - LEGADO: a comparação geral calcula o esperado pela cópia congelada do piloto (`test/access-fingerprint/legacy/`, conferida por hash), aplicando `AREAS_NOVAS` às áreas dela. O código atual entra só com a própria lista;
+    - `paresDeAreas` recusa uma implementação com só parte das áreas novas, para que o lado atual nunca caia na regra derivada, e o alcance real exige o par de cada área;
+    - cinco mutantes novos na comparação geral, um por área, liberando-a por uma regra errada (as quatro do estoque por `ESTOQUE_VER`, `VENDAS_RECEBER_OUTRAS` por `VENDAS_RECEBER`): os cinco são apanhados.
+
+    As seis mutações temporárias:
+    - o alcance ignorado;
+    - o detalhe com recebimentos alheios;
+    - o cancelamento sem conferir de quem é a venda;
+    - a lista com vendas recebidas;
+    - a área de produtos por qualquer operação;
+    - o detalhe sem alcance.
+  - **Guardas existentes:** `test/isolamento-estabelecimentos-postgres.db-e2e-spec.ts` ganhou o caso da rota nova (outro estabelecimento, 404), e `test/alcance-real-postgres.db-e2e-spec.ts` deriva as áreas novas da referência do piloto.
+  - **`test/sales.e2e-spec.ts`:** a rota nova vem antes de `:saleId`, sem cache, com a consulta estrita, e a recusa vira 403.
+  - **`src/common/individual-access.matrix.spec.ts`:** a matriz literal ganhou cancelar a própria venda e a de outra pessoa, receber de outras pessoas e os próprios recebimentos, e as áreas novas da sessão.
+  - **`src/sales/sales-access.equivalence.spec.ts`:** as políticas novas comparadas com a regra anterior no LEGADO, em todas as combinações.
+  - **Comparação geral (`test/access-fingerprint/`):** as áreas novas (`AREAS_NOVAS`) e as três políticas novas de vendas saem em pares próprios, comparados com a regra do piloto que cada uma repete no LEGADO. A lista de áreas sem elas continua idêntica à do piloto.
+  - **Web:** `src/lib/estoque/operacoes.test.ts` e os casos novos em `src/lib/vendas/apresentacao.test.ts`.
+- **Testes executados localmente:**
+  - backend: `npm run test` (170 arquivos, 2.470 testes) e `npm run test:e2e` (19 arquivos, 217 testes);
+  - `test:db-e2e` completo num PostgreSQL 18 descartável com TLS e banco novo, migrado até a 30: primeira rodada com 56 arquivos e 592 testes: 589 passaram, 1 pulado (a coleta da cópia) e 2 falharam em guardas de teste, não em código de produção. A guarda de isolamento exige um caso para toda rota de estabelecimento e ganhou o da lista "A receber"; o alcance real compara as áreas da sessão com a referência do piloto e passou a derivar as áreas novas pela mesma regra da comparação geral (`AREAS_NOVAS`). Os dois specs corrigidos foram rodados de novo no mesmo banco (7 testes passaram);
+  - `npm run typecheck`, `tsc -p tsconfig.build.json` e `npm run lint` limpos;
+  - web: `npm run test` (136 arquivos, 1.306 testes), `npm run lint`, `npm run lint:types`, `npx next typegen && npx tsc --noEmit` limpos;
+  - as suítes de navegador ficam com o CI do PR.
+- **O que ainda falta para o modelo funcionar** (a conversão continua bloqueada):
+  - nenhuma rota converte um vínculo nem grava concessões no modelo novo, e não há "Liberar tudo" nem o conjunto concedível do INDIVIDUAL;
+  - as áreas administrativas delegáveis (escolha 2), com as travas da seção 7. Ficam para depois da primeira entrega da tela de Equipe e acessos, que é só do dono (decisão de 30/11/2026, abaixo);
+  - a restrição do dono nos códigos novos: o portal não oferece `DENIED` nos quatro de estoque nem em `VENDAS_RECEBER_OUTRAS`, e o dono continua barrado pelas ações equivalentes;
+  - Equipe: o modelo e o cargo não aparecem nas respostas da equipe nem do portal, não há a tela de concessões do INDIVIDUAL e não existe "acesso novo como GERENTE INDIVIDUAL";
+  - a sincronia de `ESTOQUE_GERENCIAR` (seção 5.3);
+  - as telas da lista "A receber" e do detalhe limitado;
+  - a contagem de vínculos INDIVIDUAL impede o retorno ao par anterior (seção 6.1), e o roteiro de publicação precisa conferir isso antes da primeira conversão.
+- **Próximo bloco (3), prioridade definida em 30/11/2026:** a tela "Equipe e acessos" na conta do dono, com o fluxo completo. Só começa depois da revisão deste PR.
+  - O dono cria o login do funcionário, informa o cargo e escolhe as permissões individuais (o vínculo nasce INDIVIDUAL).
+  - Servidor: modelo e cargo nas respostas, conjunto concedível calculado no servidor, escrita das concessões com versão esperada (409), dependências e adicionais validados, reautenticação e auditoria.
+  - Prova: teste entrando como o funcionário criado, conferindo o que ele vê e o que a API recusa.
+  - **Fica para depois:** a delegação da gestão da equipe a outro funcionário (escolha 2). Não é requisito desta primeira entrega.
+  - Converter um vínculo LEGADO existente e as telas de "A receber" entram junto só se couberem sem atrasar o fluxo do dono; senão, em bloco próprio.
 
 ### Resto da etapa 1
 
@@ -1159,5 +1255,5 @@ A API passa a avaliar cada vínculo pelo modelo dele. Nenhuma rota ou tela conve
     - um limite de tempo menor nas capturas, para uma captura travada falhar em segundos e não em 5 minutos, sem retry.
 
     Com jobs separados, a repetição refaz só o job que falhou. Nenhum teste é removido e nenhum retry é aumentado.
-- **Próximo passo concreto:** revisar o #166 (bloco 1 da etapa 3, avaliação no servidor) e, aprovado, mesclá-lo com o CI verde no head final. Depois, o bloco 2 descrito acima, que é o primeiro a gravar `access_model`. **Pendência antes de publicar o lote:** rodar o levantamento dos gerentes afetados pela correção de Serviços (`docs/runbooks/consultas/impacto-servicos-gerente-somente-leitura.sql`) numa cópia restaurada de um backup novo; o resultado do backup de 26/11 não representa o piloto atual. Backup novo e acesso ao banco real dependem de autorização.
-- **Só neste computador:** as worktrees `C:/wt/perm-impressao`, `C:/wt/servicos-confirmacao` (junções de `node_modules` para `C:/wt/vendas-pr4`), `C:/wt/enum-permission`, `C:/wt/perm-modelo` e `C:/wt/perm-avaliacao`, as saídas do ensaio e do levantamento em `%USERPROFILE%\AgendaCloud-operacoes` e os backups. O cluster descartável desta rodada fica no scratchpad da sessão e se perde com ele.
+- **Próximo passo concreto:** revisar o PR do bloco 2 da etapa 3 ("A receber", cancelar a própria venda e áreas do estoque) e, aprovado, mesclá-lo com o CI verde no head final. Depois, o bloco 3 descrito acima: a tela "Equipe e acessos" do dono (criar o login do funcionário, o cargo e as permissões individuais), que é a primeira a gravar `access_model`. A delegação da gestão da equipe fica para depois. **Pendência antes de publicar o lote:** rodar o levantamento dos gerentes afetados pela correção de Serviços (`docs/runbooks/consultas/impacto-servicos-gerente-somente-leitura.sql`) numa cópia restaurada de um backup novo; o resultado do backup de 26/11 não representa o piloto atual. Backup novo e acesso ao banco real dependem de autorização.
+- **Só neste computador:** as worktrees `C:/wt/perm-impressao`, `C:/wt/servicos-confirmacao` (junções de `node_modules` para `C:/wt/vendas-pr4`), `C:/wt/enum-permission`, `C:/wt/perm-modelo`, `C:/wt/perm-avaliacao` e `C:/wt/perm-bloco2`, as saídas do ensaio e do levantamento em `%USERPROFILE%\AgendaCloud-operacoes` e os backups. O cluster descartável desta rodada fica no scratchpad da sessão e se perde com ele.

@@ -68,11 +68,16 @@ export type AreaDoEstabelecimento =
   | "AGENDA_PROPRIA_COMISSOES"
   | "ESTOQUE_VER"
   | "ESTOQUE_GERENCIAR"
+  | "ESTOQUE_PRODUTOS"
+  | "ESTOQUE_MOVIMENTAR"
+  | "ESTOQUE_ESTORNAR"
+  | "ESTOQUE_CONFERIR"
   | "VENDAS_NOVA"
   | "VENDAS_ALTERAR_PRECO"
   | "VENDAS_HISTORICO"
   | "VENDAS_VER_TODAS"
   | "VENDAS_RECEBER"
+  | "VENDAS_RECEBER_OUTRAS"
   | "VENDAS_CANCELAR"
   | "VENDAS_ESTORNAR_RECEBIMENTO";
 
@@ -115,7 +120,8 @@ const PAGINAS_DO_GERENTE: readonly { href: string; areas: readonly AreaDoEstabel
   { href: ROTA_SERVICOS, areas: ["SERVICOS_VER"] },
   { href: ROTA_PROFISSIONAIS, areas: ["PROFISSIONAIS_VER"] },
   // Todo o estoque (produtos, categorias, movimentações e conferência) com a
-  // mesma área: a página esconde o que precisa de ESTOQUE_GERENCIAR.
+  // mesma área: a página esconde cada operação sem a área dela
+  // (src/lib/estoque/operacoes.ts).
   { href: ROTA_ESTOQUE, areas: ["ESTOQUE_VER"] },
 ];
 const ORDEM_DE_INICIO_DO_GERENTE = [

@@ -146,5 +146,16 @@ export type SaleCatalogQueryDto = z.infer<typeof saleCatalogQuerySchema>;
 export const saleConsumerSearchSchema = z.object({ q: z.string().trim().min(2).max(80) }).strict();
 export type SaleConsumerSearchDto = z.infer<typeof saleConsumerSearchSchema>;
 
+/** Lista "A receber" (docs/plans/permissoes-individuais.md, seção 2.5):
+ * busca opcional pelo nome do cliente ou pelo identificador da venda (inteiro
+ * ou parte), e o cursor da página. A venda não tem número sequencial. */
+export const receivableListQuerySchema = z
+  .object({
+    q: z.string().trim().min(1).max(80).optional(),
+    cursor: z.string().max(200).optional(),
+  })
+  .strict();
+export type ReceivableListQueryDto = z.infer<typeof receivableListQuerySchema>;
+
 export const purchaseListQuerySchema = z.object({ cursor: z.string().max(200).optional() }).strict();
 export type PurchaseListQueryDto = z.infer<typeof purchaseListQuerySchema>;

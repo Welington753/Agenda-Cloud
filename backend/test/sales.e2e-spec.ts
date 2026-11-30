@@ -19,7 +19,7 @@ const ITEM = { productId: 'p1', quantityMilli: 2000, expectedUnit: 'UN', expecte
 
 describe('rotas de vendas (e2e)', () => {
   let app: INestApplication<App>;
-  const vendas = { catalog: vi.fn(), searchConsumers: vi.fn(), create: vi.fn(), list: vi.fn(), get: vi.fn(), cancel: vi.fn(), purchases: vi.fn() };
+  const vendas = { catalog: vi.fn(), searchConsumers: vi.fn(), create: vi.fn(), list: vi.fn(), get: vi.fn(), cancel: vi.fn(), purchases: vi.fn(), receivable: vi.fn() };
   const recebimentos = { record: vi.fn(), refund: vi.fn(), list: vi.fn() };
 
   beforeEach(async () => {
@@ -59,6 +59,21 @@ describe('rotas de vendas (e2e)', () => {
     await servidor().get('/tenants/t1/sales/payments?scope=all&from=2026-11-01&to=2026-11-30').expect(200);
     expect(recebimentos.list).toHaveBeenCalledWith('user_1', 't1', { scope: 'all', from: '2026-11-01', to: '2026-11-30' });
     expect(vendas.get).not.toHaveBeenCalled();
+  });
+
+  it('lista "A receber": rota fixa antes de :saleId, sem cache, busca e cursor validados', async () => {
+    const r = await servidor().get('/tenants/t1/sales/receivable?q=Ana').expect(200);
+    expect(r.headers['cache-control']).toBe('private, no-store');
+    expect(vendas.receivable).toHaveBeenCalledWith('user_1', 't1', { q: 'Ana' });
+    await servidor().get('/tenants/t1/sales/receivable').expect(200);
+    expect(vendas.receivable).toHaveBeenLastCalledWith('user_1', 't1', {});
+    expect(vendas.get).not.toHaveBeenCalled();
+    // Corpo estrito: escopo, situação ou qualquer outro campo é recusado.
+    await servidor().get('/tenants/t1/sales/receivable?scope=all').expect(400);
+    await servidor().get('/tenants/t1/sales/receivable?q=').expect(400);
+    expect(vendas.receivable).toHaveBeenCalledTimes(2);
+    vendas.receivable.mockRejectedValueOnce(new ForbiddenException('sem permissão'));
+    await servidor().get('/tenants/t1/sales/receivable').expect(403);
   });
 
   it('busca de clientes com 1 caractere: 400 sem chamar o serviço', async () => {

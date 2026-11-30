@@ -55,10 +55,13 @@ export interface AcoesDaVenda {
  * O que a tela oferece numa venda, pelas áreas da sessão (as mesmas
  * políticas das rotas, calculadas no servidor):
  *
- * - receber: venda ativa sem recebimento ativo, com `VENDAS_RECEBER`; venda
- *   de outra pessoa só com a consulta geral também (`VENDAS_VER_TODAS`);
+ * - receber: venda ativa sem recebimento ativo; a própria com
+ *   `VENDAS_RECEBER`, a de outra pessoa com `VENDAS_RECEBER_OUTRAS` (que a API
+ *   calcula: no modelo atual, receber e a consulta geral);
  * - estornar: recebimento ativo, com `VENDAS_ESTORNAR_RECEBIMENTO`;
- * - cancelar: venda ativa sem recebimento ativo, com `VENDAS_CANCELAR`.
+ * - cancelar: venda ativa sem recebimento ativo, com `VENDAS_CANCELAR`; a de
+ *   outra pessoa também com a consulta geral (`VENDAS_VER_TODAS`), que no
+ *   modelo atual vem sempre junto.
  */
 export function acoesDaVenda(
   venda: Pick<Venda, "status" | "activePaymentId" | "recordedBy">,
@@ -67,9 +70,9 @@ export function acoesDaVenda(
 ): AcoesDaVenda {
   const ativa = venda.status === "ATIVA";
   const propria = venda.recordedBy.id === userId;
-  const podeCancelar = ativa && tem("VENDAS_CANCELAR");
+  const podeCancelar = ativa && tem("VENDAS_CANCELAR") && (propria || tem("VENDAS_VER_TODAS"));
   return {
-    receber: ativa && !venda.activePaymentId && tem("VENDAS_RECEBER") && (propria || tem("VENDAS_VER_TODAS")),
+    receber: ativa && !venda.activePaymentId && tem(propria ? "VENDAS_RECEBER" : "VENDAS_RECEBER_OUTRAS"),
     estornar: !!venda.activePaymentId && tem("VENDAS_ESTORNAR_RECEBIMENTO"),
     cancelar: podeCancelar && !venda.activePaymentId,
     cancelarDependeDeEstorno: podeCancelar && !!venda.activePaymentId,

@@ -114,10 +114,10 @@ export const INDIVIDUAL_PERMISSION_REQUIRES: Readonly<Record<IndividualGrant, re
   VENDAS_RECEBER_OUTRAS: ['VENDAS_RECEBER'],
   VENDAS_ALTERAR_PRECO: ['VENDAS_REGISTRAR'],
   VENDAS_VISUALIZAR: [],
-  // Cancelar a própria venda sem a consulta geral (escolha 6) depende da
-  // rota saber se a venda é da pessoa: até lá, a consulta geral é exigida
-  // sempre, que é o lado restritivo.
-  VENDAS_CANCELAR: ['VENDAS_VISUALIZAR'],
+  // Cancelar a própria venda não exige a consulta geral (escolha 6). A de
+  // outra pessoa exige, e quem confere é a rota, que sabe de quem é a venda
+  // (`canCancelSale` em sales/sales-access.ts).
+  VENDAS_CANCELAR: [],
   VENDAS_ESTORNAR_RECEBIMENTO: ['VENDAS_VISUALIZAR'],
 };
 

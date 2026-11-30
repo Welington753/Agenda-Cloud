@@ -351,6 +351,39 @@ export const ACOES: readonly {
   { chave: 'equipe.gerenciar:estabelecimento', modulo: 'team/staff-access.ts', nome: 'canManageTeam', entrada: 'valem' },
 ];
 
+/** Áreas da sessão e do portal que só o código atual tem (permissões
+ * individuais, etapa 3, bloco 2), cada uma com a regra do piloto que ela
+ * repete no LEGADO: as quatro operações do estoque valem como
+ * "Operar o estoque" (ESTOQUE_GERENCIAR), e receber vendas de outras
+ * pessoas vale com receber e a consulta geral. A impressão separa essas
+ * áreas da lista e compara cada uma com a regra do piloto. */
+export const AREAS_NOVAS: Readonly<Record<string, (areas: ReadonlySet<string>) => boolean>> = {
+  ESTOQUE_PRODUTOS: (a) => a.has('ESTOQUE_GERENCIAR'),
+  ESTOQUE_MOVIMENTAR: (a) => a.has('ESTOQUE_GERENCIAR'),
+  ESTOQUE_ESTORNAR: (a) => a.has('ESTOQUE_GERENCIAR'),
+  ESTOQUE_CONFERIR: (a) => a.has('ESTOQUE_GERENCIAR'),
+  VENDAS_RECEBER_OUTRAS: (a) => a.has('VENDAS_RECEBER') && a.has('VENDAS_VER_TODAS'),
+};
+
+/** A lista de áreas sem as novas, e um par por área nova: no código atual,
+ * se ela está na lista; no piloto, pela regra que ela repete. */
+function paresDeAreas(impl: Implementacao, prefixo: string, chaves: readonly string[]): string[] {
+  const areasDoModulo = impl.modulos['accounts/tenant-effective-access.ts'].TENANT_AREAS as readonly { key: string }[];
+  const presentes = areasDoModulo.filter((a) => a.key in AREAS_NOVAS).length;
+  // Ou todas (código atual: vale a lista) ou nenhuma (cópia do piloto: vale a
+  // regra). Metade nunca cai na regra, que repetiria o próprio código avaliado.
+  if (presentes !== 0 && presentes !== Object.keys(AREAS_NOVAS).length) {
+    throw new Error(`${impl.nome}: só ${presentes} das áreas novas em TENANT_AREAS`);
+  }
+  const temAsNovas = presentes > 0;
+  const conjunto = new Set(chaves);
+  const pares = [`${prefixo}=${chaves.filter((k) => !(k in AREAS_NOVAS)).join(',')}`];
+  for (const [area, doPiloto] of Object.entries(AREAS_NOVAS)) {
+    pares.push(`${prefixo}.nova.${area}=${(temAsNovas ? conjunto.has(area) : doPiloto(conjunto)) ? 'sim' : 'nao'}`);
+  }
+  return pares;
+}
+
 /** As quatro operações do estoque, na ordem da migration 29. */
 export const OPERACOES_DO_ESTOQUE = ['ESTOQUE_PRODUTOS', 'ESTOQUE_MOVIMENTAR', 'ESTOQUE_ESTORNAR', 'ESTOQUE_CONFERIR'] as const;
 
@@ -430,6 +463,29 @@ export async function accessFingerprint(impl: Implementacao, c: Cenario): Promis
     pares.push(`${acao.chave}=${pode ? 'sim' : 'nao'}`);
   }
 
+  // Vendas, políticas do bloco 2 da etapa 3 (seção 2.5 e escolha 6). O piloto
+  // não as tem: no LEGADO, cancelar a própria venda ou a de outra pessoa é a
+  // regra única de cancelar; receber de outras pessoas é receber a venda de
+  // outra pessoa; os próprios recebimentos são a consulta das próprias
+  // operações (receber já exige registrar).
+  const vendas = 'sales/sales-access.ts';
+  const tem = (nome: string) => typeof impl.modulos[vendas][nome] === 'function';
+  type PorVenda = (r: EstablishmentRole, o: readonly Ajuste[], v: { ownSale: boolean }) => boolean;
+  for (const ownSale of [true, false]) {
+    const pode = tem('canCancelSale')
+      ? fn<PorVenda>(impl, vendas, 'canCancelSale')(c.role, valem, { ownSale })
+      : fn<Politica>(impl, vendas, 'canCancelSales')(c.role, valem);
+    pares.push(`vendas.cancelar:${ownSale ? 'propria' : 'de-outra-pessoa'}=${pode ? 'sim' : 'nao'}`);
+  }
+  const outras = tem('canReceiveOthersSales')
+    ? fn<Politica>(impl, vendas, 'canReceiveOthersSales')(c.role, valem)
+    : fn<PorVenda>(impl, vendas, 'canReceiveSale')(c.role, valem, { ownSale: false });
+  pares.push(`vendas.receber:de-outras-pessoas=${outras ? 'sim' : 'nao'}`);
+  const recebimentos = tem('canListOwnSalePayments')
+    ? fn<Politica>(impl, vendas, 'canListOwnSalePayments')(c.role, valem)
+    : fn<Politica>(impl, vendas, 'canAccessSalesHistory')(c.role, valem);
+  pares.push(`vendas.recebimentos:proprios=${recebimentos ? 'sim' : 'nao'}`);
+
   // As quatro operações do estoque (permissões individuais, seção 5.3). O
   // piloto tem uma só, `canManageStock`: no LEGADO, `ESTOQUE_GERENCIAR` vale
   // como as quatro (seção 5.2), então a referência de cada operação é ela.
@@ -479,8 +535,8 @@ export async function accessFingerprint(impl: Implementacao, c: Cenario): Promis
     'accounts/tenant-effective-access.ts',
     'tenantEffectiveAccess',
   );
-  pares.push(`portal.acesso=${efetivo(c.role, valem).filter((a) => a.allowed).map((a) => a.key).join(',')}`);
-  pares.push(`portal.padrao-do-papel=${efetivo(c.role, []).filter((a) => a.allowed).map((a) => a.key).join(',')}`);
+  pares.push(...paresDeAreas(impl, 'portal.acesso', efetivo(c.role, valem).filter((a) => a.allowed).map((a) => a.key)));
+  pares.push(...paresDeAreas(impl, 'portal.padrao-do-papel', efetivo(c.role, []).filter((a) => a.allowed).map((a) => a.key)));
 
   // Sessão: as áreas do menu, pela composição real com o gerenciador simulado.
   const areas = await impl.sessionAreas(gerenciadorSimulado(c), {
@@ -489,7 +545,7 @@ export async function accessFingerprint(impl: Implementacao, c: Cenario): Promis
     role: c.role,
     professionalId: c.profissional === 'sem' ? null : PROFISSIONAL_ID,
   });
-  pares.push(`sessao=${areas.join(',')}`);
+  pares.push(...paresDeAreas(impl, 'sessao', areas));
 
   // Campos e totais visíveis.
   const quem = { role: c.role, overrides: valem };

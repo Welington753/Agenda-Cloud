@@ -39,7 +39,8 @@ const ROTULO_ETAPA = ["Em contagem", "Em revisão", "Pronta para confirmar"] as 
 export default function ConferenciaDoEstoquePage() {
   const ctx = useContextoEstoque();
   const { notificar } = useToast();
-  const { tenantId, userId, podeOperar } = ctx;
+  const { tenantId, userId } = ctx;
+  const podeOperar = ctx.operacoes.conferir;
   const { estado: produtos, recarregar } = useProdutosParaEscolha(tenantId, "ALL");
   const { estado: categorias } = useCategorias(tenantId);
   const [rascunho, setRascunho] = useState<Rascunho | null>(null);
