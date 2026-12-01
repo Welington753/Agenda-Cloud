@@ -30,7 +30,11 @@ const MIGRATIONS = new Set([
 /** Quem pode nomear o modelo de acesso. */
 const LEITORES_DO_MODELO = [
   'accounts/accounts-directory.service.ts',
+  // A sessão devolve o modelo só para o rótulo da tela (quem tem permissões
+  // individuais não aparece como "Gerente"); nenhuma regra decide por ele.
+  'auth/auth.service.ts',
   'auth/session-areas.ts',
+  'auth/session-context.ts',
   'common/access-evaluation.ts',
   'common/tenant-authorization.ts',
   'entities/membership.entity.ts',

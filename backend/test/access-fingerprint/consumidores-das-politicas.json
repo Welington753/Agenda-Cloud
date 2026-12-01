@@ -65,13 +65,17 @@
   "common/access-evaluation.ts#trimsResponseFields"
  ],
  "auth/auth.service.ts": [
-  "auth/tenant-access.ts#isTenantUsableForSession"
+  "auth/tenant-access.ts#isTenantUsableForSession",
+  "common/access-evaluation.ts#accessSubject"
  ],
  "auth/session-areas.ts": [
   "accounts/tenant-effective-access.ts#tenantEffectiveAccess",
   "common/access-evaluation.ts#accessSubject",
   "common/access-evaluation.ts#requiresConfirmation",
   "team/staff-access.ts#canViewOwnAgenda"
+ ],
+ "auth/session-context.ts": [
+  "common/access-evaluation.ts#AccessModel"
  ],
  "availability/availability-access.ts": [
   "common/access-evaluation.ts#accessAllows",

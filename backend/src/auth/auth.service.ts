@@ -25,6 +25,7 @@ import { sessionAccess, type SessionContextResult, type TenantContext } from './
 import { generateSessionToken, hashSessionToken, isValidSessionTokenFormat } from './session-token.js';
 import { isTenantUsableForSession } from './tenant-access.js';
 import { isMembershipActive } from '../common/tenant-authorization.js';
+import { accessSubject } from '../common/access-evaluation.js';
 import { TRIAL_DURATION_DAYS, computeTrialWindow } from './trial-policy.js';
 import { tenantAccessSituation } from '../commercial/commercial-gate.js';
 import { sessionAreas } from './session-areas.js';
@@ -167,6 +168,7 @@ export class AuthService {
         tenantSlug: tenant.slug,
         tenantCategory: tenant.category,
         role: membership.role,
+        accessModel: accessSubject(membership.role, membership.accessModel).accessModel,
         unit: unit ? { id: unit.id, name: unit.name, isPrimary: unit.isPrimary } : null,
         planCode: plan.code,
         planName: plan.name,

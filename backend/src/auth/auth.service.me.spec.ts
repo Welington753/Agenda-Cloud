@@ -52,6 +52,8 @@ describe('AuthService.getSessionContext', () => {
       tenantName: unit.name,
       tenantSlug: tenant.slug,
       tenantCategory: tenant.category,
+
+      accessModel: 'LEGADO',
       role: EstablishmentRole.DONO,
       unit: { id: unit.id, name: unit.name, isPrimary: true },
       planCode: plan.code,
@@ -84,6 +86,19 @@ describe('AuthService.getSessionContext', () => {
     expect(result.hasEstablishmentAccess).toBe(true);
     expect(result.contexts).toHaveLength(2);
     expect(result.contexts.map((c) => c.tenantId).sort()).toEqual([tenantA.id, tenantB.id].sort());
+  });
+
+  it('vínculo com permissões individuais: o contexto traz o modelo (papel interno GERENTE), nunca o cargo', async () => {
+    const user = store.seedUser({ status: UserStatus.ACTIVE });
+    const plan = store.seedPlan({ code: 'equipe' });
+    const tenant = store.seedTenant({ status: TenantStatus.ACTIVE, planId: plan.id, slug: 'loja-individual' });
+    store.seedUnit({ tenantId: tenant.id, isPrimary: true, name: 'Loja' });
+    store.seedMembership({ userId: user.id, tenantId: tenant.id, role: EstablishmentRole.GERENTE, accessModel: 'INDIVIDUAL' });
+
+    const result = await service.getSessionContext(user.id);
+
+    expect(result.activeContext).toMatchObject({ role: EstablishmentRole.GERENTE, accessModel: 'INDIVIDUAL' });
+    expect(Object.keys(result.activeContext ?? {})).not.toContain('jobTitle');
   });
 
   it('tenant SUSPENDED não aparece na lista de contexts', async () => {

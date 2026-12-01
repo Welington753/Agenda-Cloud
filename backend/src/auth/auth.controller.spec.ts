@@ -31,6 +31,8 @@ const TENANT_CONTEXT_STUB: TenantContext = {
   tenantName: 'Studio Bela',
   tenantSlug: 'studio-bela',
   tenantCategory: BusinessCategory.OTHER,
+
+  accessModel: 'LEGADO',
   role: EstablishmentRole.DONO,
   unit: { id: 'unit_1', name: 'Studio Bela', isPrimary: true },
   planCode: 'equipe',

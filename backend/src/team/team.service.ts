@@ -97,6 +97,12 @@ const ROLE_LABEL: Readonly<Record<TeamRole, string>> = {
   RECEPCIONISTA: 'recepcionista',
 };
 
+/** Como o histórico nomeia o acesso: o individual tem o papel interno
+ * GERENTE, que não é cargo nem perfil, e por isso não aparece como "gerente". */
+function descricaoDoAcesso(v: Pick<StaffMembershipRow, 'role' | 'access_model'>): string {
+  return v.access_model === 'INDIVIDUAL' ? 'Acesso individual' : `Acesso de ${ROLE_LABEL[v.role]}`;
+}
+
 const PAPEIS_DE_EQUIPE: readonly string[] = [
   EstablishmentRole.PROFISSIONAL,
   EstablishmentRole.GERENTE,
@@ -388,7 +394,7 @@ export class TeamService {
           actor,
           tenantId: gestor.tenantId,
           targetUserId: vinculo.user_id,
-          summary: `Acesso de ${ROLE_LABEL[vinculo.role]} de ${vinculo.email} suspenso neste estabelecimento.`,
+          summary: `${descricaoDoAcesso(vinculo)} de ${vinculo.email} suspenso neste estabelecimento.`,
           previousData: {
             membershipId: vinculo.id,
             role: vinculo.role,
@@ -438,7 +444,7 @@ export class TeamService {
           actor,
           tenantId: gestor.tenantId,
           targetUserId: vinculo.user_id,
-          summary: `Acesso de ${ROLE_LABEL[vinculo.role]} de ${vinculo.email} reativado neste estabelecimento.`,
+          summary: `${descricaoDoAcesso(vinculo)} de ${vinculo.email} reativado neste estabelecimento.`,
           previousData: { membershipId: vinculo.id, role: vinculo.role, status: 'SUSPENDED' },
           newData: { status: 'ACTIVE', seatsUsed: vagas.used + 1, seatsLimit: vagas.limit },
         },
@@ -462,7 +468,7 @@ export class TeamService {
           actor,
           tenantId: gestor.tenantId,
           targetUserId: vinculo.user_id,
-          summary: `Acesso de ${ROLE_LABEL[vinculo.role]} de ${vinculo.email} removido deste estabelecimento.`,
+          summary: `${descricaoDoAcesso(vinculo)} de ${vinculo.email} removido deste estabelecimento.`,
           previousData: {
             membershipId: vinculo.id,
             role: vinculo.role,

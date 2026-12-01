@@ -24,6 +24,10 @@ export interface TenantContextReal {
    * "BARBERSHOP"). Só para o termo da tela (ver lib/conta/termos.ts).
    * Ausente numa API anterior: a tela usa o termo geral. */
   tenantCategory?: string;
+  /** Modelo de acesso do vínculo. Só para o rótulo da tela: quem tem
+   * permissões individuais não é chamado de "Gerente" (papel interno). O menu
+   * continua vindo de `areas`. Ausente numa API anterior: modelo anterior. */
+  accessModel?: "LEGADO" | "INDIVIDUAL";
   trial: { trialStartAt: string; trialEndAt: string; durationDays: number };
   tenantStatus: StatusTenantReal;
   /** Validade do acesso (assinatura do TimVix). `blocked`: vencido; o
