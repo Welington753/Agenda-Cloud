@@ -459,6 +459,17 @@ describe.skipIf(!url)('isolamento entre estabelecimentos pela API contra Postgre
   });
 
   afterAll(async () => {
+    if (db?.isInitialized) {
+      // Todo acesso individual tem papel interno GERENTE. O banco é o mesmo das
+      // outras suítes (e da segunda passada no CI), e o levantamento de
+      // `pilot-team-manager-check` lista só os primeiros estabelecimentos com
+      // gerente ativo: os gerentes criados aqui terminam suspensos.
+      await q(
+        `UPDATE memberships m SET status = 'SUSPENDED' FROM users u
+          WHERE u.id = m.user_id AND m.role = 'GERENTE' AND m.status = 'ACTIVE' AND u.username LIKE $1`,
+        [`${marca}.%`],
+      );
+    }
     await app?.close();
     if (db?.isInitialized) await db.destroy();
   });
