@@ -165,11 +165,11 @@ export function grantableStaffPermissions(
   );
 }
 
-type PoliticaDoDono = (subject: AccessSubject, overrides: readonly PermissionOverrideLike[]) => boolean;
+export type PoliticaDoDono = (subject: AccessSubject, overrides: readonly PermissionOverrideLike[]) => boolean;
 
 /** Para cada concessão de gerente, a política que o DONO precisa cumprir para
  * poder concedê-la (a mesma que a rota aplica a ele). */
-const POLITICA_DO_DONO: Readonly<Record<ManagerPermission, PoliticaDoDono>> = {
+export const POLITICA_DO_DONO: Readonly<Record<ManagerPermission, PoliticaDoDono>> = {
   AGENDA_VISUALIZAR: canViewAppointments,
   AGENDA_GERENCIAR: canManageAppointmentStatus,
   AGENDAMENTO_CRIAR: canCreateAppointments,

@@ -13,11 +13,12 @@ import { MyAgendaController, TeamController } from './team.controller.js';
 import { MyAgendaService } from './my-agenda.service.js';
 import { TeamService } from './team.service.js';
 import { StaffAccountsService } from './staff-accounts.service.js';
+import { IndividualAccessService } from './individual-access.service.js';
 
 @Module({
   imports: [ConfigModule, AuthModule, AccountsModule, AppointmentsModule],
   controllers: [TeamController, MyAgendaController],
-  providers: [TeamService, MyAgendaService, StaffAccountsService],
+  providers: [TeamService, MyAgendaService, StaffAccountsService, IndividualAccessService],
 })
 export class TeamModule implements NestModule {
   constructor(private readonly config: ConfigService) {}
@@ -36,6 +37,7 @@ export class TeamModule implements NestModule {
       )
       .forRoutes(
         { path: 'tenants/:tenantId/team/staff-accounts', method: RequestMethod.POST },
+        { path: 'tenants/:tenantId/team/individual-accounts', method: RequestMethod.POST },
         { path: 'tenants/:tenantId/team/invites', method: RequestMethod.POST },
       );
   }

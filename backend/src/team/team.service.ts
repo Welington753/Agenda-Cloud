@@ -42,7 +42,6 @@ import { generateId } from '../entities/common/generate-id.js';
 import { loadActor } from '../accounts/actor.js';
 import { recordAudit } from '../accounts/audit.js';
 import { requireRecentReauth } from '../accounts/reauth.js';
-import { linhasDe } from '../common/linhas-de.js';
 import { MAX_INVITE_SENDS } from '../accounts/account-token.js';
 import { effectiveOverrides, type PermissionOverrideLike } from '../common/tenant-authorization.js';
 import {
@@ -62,7 +61,6 @@ import {
 import { isUniqueViolation } from '../auth/unique-violation.js';
 import {
   activeProfessionals,
-  expireStaleStaffInvites,
   isOperational,
   lockTenantForSeats,
   seatLimitMessage,
@@ -79,9 +77,20 @@ import { resolveTeamManager } from './team-authorization.js';
 import type { StaffAccessChangeDto, StaffPermissionsChangeDto, TeamPermission } from './team.dto.js';
 import { validarConcessoes } from './team-permissions.js';
 import { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
+import { lockStaffMembership, profissionalLivre, type StaffMembershipRow } from './staff-membership.js';
+import {
+  INDIVIDUAL_AREA_LABELS,
+  INDIVIDUAL_OFFER,
+  NEEDS_PROFESSIONAL,
+  NOT_YET_AVAILABLE,
+  OFFER_REQUIRES,
+  accessVersion,
+  individualGrantedFromRows,
+  individualMeta,
+  legacyAccessAsIndividual,
+} from './individual-team-access.js';
 
 const conflito = (code: string, message: string) => new ConflictException({ code, message });
-const ACCESS_NOT_FOUND_MESSAGE = 'Acesso não encontrado. Ele pode já ter sido removido.';
 const ROLE_LABEL: Readonly<Record<TeamRole, string>> = {
   PROFISSIONAL: 'profissional',
   GERENTE: 'gerente',
@@ -93,24 +102,6 @@ const PAPEIS_DE_EQUIPE: readonly string[] = [
   EstablishmentRole.GERENTE,
   EstablishmentRole.RECEPCIONISTA,
 ];
-
-interface StaffMembershipRow {
-  id: string;
-  user_id: string;
-  role: TeamRole;
-  access_model: string;
-  status: 'ACTIVE' | 'SUSPENDED';
-  professional_id: string | null;
-  email: string;
-  name: string;
-  user_status: string;
-  professional_active: boolean | null;
-  professional_name: string | null;
-  papel_plataforma: boolean;
-  vinculos: number;
-  permissions_confirmed: boolean;
-  overrides: OverrideRow[];
-}
 
 /** O que vale hoje para o vínculo, pela base comum
  * (common/access-evaluation.ts), com os ajustes EFETIVOS (sem a confirmação
@@ -172,6 +163,7 @@ export class TeamService {
           id: string;
           role: string;
           access_model: string;
+          job_title: string | null;
           status: string;
           professional_id: string | null;
           user_id: string;
@@ -188,7 +180,7 @@ export class TeamService {
           overrides: OverrideRow[];
         }[]
       >(
-        `SELECT m.id, m.role, m.access_model, m.status, m.professional_id, m.status_changed_at, m.created_at,
+        `SELECT m.id, m.role, m.access_model, m.job_title, m.status, m.professional_id, m.status_changed_at, m.created_at,
                 m.permissions_confirmed_at IS NOT NULL AS permissions_confirmed,
                 u.id AS user_id, u.name, COALESCE(u.email::text, u.username::text) AS email, u.email IS NULL AS sem_email,
                 u.username::text AS username, u.platform_role IS NOT NULL AS papel_plataforma,
@@ -257,6 +249,32 @@ export class TeamService {
           grantedPermissions: deEquipe
             ? grantedTeamPermissions(accessSubject(v.role, v.access_model), v.permissions_confirmed, v.overrides)
             : [],
+          // Permissões individuais (docs/plans/permissoes-individuais.md,
+          // etapa 3, bloco 3). O cargo é só texto: não concede nada.
+          accessModel: v.access_model,
+          jobTitle: v.job_title,
+          /** Versão esperada das gravações deste acesso (409 se mudou). */
+          accessVersion: accessVersion({
+            role: v.role,
+            accessModel: v.access_model,
+            jobTitle: v.job_title,
+            professionalId: v.professional_id,
+            status: v.status,
+            permissionsConfirmed: v.permissions_confirmed,
+            overrides: v.overrides,
+          }),
+          /** O acesso no catálogo novo: no INDIVIDUAL, o que está concedido;
+           * no LEGADO, o que vale HOJE (a proposta da conversão, nunca as
+           * linhas que o papel antigo ignora). */
+          individualAccess: !deEquipe
+            ? []
+            : v.access_model === 'INDIVIDUAL'
+              ? individualGrantedFromRows(v.overrides)
+              : legacyAccessAsIndividual(
+                  accessSubject(v.role, v.access_model),
+                  effectiveOverrides(accessSubject(v.role, v.access_model), v.permissions_confirmed, v.overrides) as unknown as PermissionOverrideLike[],
+                  { permissionsConfirmed: v.permissions_confirmed, withProfessional: !!v.professional_id },
+                ),
         };
       };
       const situacaoDe = (v: (typeof vinculos)[number], profissionalAtivo: boolean | null) => {
@@ -292,6 +310,28 @@ export class TeamService {
         /** As áreas que o perfil Recepcionista pode receber (subconjunto do
          * catálogo acima). */
         receptionistPermissions: RECEPTIONIST_PERMISSIONS,
+        /** Catálogo das permissões individuais, com o alcance de cada uma, as
+         * dependências técnicas, as sugestões e se ESTE dono pode concedê-la
+         * agora (e, se não, por quê). */
+        individualCatalog: INDIVIDUAL_OFFER.map((p) => {
+          const meta = individualMeta(p);
+          const lido = gestor.individualAvailability.get(p);
+          const motivo = lido === undefined ? 'DONO_SEM_PERMISSAO' : lido;
+          return {
+            permission: p,
+            area: meta.area,
+            areaLabel: INDIVIDUAL_AREA_LABELS[meta.area],
+            label: meta.label,
+            detail: meta.detail,
+            requires: OFFER_REQUIRES[p],
+            suggests: meta.suggests ?? [],
+            needsProfessional: NEEDS_PROFESSIONAL.includes(p),
+            grantable: motivo === null,
+            unavailableReason: motivo,
+          };
+        }),
+        /** O que esta tela ainda não concede, com o motivo. */
+        notYetAvailable: NOT_YET_AVAILABLE,
         maxInviteSends: MAX_INVITE_SENDS,
         /** Todos os acessos que não são do dono, com ou sem profissional. */
         accesses: vinculos
@@ -531,7 +571,7 @@ export class TeamService {
           if (!isOperational(tenant.status)) {
             throw conflito('ESTABELECIMENTO_FORA_DE_OPERACAO', 'O estabelecimento não está em operação.');
           }
-          novoProfissional = await this.profissionalLivre(manager, tenant.id, dto.professionalId, now);
+          novoProfissional = (await profissionalLivre(manager, tenant.id, dto.professionalId, now)).name;
         }
         const novas = [...dto.granted].sort() as TeamPermission[];
         const entram = novas.filter((p) => !atuais.includes(p));
@@ -589,44 +629,6 @@ export class TeamService {
     }
   }
 
-  /** O profissional que um acesso existente passa a usar: deste
-   * estabelecimento, ativo, sem outro acesso e sem convite pendente (as
-   * mesmas regras da criação). Devolve o nome, para o histórico. */
-  private async profissionalLivre(
-    manager: EntityManager,
-    tenantId: string,
-    professionalId: string,
-    now: Date,
-  ): Promise<string> {
-    await expireStaleStaffInvites(manager, tenantId, now);
-    const [encontrado] = await manager.query<{ id: string; name: string; active: boolean }[]>(
-      'SELECT id, name, active FROM professionals WHERE tenant_id = $1 AND id = $2 FOR SHARE',
-      [tenantId, professionalId],
-    );
-    if (!encontrado) throw new NotFoundException('Profissional não encontrado.');
-    if (!encontrado.active) {
-      throw conflito('PROFISSIONAL_INATIVO', 'Este profissional está desativado. Reative-o antes de ligá-lo ao acesso.');
-    }
-    const [vinculo] = await manager.query<unknown[]>(
-      'SELECT 1 FROM memberships WHERE tenant_id = $1 AND professional_id = $2',
-      [tenantId, encontrado.id],
-    );
-    if (vinculo) {
-      throw conflito(
-        'PROFISSIONAL_COM_ACESSO',
-        'Este profissional já tem um acesso. Escolha outro ou remova o acesso dele antes.',
-      );
-    }
-    const [pendente] = await manager.query<unknown[]>(
-      `SELECT 1 FROM invites WHERE tenant_id = $1 AND professional_id = $2 AND status = 'PENDING'`,
-      [tenantId, encontrado.id],
-    );
-    if (pendente) {
-      throw conflito('CONVITE_PENDENTE', 'Este profissional já tem um convite pendente. Revogue o convite antes.');
-    }
-    return encontrado.name;
-  }
-
   /** Deixa os `GRANTED` gravados iguais a `novas`. Contra o que está GRAVADO
    * (não só o que vale): um `GRANTED` antigo de um gerente sem confirmação
    * que o dono não marcou sai agora. Os `DENIED` ficam (só restringem). */
@@ -657,35 +659,7 @@ export class TeamService {
     return { gravadas, remover, acrescentar };
   }
 
-  /** Trava um vínculo de EQUIPE (profissional, gerente ou recepcionista) deste
-   * estabelecimento. Vínculo de dono, de outro estabelecimento ou inexistente:
-   * 404 (indistinguíveis). */
-  private async lockStaffMembership(
-    manager: EntityManager,
-    tenantId: string,
-    membershipId: string,
-  ): Promise<StaffMembershipRow> {
-    const linhas = linhasDe<StaffMembershipRow>(
-      await manager.query(
-        `SELECT m.id, m.user_id, m.role::text AS role, m.access_model, m.status, m.professional_id,
-                m.permissions_confirmed_at IS NOT NULL AS permissions_confirmed,
-                COALESCE(u.email::text, u.username::text) AS email, u.name, u.status AS user_status,
-                p.active AS professional_active, p.name AS professional_name,
-                u.platform_role IS NOT NULL AS papel_plataforma,
-                (SELECT count(*)::int FROM memberships o WHERE o.user_id = u.id) AS vinculos,
-                COALESCE((SELECT json_agg(json_build_object('permission', o.permission, 'mode', o.mode))
-                  FROM membership_permission_overrides o WHERE o.tenant_id = m.tenant_id AND o.membership_id = m.id),
-                  '[]'::json) AS overrides
-           FROM memberships m
-           JOIN users u ON u.id = m.user_id
-           LEFT JOIN professionals p ON p.tenant_id = m.tenant_id AND p.id = m.professional_id
-          WHERE m.id = $1 AND m.tenant_id = $2 AND m.role IN ('PROFISSIONAL', 'GERENTE', 'RECEPCIONISTA')
-          FOR UPDATE OF m`,
-        [membershipId, tenantId],
-      ),
-    );
-    const [vinculo] = linhas;
-    if (!vinculo) throw new NotFoundException(ACCESS_NOT_FOUND_MESSAGE);
-    return vinculo;
+  private lockStaffMembership(manager: EntityManager, tenantId: string, membershipId: string): Promise<StaffMembershipRow> {
+    return lockStaffMembership(manager, tenantId, membershipId);
   }
 }

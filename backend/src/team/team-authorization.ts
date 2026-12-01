@@ -16,6 +16,7 @@ import {
 import { MANAGER_PERMISSION_FEATURE, type ManagerPermission } from '../common/manager-permissions.js';
 import { FeatureKey } from '../entities/enums/feature-key.enum.js';
 import { featureEnabled } from '../commercial/commercial-gate.js';
+import { individualAvailability, type OfferedPermission, type UnavailableReason } from './individual-team-access.js';
 
 export interface TeamManager extends AuthorizedTenant {
   /** O que este dono pode conceder (só o que ele próprio pode fazer). */
@@ -25,6 +26,9 @@ export interface TeamManager extends AuthorizedTenant {
   /** Áreas que dependem de um adicional que o estabelecimento não tem: não
    * entram em `grantableManager`, e conceder recebe `RECURSO_NAO_CONTRATADO`. */
   managerWithoutFeature: ManagerPermission[];
+  /** Permissões individuais: `null` se este dono pode conceder agora; senão o
+   * motivo (adicional não contratado ou o dono não pode fazer). */
+  individualAvailability: ReadonlyMap<OfferedPermission, UnavailableReason | null>;
 }
 
 export async function resolveTeamManager(manager: EntityManager, userId: string, tenantId: string): Promise<TeamManager> {
@@ -49,8 +53,13 @@ export async function resolveTeamManager(manager: EntityManager, userId: string,
     }
     if (!recursosConferidos.get(recurso)) semRecurso.push(permissao);
   }
+  const contratados = new Set<FeatureKey>(
+    [FeatureKey.ESTOQUE, FeatureKey.VENDAS].filter((f) => recursosConferidos.get(f) === true),
+  );
+  if (comissoes) contratados.add(FeatureKey.COMISSOES);
   return {
     ...authorized,
+    individualAvailability: individualAvailability(authorized.subject, overrides, contratados),
     grantable: grantableStaffPermissions(authorized.subject, overrides).filter(
       (p) => p !== OWN_COMMISSIONS_PERMISSION || comissoes,
     ),

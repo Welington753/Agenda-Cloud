@@ -15,6 +15,7 @@ import { MyAgendaService } from '../src/team/my-agenda.service.js';
 import { InvitesService } from '../src/accounts/invites.service.js';
 import { EstablishmentAdminService } from '../src/platform/establishment-admin.service.js';
 import { StaffAccountsService } from '../src/team/staff-accounts.service.js';
+import { IndividualAccessService } from '../src/team/individual-access.service.js';
 
 const CHAVE = 'chave-de-formulario-0001';
 const INSTANTE = '2026-10-27T13:00:00.000Z';
@@ -27,6 +28,7 @@ describe('equipe e agenda do funcionário — HTTP', () => {
   const invites = { inviteStaff: vi.fn(), resendStaff: vi.fn(), revokeStaff: vi.fn() };
   const establishments = { update: vi.fn(), suspend: vi.fn(), archive: vi.fn(), reactivate: vi.fn(), changePlan: vi.fn() };
   const staffAccounts = { create: vi.fn(), resetTemporaryPassword: vi.fn(), setPassword: vi.fn() };
+  const individual = { create: vi.fn(), update: vi.fn(), convert: vi.fn() };
 
   beforeEach(async () => {
     vi.resetAllMocks();
@@ -34,7 +36,7 @@ describe('equipe e agenda do funcionário — HTTP', () => {
       context.switchToHttp().getRequest().auth = { userId: 'proven_user', sessionId: 'proven_session' };
       return true;
     });
-    for (const fn of [...Object.values(team), ...Object.values(agenda), ...Object.values(invites), ...Object.values(establishments), ...Object.values(staffAccounts)]) {
+    for (const fn of [...Object.values(team), ...Object.values(agenda), ...Object.values(invites), ...Object.values(establishments), ...Object.values(staffAccounts), ...Object.values(individual)]) {
       fn.mockResolvedValue({ ok: true });
     }
     const module = await Test.createTestingModule({ imports: [AppModule] })
@@ -50,6 +52,8 @@ describe('equipe e agenda do funcionário — HTTP', () => {
       .useValue(establishments)
       .overrideProvider(StaffAccountsService)
       .useValue(staffAccounts)
+      .overrideProvider(IndividualAccessService)
+      .useValue(individual)
       .overrideGuard(SessionGuard)
       .useValue(guard)
       // Guard do segundo fator: coberto em test/second-factor.e2e-spec.ts.
@@ -239,6 +243,74 @@ describe('equipe e agenda do funcionário — HTTP', () => {
       .expect(200)
       .expect('Cache-Control', 'private, no-store');
     expect(team.changeAccess).toHaveBeenCalledWith('proven_user', 'proven_session', 't1', 'm1', valido);
+  });
+
+  it('permissões individuais: criar, editar e converter só com o corpo estrito; nunca papel, modelo ou estabelecimento', async () => {
+    const criar = {
+      requestKey: CHAVE,
+      name: 'Ana Fictícia',
+      username: 'ana@salao',
+      password: 'senha-ficticia-forte-1',
+      jobTitle: 'Recepcionista',
+      professionalId: null,
+      granted: ['VENDAS_REGISTRAR', 'VENDAS_RECEBER'],
+    };
+    for (const corpo of [
+      {},
+      { ...criar, password: undefined },
+      { ...criar, role: 'GERENTE' },
+      { ...criar, accessModel: 'INDIVIDUAL' },
+      { ...criar, granted: ['ESTOQUE_GERENCIAR'] },
+      { ...criar, granted: ['VENDAS_CANCELAR_AUTORIZAR'] },
+      { ...criar, granted: ['EQUIPE_GERENCIAR'] },
+      { ...criar, granted: ['VENDAS_REGISTRAR', 'VENDAS_REGISTRAR'] },
+      { ...criar, tenantId: 't2' },
+    ]) {
+      await request(app.getHttpServer()).post('/tenants/t1/team/individual-accounts').send(corpo).expect(400);
+    }
+    expect(individual.create).not.toHaveBeenCalled();
+    await request(app.getHttpServer())
+      .post('/tenants/t1/team/individual-accounts')
+      .send(criar)
+      .expect(200)
+      .expect('Cache-Control', 'private, no-store');
+    expect(individual.create).toHaveBeenCalledWith('proven_user', 'proven_session', 't1', criar);
+
+    const versao = 'a'.repeat(24);
+    const editar = { expectedVersion: versao, jobTitle: 'Caixa', professionalId: null, granted: ['VENDAS_REGISTRAR'] };
+    for (const corpo of [
+      { ...editar, expectedVersion: 'antiga' },
+      { ...editar, expectedVersion: undefined },
+      { ...editar, role: 'RECEPCIONISTA' },
+      { ...editar, accessModel: 'LEGADO' },
+      { ...editar, granted: ['APPROVAL'] },
+    ]) {
+      await request(app.getHttpServer()).put('/tenants/t1/team/members/m1/individual-access').send(corpo).expect(400);
+    }
+    expect(individual.update).not.toHaveBeenCalled();
+    await request(app.getHttpServer())
+      .put('/tenants/t1/team/members/m1/individual-access')
+      .send(editar)
+      .expect(200)
+      .expect('Cache-Control', 'private, no-store');
+    expect(individual.update).toHaveBeenCalledWith('proven_user', 'proven_session', 't1', 'm1', editar);
+
+    const converter = { expectedVersion: versao, jobTitle: null, granted: ['VENDAS_REGISTRAR'], confirmConversion: true };
+    for (const corpo of [
+      { ...converter, confirmConversion: undefined },
+      { ...converter, confirmConversion: false },
+      { ...converter, professionalId: 'p1' },
+      { ...converter, role: 'GERENTE' },
+    ]) {
+      await request(app.getHttpServer()).post('/tenants/t1/team/members/m1/individual-conversion').send(corpo).expect(400);
+    }
+    expect(individual.convert).not.toHaveBeenCalled();
+    await request(app.getHttpServer())
+      .post('/tenants/t1/team/members/m1/individual-conversion')
+      .send(converter)
+      .expect(200)
+      .expect('Cache-Control', 'private, no-store');
+    expect(individual.convert).toHaveBeenCalledWith('proven_user', 'proven_session', 't1', 'm1', converter);
   });
 
   it('definir nova senha: só a senha no corpo, com a política; a identidade vem da sessão', async () => {

@@ -1,0 +1,349 @@
+// "Equipe e acessos" no modelo INDIVIDUAL (docs/plans/permissoes-individuais.md,
+// etapa 3, bloco 3): o catálogo que a tela do dono mostra, o que ESTE dono
+// pode conceder, a conferência de um conjunto antes de gravar, a proposta de
+// conversão de um vínculo LEGADO e as linhas que a gravação deixa no banco.
+// Função pura, sem Nest e sem banco.
+//
+// O QUE SE OFERECE: só o que está implementado de ponta a ponta (rota, tela e
+// política): a agenda própria, as ações próprias, as próprias comissões e as
+// concessões de área do catálogo novo (`INDIVIDUAL_GRANTS`). Ficam de fora,
+// e por isso nunca entram por esta tela: `APPROVAL` e os `*_AUTORIZAR`
+// (autorização pontual, etapa 4), `CAIXA_*` (etapa 5), a gestão da equipe e
+// as demais áreas administrativas (escolha 2, delegação ainda não feita),
+// unificar clientes (só do dono) e `ESTOQUE_GERENCIAR` (no modelo novo valem
+// os quatro códigos de estoque).
+//
+// CARGO E PAPEL INTERNO: nenhum dos dois entra aqui. O cargo é texto livre e
+// o papel interno de um vínculo INDIVIDUAL é sempre GERENTE (seção 2.1), que
+// no INDIVIDUAL não limita nem amplia nada (common/access-evaluation.ts).
+//
+// QUEM PODE O QUÊ, conferido no servidor sem confiar na lista do navegador:
+// - só o que o próprio dono pode fazer (a política da rota aplicada a ele,
+//   com os `DENIED` dele) e, quando a concessão depende de um adicional ou
+//   recurso do plano, só com ele contratado;
+// - a agenda própria, as ações próprias e as próprias comissões só com um
+//   profissional da Agenda ligado ao acesso;
+// - sempre com as dependências técnicas junto (seção 2.3). As sugestões de
+//   conveniência ("costuma vir junto") nunca são impostas;
+// - retirar é sempre possível: a conferência de "disponível" vale para o que
+//   ENTRA, nunca para o que já estava concedido.
+import { createHash } from 'node:crypto';
+import { ConflictException } from '@nestjs/common';
+import { FeatureKey } from '../entities/enums/feature-key.enum.js';
+import { MANAGER_AREA_LABELS, MANAGER_PERMISSION_META, type ManagerArea } from '../common/manager-permissions.js';
+import {
+  INDIVIDUAL_GRANTS,
+  INDIVIDUAL_PERMISSION_REQUIRES,
+  OWN_AGENDA_PERMISSION,
+  type IndividualGrant,
+  type OwnAgendaPermission,
+} from '../common/individual-permissions.js';
+import { STAFF_PERMISSIONS, isStaffPermission, type StaffPermission } from '../common/staff-permissions.js';
+import {
+  accessCan,
+  accessCanOwn,
+  accessHasOwnAgenda,
+  effectiveAccess,
+  type AccessSubject,
+} from '../common/access-evaluation.js';
+import type { PermissionOverrideLike } from '../common/tenant-authorization.js';
+import { canManageAppointmentStatus, canViewAppointments } from '../appointments/appointment-access.js';
+import { canViewCommissions } from '../commissions/commission-access.js';
+import { canOperateStock } from '../stock/stock-access.js';
+import { canReceiveOthersSales } from '../sales/sales-access.js';
+import { POLITICA_DO_DONO, STAFF_PERMISSION_LABELS, canManageTeam, type PoliticaDoDono } from './staff-access.js';
+
+/** Tudo o que a tela do dono oferece, na ordem em que aparece. */
+export const INDIVIDUAL_OFFER = [OWN_AGENDA_PERMISSION, ...STAFF_PERMISSIONS, ...INDIVIDUAL_GRANTS] as const;
+export type OfferedPermission = OwnAgendaPermission | StaffPermission | IndividualGrant;
+
+export function isOfferedPermission(valor: string): valor is OfferedPermission {
+  return (INDIVIDUAL_OFFER as readonly string[]).includes(valor);
+}
+
+export type IndividualArea = 'AGENDA_PROPRIA' | ManagerArea;
+
+export const INDIVIDUAL_AREA_LABELS: Readonly<Record<IndividualArea, string>> = {
+  AGENDA_PROPRIA: 'Própria agenda',
+  ...MANAGER_AREA_LABELS,
+};
+
+interface Meta {
+  area: IndividualArea;
+  label: string;
+  /** O alcance, em linguagem do dono: o que a pessoa passa a fazer e o que não. */
+  detail: string;
+  /** Conveniência (seção 2.3): a tela sugere, o dono decide. */
+  suggests?: readonly OfferedPermission[];
+}
+
+const META_PROPRIA: Readonly<Record<OwnAgendaPermission | StaffPermission, Meta>> = {
+  ATENDIMENTO_PROPRIO_VER: {
+    area: 'AGENDA_PROPRIA',
+    label: 'Ver a própria agenda',
+    detail:
+      'Só os atendimentos do profissional ligado a este acesso: data, horário, cliente, serviço e situação. Não mostra a agenda de outros profissionais.',
+  },
+  ATENDIMENTO_PROPRIO_INICIAR: {
+    area: 'AGENDA_PROPRIA',
+    label: STAFF_PERMISSION_LABELS.ATENDIMENTO_PROPRIO_INICIAR,
+    detail: 'Só nos atendimentos do profissional ligado. Inclui ver a própria agenda.',
+  },
+  ATENDIMENTO_PROPRIO_CONCLUIR: {
+    area: 'AGENDA_PROPRIA',
+    label: STAFF_PERMISSION_LABELS.ATENDIMENTO_PROPRIO_CONCLUIR,
+    detail: 'Só nos atendimentos do profissional ligado. Inclui ver a própria agenda.',
+  },
+  ATENDIMENTO_PROPRIO_FALTA: {
+    area: 'AGENDA_PROPRIA',
+    label: STAFF_PERMISSION_LABELS.ATENDIMENTO_PROPRIO_FALTA,
+    detail: 'Só nos atendimentos do profissional ligado. Inclui ver a própria agenda.',
+  },
+  COMISSOES_PROPRIAS_VISUALIZAR: {
+    area: 'AGENDA_PROPRIA',
+    label: STAFF_PERMISSION_LABELS.COMISSOES_PROPRIAS_VISUALIZAR,
+    detail: 'Só as comissões do profissional ligado, nunca as de outras pessoas. Inclui ver a própria agenda.',
+  },
+};
+
+/** O alcance no modelo INDIVIDUAL difere do texto do gerente nestes itens
+ * (receber e cancelar distinguem a venda própria; o estoque tem quatro
+ * operações). Os demais repetem o catálogo do gerente. */
+const META_DO_MODELO_NOVO: Readonly<Partial<Record<IndividualGrant, Omit<Meta, 'area'>>>> = {
+  ESTOQUE_PRODUTOS: {
+    label: 'Cadastrar produtos e categorias',
+    detail:
+      'Cria e edita produtos, categorias e subcategorias. O saldo inicial de um produto novo exige também lançar entradas e saídas.',
+  },
+  ESTOQUE_MOVIMENTAR: { label: 'Lançar entradas e saídas', detail: 'Registra entradas, saídas e ajustes de saldo dos produtos.' },
+  ESTOQUE_ESTORNAR: { label: 'Estornar movimentações', detail: 'Desfaz uma movimentação já lançada, com motivo.' },
+  ESTOQUE_CONFERIR: { label: 'Registrar conferências', detail: 'Conta o estoque e confirma os ajustes da conferência.' },
+  VENDAS_REGISTRAR: {
+    label: 'Registrar vendas',
+    detail:
+      'Vende produtos do catálogo pelo preço sugerido e consulta as próprias vendas. Não dá acesso ao estoque nem às vendas de outras pessoas.',
+  },
+  VENDAS_RECEBER: {
+    label: 'Receber as próprias vendas',
+    detail: 'Registra o recebimento das vendas que a própria pessoa registrou, pela lista "A receber".',
+    suggests: ['VENDAS_REGISTRAR'],
+  },
+  VENDAS_RECEBER_OUTRAS: {
+    label: 'Receber vendas de outras pessoas',
+    detail:
+      'Também recebe as vendas registradas por outras pessoas, pela lista "A receber". Não mostra o histórico, os cancelamentos nem os recebimentos de outras pessoas.',
+  },
+  VENDAS_CANCELAR: {
+    label: 'Cancelar vendas',
+    detail:
+      'Cancela as próprias vendas, com motivo e senha confirmada, devolvendo os itens ao estoque. As de outras pessoas, só junto com consultar todas as vendas.',
+  },
+  VENDAS_ESTORNAR_RECEBIMENTO: {
+    label: 'Estornar recebimentos de vendas',
+    detail: 'Estorna o recebimento de uma venda, com motivo e senha confirmada. Inclui consultar todas as vendas.',
+  },
+};
+
+export function individualMeta(p: OfferedPermission): Meta {
+  if (p === OWN_AGENDA_PERMISSION || isStaffPermission(p)) return META_PROPRIA[p];
+  const proprio = META_DO_MODELO_NOVO[p];
+  if (proprio) return { area: areaDe(p), ...proprio };
+  const gerente = MANAGER_PERMISSION_META[p as keyof typeof MANAGER_PERMISSION_META];
+  return { area: gerente.area, label: gerente.label, detail: gerente.detail };
+}
+
+function areaDe(p: IndividualGrant): ManagerArea {
+  return p.startsWith('ESTOQUE_') ? 'ESTOQUE' : 'VENDAS';
+}
+
+/** Dependências técnicas (fechadas) de cada item oferecido: as do catálogo
+ * novo, e a agenda própria para as ações próprias e as próprias comissões. */
+export const OFFER_REQUIRES: Readonly<Record<OfferedPermission, readonly OfferedPermission[]>> = {
+  ATENDIMENTO_PROPRIO_VER: [],
+  ATENDIMENTO_PROPRIO_INICIAR: [OWN_AGENDA_PERMISSION],
+  ATENDIMENTO_PROPRIO_CONCLUIR: [OWN_AGENDA_PERMISSION],
+  ATENDIMENTO_PROPRIO_FALTA: [OWN_AGENDA_PERMISSION],
+  COMISSOES_PROPRIAS_VISUALIZAR: [OWN_AGENDA_PERMISSION],
+  ...INDIVIDUAL_PERMISSION_REQUIRES,
+};
+
+/** Itens que só valem com um profissional da Agenda ligado ao acesso. */
+export const NEEDS_PROFESSIONAL: readonly OfferedPermission[] = [OWN_AGENDA_PERMISSION, ...STAFF_PERMISSIONS];
+
+/** O adicional ou recurso do plano de que cada item depende para ser
+ * concedido (uma concessão gravada antes de uma retirada fica guardada). */
+export function offerFeature(p: OfferedPermission): FeatureKey | null {
+  if (p === 'COMISSOES_PROPRIAS_VISUALIZAR') return FeatureKey.COMISSOES;
+  if (p.startsWith('ESTOQUE_')) return FeatureKey.ESTOQUE;
+  if (p.startsWith('VENDAS_')) return FeatureKey.VENDAS;
+  return null;
+}
+
+/** A política que o DONO precisa cumprir para conceder o item: a mesma que a
+ * rota aplica a ele, com os `DENIED` dele. */
+function politicaDoDono(p: OfferedPermission): PoliticaDoDono {
+  if (p === OWN_AGENDA_PERMISSION) return canViewAppointments;
+  if (p === 'COMISSOES_PROPRIAS_VISUALIZAR') return canViewCommissions;
+  if (isStaffPermission(p)) return canManageAppointmentStatus;
+  if (p === 'VENDAS_RECEBER_OUTRAS') return canReceiveOthersSales;
+  if (p === 'ESTOQUE_PRODUTOS' || p === 'ESTOQUE_MOVIMENTAR' || p === 'ESTOQUE_ESTORNAR' || p === 'ESTOQUE_CONFERIR') {
+    return (s, o) => canOperateStock(s, o, p);
+  }
+  return POLITICA_DO_DONO[p as keyof typeof POLITICA_DO_DONO];
+}
+
+/** Por que um item não pode ser concedido agora por este dono. */
+export type UnavailableReason = 'ADICIONAL' | 'DONO_SEM_PERMISSAO';
+
+/** O que ESTE dono pode conceder: `null` quando pode; senão o motivo. Sem a
+ * gestão da equipe, nada. O profissional ligado é do acesso, não do dono:
+ * confere-se em `validarConcessoesIndividuais`. */
+export function individualAvailability(
+  subject: AccessSubject,
+  overrides: readonly PermissionOverrideLike[],
+  contratados: ReadonlySet<FeatureKey>,
+): ReadonlyMap<OfferedPermission, UnavailableReason | null> {
+  const gerencia = canManageTeam(subject, overrides);
+  return new Map(
+    INDIVIDUAL_OFFER.map((p) => {
+      const recurso = offerFeature(p);
+      if (recurso && !contratados.has(recurso)) return [p, 'ADICIONAL'];
+      if (!gerencia || !politicaDoDono(p)(subject, overrides)) return [p, 'DONO_SEM_PERMISSAO'];
+      return [p, null];
+    }),
+  );
+}
+
+/** O que ainda não se concede por esta tela, para o dono saber que existe e
+ * por quê não aparece na lista. */
+export const NOT_YET_AVAILABLE: readonly { key: string; label: string; reason: string }[] = [
+  {
+    key: 'AUTORIZACOES',
+    label: 'Autorizar alterações de preço, cancelamentos e estornos pedidos por outra pessoa',
+    reason: 'A autorização pontual ainda não existe nesta versão.',
+  },
+  { key: 'CAIXA', label: 'Abrir, operar e fechar caixa', reason: 'O controle de caixa ainda não existe nesta versão.' },
+  {
+    key: 'EQUIPE',
+    label: 'Gerenciar a equipe e os acessos',
+    reason: 'Continua só do dono nesta versão.',
+  },
+  {
+    key: 'ADMINISTRACAO',
+    label: 'Visão geral, configurações, agendamento online, avisos e comissões de todos',
+    reason: 'Continuam só do dono nesta versão.',
+  },
+  { key: 'UNIFICAR_CLIENTES', label: 'Unificar clientes', reason: 'Só o dono unifica clientes.' },
+];
+
+/** Ordem do catálogo. */
+export function ordenarOferta(conjunto: Iterable<string>): OfferedPermission[] {
+  const tem = new Set(conjunto);
+  return INDIVIDUAL_OFFER.filter((p) => tem.has(p));
+}
+
+/** Dependências que faltam no conjunto (vazio: o conjunto fecha). */
+export function faltamNoConjunto(conjunto: readonly OfferedPermission[]): OfferedPermission[] {
+  const tem = new Set(conjunto);
+  return ordenarOferta(conjunto.flatMap((p) => OFFER_REQUIRES[p].filter((r) => !tem.has(r))));
+}
+
+const conflito = (code: string, message: string) => new ConflictException({ code, message });
+
+/** Confere, no servidor, o conjunto que o dono quer deixar no acesso.
+ * `entram`: o que não valia antes (só isso precisa estar disponível). */
+export function validarConcessoesIndividuais(
+  disponibilidade: ReadonlyMap<OfferedPermission, UnavailableReason | null>,
+  alvo: { withProfessional: boolean },
+  conjunto: readonly OfferedPermission[],
+  entram: readonly OfferedPermission[] = conjunto,
+): void {
+  if (new Set(conjunto).size !== conjunto.length || conjunto.some((p) => !isOfferedPermission(p))) {
+    throw conflito('PERMISSAO_NAO_SE_APLICA', 'Há permissões repetidas ou que esta tela não concede.');
+  }
+  if (!alvo.withProfessional && conjunto.some((p) => NEEDS_PROFESSIONAL.includes(p))) {
+    throw conflito(
+      'PERMISSAO_NAO_SE_APLICA',
+      'A própria agenda, as ações nos próprios atendimentos e as próprias comissões valem só com um profissional da Agenda ligado ao acesso.',
+    );
+  }
+  if (entram.some((p) => disponibilidade.get(p) === 'ADICIONAL')) {
+    throw conflito(
+      'RECURSO_NAO_CONTRATADO',
+      'Esta permissão depende de um adicional ou recurso que o estabelecimento não contratou (ex.: Estoque, Vendas ou Comissões).',
+    );
+  }
+  if (entram.some((p) => disponibilidade.get(p) !== null)) {
+    throw conflito('PERMISSAO_NAO_DISPONIVEL', 'Você só pode liberar o que você mesmo pode fazer neste estabelecimento.');
+  }
+  const faltam = faltamNoConjunto(conjunto);
+  if (faltam.length) {
+    throw conflito(
+      'PERMISSOES_INCOMPLETAS',
+      `Para valer, este conjunto precisa também de: ${faltam.map((p) => individualMeta(p).label.toLowerCase()).join('; ')}.`,
+    );
+  }
+}
+
+/** O acesso que um vínculo LEGADO tem HOJE, escrito no catálogo novo: é a
+ * proposta da conversão. Sai das concessões efetivas (`overrides` com a
+ * confirmação já aplicada), nunca das linhas gravadas: um `GRANTED` que o
+ * papel antigo ignorava não entra. Sem profissional ligado, a agenda própria
+ * e o que depende dela não têm efeito e não entram. */
+export function legacyAccessAsIndividual(
+  subject: AccessSubject,
+  overrides: readonly PermissionOverrideLike[],
+  options: { permissionsConfirmed: boolean; withProfessional: boolean },
+): OfferedPermission[] {
+  if (subject.accessModel !== 'LEGADO') throw new Error('Só um vínculo LEGADO tem proposta de conversão.');
+  const acesso = effectiveAccess(subject, overrides, { permissionsConfirmed: options.permissionsConfirmed });
+  if (acesso.kind === 'OWNER') return [];
+  const areas = INDIVIDUAL_GRANTS.filter((p) => accessCan(acesso, p));
+  if (!options.withProfessional || !accessHasOwnAgenda(acesso)) return ordenarOferta(areas);
+  const proprias = STAFF_PERMISSIONS.filter((p) => accessCanOwn(acesso, p));
+  return ordenarOferta([OWN_AGENDA_PERMISSION, ...proprias, ...areas]);
+}
+
+/** As linhas `GRANTED` que a gravação deixa: exatamente o conjunto, mais
+ * `ESTOQUE_GERENCIAR` só quando as quatro operações de estoque estão
+ * concedidas (seção 5.3: a aplicação anterior nunca dá mais estoque que a
+ * matriz nova). Nenhum `DENIED` fica (seção 2.1). */
+export function storedGrantsFor(conjunto: readonly OfferedPermission[]): string[] {
+  const estoque = ['ESTOQUE_PRODUTOS', 'ESTOQUE_MOVIMENTAR', 'ESTOQUE_ESTORNAR', 'ESTOQUE_CONFERIR'] as const;
+  const todas = estoque.every((p) => conjunto.includes(p));
+  return [...ordenarOferta(conjunto), ...(todas ? ['ESTOQUE_GERENCIAR'] : [])];
+}
+
+/** Estado gravado de um vínculo que decide a versão esperada. */
+export interface AccessState {
+  role: string;
+  accessModel: string;
+  jobTitle: string | null;
+  professionalId: string | null;
+  status: string;
+  permissionsConfirmed: boolean;
+  overrides: readonly { permission: string; mode: string }[];
+}
+
+/** Versão do acesso: muda com qualquer alteração do vínculo ou das linhas de
+ * ajuste. A tela manda a que leu; outra diferente na gravação é 409. */
+export function accessVersion(estado: AccessState): string {
+  const linhas = estado.overrides.map((o) => `${o.permission}:${o.mode}`).sort();
+  const texto = JSON.stringify([
+    estado.role,
+    estado.accessModel,
+    estado.jobTitle,
+    estado.professionalId,
+    estado.status,
+    estado.permissionsConfirmed,
+    linhas,
+  ]);
+  return createHash('sha256').update(texto).digest('hex').slice(0, 24);
+}
+
+/** As concessões INDIVIDUAL gravadas que a tela mostra e edita: os
+ * `GRANTED` do catálogo oferecido, sem `DENIED` (a gravação nunca deixa um). */
+export function individualGrantedFromRows(overrides: readonly { permission: string; mode: string }[]): OfferedPermission[] {
+  const negadas = new Set(overrides.filter((o) => o.mode === 'DENIED').map((o) => o.permission));
+  return ordenarOferta(overrides.filter((o) => o.mode === 'GRANTED' && !negadas.has(o.permission)).map((o) => o.permission));
+}

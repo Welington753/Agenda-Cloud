@@ -1,15 +1,16 @@
 // Guarda das permissões individuais (docs/plans/permissoes-individuais.md,
-// seções 5.1 e 10) durante a etapa 3: a API já AVALIA o modelo INDIVIDUAL,
-// mas nada ainda COLOCA um vínculo nele.
+// seções 5.1 e 10) durante a etapa 3.
 //
-// - Ninguém grava `memberships.access_model`: a coluna só tem o padrão
-//   LEGADO da migration 30 e a entidade não a escreve. A conversão (rota,
-//   tela, auditoria) é de um bloco seguinte; até lá, nenhum vínculo real
-//   passa para INDIVIDUAL.
+// - Só "Equipe e acessos" do dono grava `memberships.access_model` e
+//   `memberships.job_title` (team/individual-access.service.ts: criação,
+//   edição e conversão confirmada, com auditoria). A entidade não escreve a
+//   coluna, e nenhuma migration converte vínculo.
 // - Quem lê `access_model` é uma lista fechada: leitor novo entra aqui com
 //   revisão, para não nascer avaliação por papel que ignore o modelo.
-// - Nenhuma rota recebe nem devolve o modelo (controllers e DTOs).
-// - `job_title` (cargo) continua sem uso: cargo nunca concede acesso.
+// - Só as rotas de Equipe (controller e DTO) falam do modelo individual; o
+//   corpo nunca escolhe o modelo nem o papel.
+// - `job_title` (cargo) só é lido e gravado por Equipe: nenhuma política, a
+//   sessão nem a autorização o leem, porque cargo nunca concede acesso.
 // - `APPROVAL` e os quatro `*_AUTORIZAR` continuam sem uso: a autorização
 //   pontual é da etapa 4 e, até lá, `APPROVAL` vale como não concedida.
 // - `legacySubject` (papel sem modelo) não serve para decidir acesso de um
@@ -26,7 +27,7 @@ const MIGRATIONS = new Set([
   'migrations/1794700800000-PermissionModelEnumValues.ts',
   'migrations/1794787200000-PermissionAccessModel.ts',
 ]);
-/** Quem pode nomear o modelo de acesso (ler, nunca gravar). */
+/** Quem pode nomear o modelo de acesso. */
 const LEITORES_DO_MODELO = [
   'accounts/accounts-directory.service.ts',
   'auth/session-areas.ts',
@@ -35,9 +36,24 @@ const LEITORES_DO_MODELO = [
   'entities/membership.entity.ts',
   'push/booking-alerts.repository.ts',
   'push/push-dispatcher.ts',
+  'team/individual-access.service.ts',
+  'team/individual-team-access.ts',
   'team/my-agenda.service.ts',
+  'team/staff-membership.ts',
   'team/team.service.ts',
 ];
+/** A única escrita do modelo e do cargo. */
+const ESCRITA_DO_MODELO = 'team/individual-access.service.ts';
+/** Quem pode nomear o cargo: só Equipe. */
+const LEITORES_DO_CARGO = [
+  ESCRITA_DO_MODELO,
+  'team/individual-team-access.ts',
+  'team/staff-membership.ts',
+  'team/team.dto.ts',
+  'team/team.service.ts',
+];
+/** As rotas que falam do modelo individual. */
+const ROTAS_DO_MODELO = ['team/team.controller.ts', 'team/team.dto.ts'];
 const AUTORIZAR = [
   'VENDAS_ALTERAR_PRECO_AUTORIZAR',
   'VENDAS_CANCELAR_AUTORIZAR',
@@ -55,7 +71,7 @@ function fontesDeProducao(): { arquivo: string; texto: string }[] {
 const usam = (fontes: { arquivo: string; texto: string }[], padrao: RegExp) =>
   fontes.filter((f) => padrao.test(f.texto)).map((f) => f.arquivo);
 
-describe('permissões individuais: avaliação sem conversão', () => {
+describe('permissões individuais: escrita só por Equipe, avaliação pelo modelo', () => {
   const fontes = fontesDeProducao();
 
   it('acha os fontes de produção (a guarda não passa por estar vazia)', () => {
@@ -63,8 +79,11 @@ describe('permissões individuais: avaliação sem conversão', () => {
     expect(fontes.some((f) => f.arquivo === 'common/tenant-authorization.ts')).toBe(true);
   });
 
-  it('ninguém grava access_model', () => {
-    expect(usam(fontes, /access_model\s*=|SET\s[^;`]*\baccess_model\b|INSERT\s+INTO\s+memberships[^;`]*\baccess_model\b/i)).toEqual([]);
+  it('só Equipe do dono grava access_model e job_title', () => {
+    const gravaModelo = /access_model\s*=(?!=)|SET\s[^;`]*\baccess_model\b|INSERT\s+INTO\s+memberships[^;`]*\baccess_model\b/i;
+    const gravaCargo = /job_title\s*=(?!=)|SET\s[^;`]*\bjob_title\b|INSERT\s+INTO\s+memberships[^;`]*\bjob_title\b/i;
+    expect(usam(fontes, gravaModelo)).toEqual([ESCRITA_DO_MODELO]);
+    expect(usam(fontes, gravaCargo)).toEqual([ESCRITA_DO_MODELO]);
     expect(usam(fontes, /\baccessModel\s*=(?!=)/).filter((f) => f !== 'entities/membership.entity.ts')).toEqual([]);
   });
 
@@ -79,14 +98,15 @@ describe('permissões individuais: avaliação sem conversão', () => {
     expect(usam(fontes, /access_model|accessModel/).sort()).toEqual(LEITORES_DO_MODELO);
   });
 
-  it('nenhuma rota recebe nem devolve o modelo de acesso', () => {
+  it('só as rotas de Equipe falam do modelo individual, e nenhum corpo escolhe modelo ou papel', () => {
     const rotas = fontes.filter((f) => /\.(controller|dto)\.ts$/.test(f.arquivo));
     expect(rotas.length).toBeGreaterThan(10);
-    expect(usam(rotas, /access_?model|accessModel|INDIVIDUAL/i)).toEqual([]);
+    expect(usam(rotas, /access_?model|accessModel|INDIVIDUAL/i)).toEqual(ROTAS_DO_MODELO);
+    expect(usam(rotas, /access_?model|accessModel/i)).toEqual([]);
   });
 
-  it('ninguém usa job_title (cargo não concede acesso)', () => {
-    expect(usam(fontes, /job_title|jobTitle/)).toEqual([]);
+  it('só Equipe nomeia o cargo: política, sessão e autorização nunca o leem', () => {
+    expect(usam(fontes, /job_title|jobTitle/).sort()).toEqual(LEITORES_DO_CARGO);
   });
 
   it('ninguém usa APPROVAL nem os *_AUTORIZAR (autorização pontual é da etapa 4)', () => {

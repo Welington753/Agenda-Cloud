@@ -34,6 +34,7 @@ import { impressaoDaPrevia } from '../src/commissions/commission-bulk.js';
 import { CONFIGURACAO_SEM_LINHA } from '../src/commissions/commission-calculation.js';
 import { buildRuntimeDataSourceOptions } from '../src/database/runtime-data-source.js';
 import { DisparadorDePush } from '../src/push/push-dispatcher.js';
+import { accessVersion } from '../src/team/individual-team-access.js';
 import { comTodosOsRecursos } from './support/plano-de-teste.js';
 
 const url = process.env.DB_E2E_DIRECT_URL;
@@ -301,6 +302,30 @@ describe.skipIf(!url)('isolamento entre estabelecimentos pela API contra Postgre
       [id(), tenantId, staff.membershipId],
     );
     const equipe = await entrar(username);
+    // Permissões individuais: um acesso já individual e um do modelo anterior
+    // (recepcionista) para a conversão.
+    const individual = (
+      await chamar(dono, 'post', `${t}/team/individual-accounts`, {
+        requestKey: `chave-${id()}`,
+        name: `Íris ${letra}`,
+        username: `${marca}.ind.${letra.toLowerCase()}`,
+        password: SENHA,
+        jobTitle: 'Recepção',
+        professionalId: null,
+        granted: ['VENDAS_REGISTRAR'],
+      }).expect(ok)
+    ).body.membershipId as string;
+    const legado = (
+      await chamar(dono, 'post', `${t}/team/staff-accounts`, {
+        requestKey: `chave-${id()}`,
+        role: 'RECEPCIONISTA',
+        professionalId: null,
+        name: `Lia ${letra}`,
+        username: `${marca}.leg.${letra.toLowerCase()}`,
+        permissions: ['VENDAS_REGISTRAR'],
+        password: SENHA,
+      }).expect(ok)
+    ).body.membershipId as string;
     const proprias = {
       iniciar: await reserva(base, daEquipe, agora - 5 * MINUTO, 'CONFIRMED'),
       concluir: await reserva(base, daEquipe, agora - 120 * MINUTO, 'IN_PROGRESS'),
@@ -320,6 +345,7 @@ describe.skipIf(!url)('isolamento entre estabelecimentos pela API contra Postgre
     ]);
     const livre = await profissional(tenantId, `Davi ${letra}`);
     const solto = await profissional(tenantId, `Eva ${letra}`);
+    const semAcesso = await profissional(tenantId, `Gil ${letra}`);
 
     // Nenhum aviso sai: o disparador do teste tem transporte falso.
     const endpoint = `https://fcm.googleapis.com/fcm/send/${marca}-${letra}`;
@@ -339,6 +365,7 @@ describe.skipIf(!url)('isolamento entre estabelecimentos pela API contra Postgre
       daEquipe,
       livre,
       solto,
+      semAcesso,
       consumerId,
       xaraId,
       nomeDoCliente,
@@ -349,12 +376,43 @@ describe.skipIf(!url)('isolamento entre estabelecimentos pela API contra Postgre
       estoque,
       vendas,
       membershipId: staff.membershipId,
+      individual,
+      legado,
       inviteId,
       endpoint,
       aparelho,
     };
   }
   type Est = Awaited<ReturnType<typeof estabelecimento>>;
+
+  /** A versão do acesso que a tela leria (a mesma conta da visão da equipe). */
+  async function versaoDoAcesso(membershipId: string): Promise<string> {
+    const [v] = await q<{
+      role: string;
+      access_model: string;
+      job_title: string | null;
+      professional_id: string | null;
+      status: string;
+      confirmado: boolean;
+      overrides: { permission: string; mode: string }[];
+    }>(
+      `SELECT m.role::text AS role, m.access_model, m.job_title, m.professional_id, m.status::text AS status,
+              m.permissions_confirmed_at IS NOT NULL AS confirmado,
+              COALESCE((SELECT json_agg(json_build_object('permission', o.permission, 'mode', o.mode))
+                FROM membership_permission_overrides o WHERE o.membership_id = m.id), '[]'::json) AS overrides
+         FROM memberships m WHERE m.id = $1`,
+      [membershipId],
+    );
+    return accessVersion({
+      role: v.role,
+      accessModel: v.access_model,
+      jobTitle: v.job_title,
+      professionalId: v.professional_id,
+      status: v.status,
+      permissionsConfirmed: v.confirmado,
+      overrides: v.overrides,
+    });
+  }
 
   beforeAll(async () => {
     process.env.NODE_ENV = 'test';
@@ -861,6 +919,48 @@ describe.skipIf(!url)('isolamento entre estabelecimentos pela API contra Postgre
         'dono',
         (t, r) => `${p(t)}/team/members/${r.membershipId}/password`,
         () => ({ password: 'outra-senha-forte-2' }),
+        200,
+        true,
+      ],
+      [
+        'POST /tenants/:tenantId/team/individual-accounts',
+        'dono',
+        (t) => `${p(t)}/team/individual-accounts`,
+        (_t, r) => ({
+          requestKey: chave(),
+          name: 'Jade',
+          username: `${marca}.jade.${r.letra.toLowerCase()}`,
+          password: SENHA,
+          jobTitle: 'Recepção',
+          professionalId: r.semAcesso,
+          granted: ['VENDAS_REGISTRAR'],
+        }),
+        200,
+        true,
+      ],
+      [
+        'PUT /tenants/:tenantId/team/members/:membershipId/individual-access',
+        'dono',
+        (t, r) => `${p(t)}/team/members/${r.individual}/individual-access`,
+        async (_t, r) => ({
+          expectedVersion: await versaoDoAcesso(r.individual),
+          jobTitle: 'Caixa',
+          professionalId: null,
+          granted: ['VENDAS_REGISTRAR', 'VENDAS_RECEBER'],
+        }),
+        200,
+        true,
+      ],
+      [
+        'POST /tenants/:tenantId/team/members/:membershipId/individual-conversion',
+        'dono',
+        (t, r) => `${p(t)}/team/members/${r.legado}/individual-conversion`,
+        async (_t, r) => ({
+          expectedVersion: await versaoDoAcesso(r.legado),
+          jobTitle: 'Recepção',
+          granted: ['VENDAS_REGISTRAR'],
+          confirmConversion: true,
+        }),
         200,
         true,
       ],
