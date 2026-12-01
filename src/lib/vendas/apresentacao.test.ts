@@ -42,7 +42,14 @@ describe("situação do recebimento, separada da venda", () => {
 describe("ações da venda pelas áreas da sessão", () => {
   it("recepcionista recebe só a própria venda", () => {
     const tem = com("VENDAS_NOVA", "VENDAS_HISTORICO", "VENDAS_RECEBER");
-    expect(acoesDaVenda(venda(), "eu", tem)).toEqual({ receber: true, estornar: false, cancelar: false, cancelarDependeDeEstorno: false });
+    expect(acoesDaVenda(venda(), "eu", tem)).toEqual({
+      receber: true,
+      estornar: false,
+      cancelar: false,
+      cancelarDependeDeEstorno: false,
+      estornarComAutorizacao: false,
+      cancelarComAutorizacao: false,
+    });
     expect(acoesDaVenda(venda({ quem: "outra" }), "eu", tem).receber).toBe(false);
   });
 
@@ -62,6 +69,21 @@ describe("ações da venda pelas áreas da sessão", () => {
     expect(acoesDaVenda(venda({ quem: "outra" }), "eu", com("VENDAS_CANCELAR", "VENDAS_VER_TODAS")).cancelar).toBe(true);
   });
 
+  it("somente com autorização: o botão aparece e abre a janela com a autorização de outra pessoa", () => {
+    const caixa = com("VENDAS_VER_TODAS", "VENDAS_CANCELAR_COM_AUTORIZACAO", "VENDAS_ESTORNAR_RECEBIMENTO_COM_AUTORIZACAO");
+    expect(acoesDaVenda(venda(), "eu", caixa)).toMatchObject({ cancelar: true, cancelarComAutorizacao: true, estornar: false });
+    expect(acoesDaVenda(venda({ activePaymentId: "r" }), "eu", caixa)).toMatchObject({
+      estornar: true,
+      estornarComAutorizacao: true,
+      cancelar: false,
+      cancelarDependeDeEstorno: true,
+    });
+    // A venda de outra pessoa continua exigindo a consulta geral.
+    expect(acoesDaVenda(venda({ quem: "outra" }), "eu", com("VENDAS_CANCELAR_COM_AUTORIZACAO")).cancelar).toBe(false);
+    // Permitida diretamente vence: nada de autorização.
+    expect(acoesDaVenda(venda(), "eu", com("VENDAS_CANCELAR", "VENDAS_CANCELAR_COM_AUTORIZACAO")).cancelarComAutorizacao).toBe(false);
+  });
+
   it("estorno antes do cancelamento", () => {
     const dono = com("VENDAS_RECEBER", "VENDAS_RECEBER_OUTRAS", "VENDAS_VER_TODAS", "VENDAS_CANCELAR", "VENDAS_ESTORNAR_RECEBIMENTO");
     expect(acoesDaVenda(venda({ activePaymentId: "r" }), "eu", dono)).toEqual({
@@ -69,6 +91,8 @@ describe("ações da venda pelas áreas da sessão", () => {
       estornar: true,
       cancelar: false,
       cancelarDependeDeEstorno: true,
+      estornarComAutorizacao: false,
+      cancelarComAutorizacao: false,
     });
     expect(acoesDaVenda(venda(), "eu", dono)).toMatchObject({ receber: true, cancelar: true, estornar: false });
   });
@@ -80,6 +104,8 @@ describe("ações da venda pelas áreas da sessão", () => {
       estornar: false,
       cancelar: false,
       cancelarDependeDeEstorno: false,
+      estornarComAutorizacao: false,
+      cancelarComAutorizacao: false,
     });
   });
 });

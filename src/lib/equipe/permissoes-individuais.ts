@@ -13,7 +13,12 @@
 // - Sugestões de conveniência ("costuma vir junto") só aparecem como aviso;
 //   nunca são marcadas sozinhas.
 // - O cargo não entra aqui: é só texto e não concede nada.
-import type { ItemDoCatalogoIndividual, MotivoIndisponivel, PermissaoIndividual } from "./contratos";
+//
+// TRÊS NÍVEIS (etapa 4): as ações que aceitam autorização ficam bloqueadas,
+// "somente com autorização" (com as dependências permitidas diretamente) ou
+// permitidas diretamente. A mesma ação nunca está nos dois níveis; autorizar
+// pedidos de outra pessoa exige a ação permitida diretamente.
+import type { AcaoComAutorizacao, ItemDoCatalogoIndividual, MotivoIndisponivel, PermissaoIndividual } from "./contratos";
 
 /** Ordem do catálogo do servidor. */
 export function ordenarIndividuais(
@@ -79,11 +84,69 @@ export function liberarTodas(
   catalogo: readonly ItemDoCatalogoIndividual[],
   marcadas: readonly PermissaoIndividual[],
   comProfissional: boolean,
+  comAutorizacao: readonly AcaoComAutorizacao[] = [],
 ): PermissaoIndividual[] {
+  // As ações que o dono deixou "somente com autorização" continuam assim.
   const disponiveis = aplicaveis(catalogo, comProfissional)
-    .filter((c) => c.grantable)
+    .filter((c) => c.grantable && !(comAutorizacao as readonly string[]).includes(c.permission))
     .map((c) => c.permission);
   return fecharRemovendo(catalogo, [...ajustarAoProfissional(catalogo, marcadas, comProfissional), ...disponiveis]);
+}
+
+/** Nível de uma ação com três níveis. */
+export type NivelDaAcao = "BLOQUEADA" | "AUTORIZACAO" | "PERMITIDA";
+
+export const ROTULO_DO_NIVEL: Record<NivelDaAcao, string> = {
+  BLOQUEADA: "Bloqueada",
+  AUTORIZACAO: "Somente com autorização",
+  PERMITIDA: "Permitida diretamente",
+};
+
+export function nivelDaAcao(
+  permissao: PermissaoIndividual,
+  marcadas: readonly PermissaoIndividual[],
+  comAutorizacao: readonly AcaoComAutorizacao[],
+): NivelDaAcao {
+  if (marcadas.includes(permissao)) return "PERMITIDA";
+  return (comAutorizacao as readonly string[]).includes(permissao) ? "AUTORIZACAO" : "BLOQUEADA";
+}
+
+/** Tira de "somente com autorização" o que perdeu alguma dependência
+ * permitida, ou o que passou a ser permitido diretamente. */
+export function ajustarAutorizacoes(
+  catalogo: readonly ItemDoCatalogoIndividual[],
+  marcadas: readonly PermissaoIndividual[],
+  comAutorizacao: readonly AcaoComAutorizacao[],
+): AcaoComAutorizacao[] {
+  const ordem = catalogo.map((c) => c.permission as string);
+  return comAutorizacao
+    .filter((a) => {
+      const item = catalogo.find((c) => c.permission === a);
+      return !!item?.approvable && !marcadas.includes(a) && item.requires.every((r) => marcadas.includes(r));
+    })
+    .sort((x, y) => ordem.indexOf(x) - ordem.indexOf(y));
+}
+
+/** Troca o nível de uma ação: permitir traz as dependências; "somente com
+ * autorização" também traz as dependências (permitidas) e tira a ação das
+ * permitidas, com o que dependia dela (autorizar exige a ação permitida). */
+export function definirNivel(
+  catalogo: readonly ItemDoCatalogoIndividual[],
+  marcadas: readonly PermissaoIndividual[],
+  comAutorizacao: readonly AcaoComAutorizacao[],
+  acao: AcaoComAutorizacao,
+  nivel: NivelDaAcao,
+): { marcadas: PermissaoIndividual[]; comAutorizacao: AcaoComAutorizacao[] } {
+  const semAcao = comAutorizacao.filter((a) => a !== acao);
+  if (nivel === "PERMITIDA") {
+    const novas = alternarIndividual(catalogo, marcadas, acao, true);
+    return { marcadas: novas, comAutorizacao: ajustarAutorizacoes(catalogo, novas, semAcao) };
+  }
+  const tirada = alternarIndividual(catalogo, marcadas, acao, false);
+  if (nivel === "BLOQUEADA") return { marcadas: tirada, comAutorizacao: ajustarAutorizacoes(catalogo, tirada, semAcao) };
+  const item = catalogo.find((c) => c.permission === acao);
+  const novas = ordenarIndividuais(catalogo, [...tirada, ...(item?.requires ?? [])]);
+  return { marcadas: novas, comAutorizacao: ajustarAutorizacoes(catalogo, novas, [...semAcao, acao]) };
 }
 
 /** Quem, entre os marcados, exige este item (por que ele não sai sozinho). */
@@ -91,8 +154,10 @@ export function exigidaPorIndividual(
   catalogo: readonly ItemDoCatalogoIndividual[],
   marcadas: readonly PermissaoIndividual[],
   permissao: PermissaoIndividual,
+  comAutorizacao: readonly AcaoComAutorizacao[] = [],
 ): ItemDoCatalogoIndividual[] {
-  return catalogo.filter((c) => marcadas.includes(c.permission) && c.requires.includes(permissao));
+  const ativos = [...marcadas, ...comAutorizacao];
+  return catalogo.filter((c) => ativos.includes(c.permission) && c.requires.includes(permissao));
 }
 
 /** O que muda em relação ao acesso anterior. */
@@ -113,11 +178,20 @@ export function diferencas(
   };
 }
 
-/** Linhas do resumo, por área, na ordem da tela. */
-export function resumoIndividual(catalogo: readonly ItemDoCatalogoIndividual[], marcadas: readonly PermissaoIndividual[]): string[] {
+/** Linhas do resumo, por área, na ordem da tela. As ações "somente com
+ * autorização" aparecem assim marcadas. */
+export function resumoIndividual(
+  catalogo: readonly ItemDoCatalogoIndividual[],
+  marcadas: readonly PermissaoIndividual[],
+  comAutorizacao: readonly AcaoComAutorizacao[] = [],
+): string[] {
   const linhas: string[] = [];
   for (const grupo of gruposDoCatalogo(catalogo)) {
-    const itens = grupo.itens.filter((c) => marcadas.includes(c.permission)).map((c) => c.label.toLowerCase());
+    const itens = grupo.itens.flatMap((c) => {
+      if (marcadas.includes(c.permission)) return [c.label.toLowerCase()];
+      if ((comAutorizacao as readonly string[]).includes(c.permission)) return [`${c.label.toLowerCase()} (somente com autorização)`];
+      return [];
+    });
     if (itens.length) linhas.push(`${grupo.rotulo}: ${itens.join("; ")}`);
   }
   return linhas;

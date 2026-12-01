@@ -61,7 +61,8 @@ export default function RecebimentosPage() {
   // Registrar e estornar são liberados um a um ao gerente; o servidor confere de novo.
   const tem = useAreas();
   const podeRegistrar = tem("RECEBIMENTOS_REGISTRAR");
-  const podeEstornar = tem("RECEBIMENTOS_ESTORNAR");
+  const estornarComAutorizacao = !tem("RECEBIMENTOS_ESTORNAR") && tem("RECEBIMENTOS_ESTORNAR_COM_AUTORIZACAO");
+  const podeEstornar = tem("RECEBIMENTOS_ESTORNAR") || estornarComAutorizacao;
   const { notificar } = useToast();
   const tenantId = sessao.status === "autenticado" ? sessao.tenantIdAtivo : null;
   const [escolha, setEscolha] = useState<PeriodoLocal | "mes-atual" | null>(null);
@@ -198,6 +199,8 @@ export default function RecebimentosPage() {
                 tenantId={estabelecimento}
                 recebimentos={dados.payments}
                 podeEstornar={podeEstornar}
+                comAutorizacao={estornarComAutorizacao}
+                executor={sessao.status === "autenticado" ? sessao.sessao.user.name : ""}
                 aoMudar={mudou}
               />
               {!dados.paymentsComplete && <p className="text-xs text-ink-soft">Mostrando os mais recentes: o período tem mais registros.</p>}

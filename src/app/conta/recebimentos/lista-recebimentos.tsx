@@ -3,7 +3,12 @@
 // Recebimentos do período, com o estorno. Estornar pede o motivo e a senha
 // do dono (a mesma reconfirmação das mudanças sensíveis); o registro
 // original continua na lista, marcado como estornado.
+//
+// "Somente com autorização" (etapa 4): no lugar da senha de quem estorna, a
+// janela mostra o que será feito e pede quem autoriza e a senha dessa pessoa.
 import { useState } from "react";
+import { AutorizacaoPontual, type EscolhaDeAutorizacao } from "@/components/conta/autorizacao-pontual";
+import { aprovacaoPronta, mensagemDaAutorizacao } from "@/lib/conta/autorizacao";
 import { Badge } from "@/components/ui/badge-base";
 import { Botao } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -17,12 +22,18 @@ export function ListaRecebimentos({
   tenantId,
   recebimentos,
   podeEstornar = true,
+  comAutorizacao = false,
+  executor = "",
   aoMudar,
 }: {
   tenantId: string;
   recebimentos: readonly Recebimento[];
   /** `false`: o gerente consulta sem estornar. */
   podeEstornar?: boolean;
+  /** O estorno está em "somente com autorização" para quem executa. */
+  comAutorizacao?: boolean;
+  /** Nome de quem executa (resumo da autorização). */
+  executor?: string;
   aoMudar: (mensagem: string) => void;
 }) {
   const executarSensivel = useAcaoSensivel();
@@ -30,23 +41,34 @@ export function ListaRecebimentos({
   const [motivo, setMotivo] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [escolha, setEscolha] = useState<EscolhaDeAutorizacao>({ autorizador: "", senha: "" });
+  const aprovacao = comAutorizacao ? aprovacaoPronta(escolha) : null;
+  const pronto = motivo.trim().length >= 3 && (!comAutorizacao || !!aprovacao);
 
   async function estornar() {
-    if (!estornando || ocupado || motivo.trim().length < 3) return;
+    if (!estornando || ocupado || !pronto) return;
     setOcupado(true);
     setErro(null);
-    const r = await executarSensivel(() =>
+    const enviar = () =>
       acaoAdministrativa(`${caminhoRecebimentos(tenantId)}/${encodeURIComponent(estornando.id)}/refund`, "POST", {
         reason: motivo.trim(),
-      }),
-    );
+        ...(aprovacao ? { approval: aprovacao } : {}),
+      });
+    const r = comAutorizacao ? await enviar() : await executarSensivel(enviar);
+    if (comAutorizacao) setEscolha((e) => ({ ...e, senha: "" }));
     setOcupado(false);
     if (r.tipo === "ok") {
       setEstornando(null);
       setMotivo("");
       aoMudar("Recebimento estornado. O registro original continua no histórico.");
     } else {
-      setErro(r.tipo === "rede" ? "Não foi possível confirmar o estorno. Atualize a lista antes de repetir." : mensagemDoResultado(r));
+      setErro(
+        r.tipo === "rede"
+          ? "Não foi possível confirmar o estorno. Atualize a lista antes de repetir."
+          : comAutorizacao
+            ? mensagemDaAutorizacao(r)
+            : mensagemDoResultado(r),
+      );
     }
   }
 
@@ -85,6 +107,7 @@ export function ListaRecebimentos({
               {r.refund && (
                 <p className="break-words text-ink-soft" data-testid="recebimento-estorno">
                   Estornado em {dataCurta(r.refund.refundedOn)} por {r.refund.refundedBy.name}: {r.refund.reason}
+                  {r.refund.approvedBy && `. Autorizado por ${r.refund.approvedBy.name}.`}
                 </p>
               )}
             </div>
@@ -102,10 +125,12 @@ export function ListaRecebimentos({
                     onClick={() => {
                       setErro(null);
                       setMotivo("");
+                      setEscolha({ autorizador: "", senha: "" });
                       setEstornando(r);
                     }}
+                    data-testid="estornar-recebimento"
                   >
-                    Estornar
+                    {comAutorizacao ? "Estornar (com autorização)" : "Estornar"}
                   </Botao>
                 </>
               )}
@@ -126,7 +151,7 @@ export function ListaRecebimentos({
               variante="perigo"
               className="min-h-11"
               onClick={() => void estornar()}
-              disabled={ocupado || motivo.trim().length < 3}
+              disabled={ocupado || !pronto}
               data-testid="confirmar-estorno"
             >
               {ocupado ? "Estornando..." : "Estornar"}
@@ -147,10 +172,28 @@ export function ListaRecebimentos({
                 maxLength={300}
                 value={motivo}
                 onChange={(e) => setMotivo(e.target.value)}
+                data-testid="motivo-estorno"
               />
             </label>
+            {comAutorizacao && (
+              <AutorizacaoPontual
+                tenantId={tenantId}
+                acao="RECEBIMENTOS_ESTORNAR"
+                detalhes={[
+                  { rotulo: "Valor", valor: formatarMoeda(estornando.amountCents) },
+                  {
+                    rotulo: "Registro",
+                    valor: `${estornando.appointment.consumerName} · ${estornando.appointment.serviceName}, atendimento de ${dataCurta(estornando.appointment.localDate)}`,
+                  },
+                  { rotulo: "Quem executa", valor: executor || "Você" },
+                ]}
+                escolha={escolha}
+                aoMudar={setEscolha}
+                desabilitado={ocupado}
+              />
+            )}
             {erro && (
-              <p role="alert" className="text-sm">
+              <p role="alert" className="text-sm" data-testid="erro-estorno">
                 {erro}
               </p>
             )}

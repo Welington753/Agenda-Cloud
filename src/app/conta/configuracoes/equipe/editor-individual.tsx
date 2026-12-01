@@ -11,40 +11,58 @@
 // - "Costuma vir junto" é só sugestão: nunca é marcada sozinha.
 // - "Liberar todas as disponíveis" marca o que este dono pode conceder agora.
 // - O resumo lista, por área, o que será concedido. O cargo não concede nada.
+// - Três níveis (etapa 4): cancelar, estornar e alterar preço ficam
+//   bloqueados, "somente com autorização" ou permitidos diretamente. A
+//   conversão de um acesso antigo não oferece o nível do meio.
 import { useId, useState } from "react";
 import { Search } from "lucide-react";
 import { Botao } from "@/components/ui/button";
-import type { ItemDoCatalogoIndividual, ItemIndisponivelNaVersao, PermissaoIndividual } from "@/lib/equipe/contratos";
+import type { AcaoComAutorizacao, ItemDoCatalogoIndividual, ItemIndisponivelNaVersao, PermissaoIndividual } from "@/lib/equipe/contratos";
 import {
+  ROTULO_DO_NIVEL,
   alternarIndividual,
+  ajustarAutorizacoes,
+  definirNivel,
   exigidaPorIndividual,
   filtrarCatalogo,
   gruposDoCatalogo,
   liberarTodas,
   motivoDoBloqueio,
+  nivelDaAcao,
   resumoIndividual,
   sugestoesPendentes,
+  type NivelDaAcao,
 } from "@/lib/equipe/permissoes-individuais";
+
+const NIVEIS: readonly NivelDaAcao[] = ["BLOQUEADA", "AUTORIZACAO", "PERMITIDA"];
 
 export function EditorIndividual({
   catalogo,
   indisponiveis,
   comProfissional,
   marcadas,
+  comAutorizacao = [],
+  permiteNiveis = true,
   aoMudar,
 }: {
   catalogo: readonly ItemDoCatalogoIndividual[];
   indisponiveis: readonly ItemIndisponivelNaVersao[];
   comProfissional: boolean;
   marcadas: readonly PermissaoIndividual[];
-  aoMudar: (novas: PermissaoIndividual[]) => void;
+  /** Ações em "somente com autorização". */
+  comAutorizacao?: readonly AcaoComAutorizacao[];
+  /** `false` na conversão: só bloqueada ou permitida. */
+  permiteNiveis?: boolean;
+  aoMudar: (novas: PermissaoIndividual[], comAutorizacao: AcaoComAutorizacao[]) => void;
 }) {
   const prefixo = useId();
   const [busca, setBusca] = useState("");
   const visiveis = filtrarCatalogo(catalogo, busca);
   const grupos = gruposDoCatalogo(visiveis);
-  const resumo = resumoIndividual(catalogo, marcadas);
+  const resumo = resumoIndividual(catalogo, marcadas, comAutorizacao);
   const sugestoes = sugestoesPendentes(catalogo, marcadas);
+  /** Muda as permitidas e acerta as autorizações que dependiam delas. */
+  const mudarMarcadas = (novas: PermissaoIndividual[]) => aoMudar(novas, ajustarAutorizacoes(catalogo, novas, comAutorizacao));
 
   return (
     <div className="space-y-4" data-testid="editor-individual">
@@ -67,11 +85,17 @@ export function EditorIndividual({
           type="button"
           variante="secundaria"
           className="min-h-11"
-          onClick={() => aoMudar(liberarTodas(catalogo, marcadas, comProfissional))}
+          onClick={() => mudarMarcadas(liberarTodas(catalogo, marcadas, comProfissional, comAutorizacao))}
         >
           Liberar todas as disponíveis
         </Botao>
-        <Botao type="button" variante="fantasma" className="min-h-11" disabled={marcadas.length === 0} onClick={() => aoMudar([])}>
+        <Botao
+          type="button"
+          variante="fantasma"
+          className="min-h-11"
+          disabled={marcadas.length === 0 && comAutorizacao.length === 0}
+          onClick={() => aoMudar([], [])}
+        >
           Desmarcar todas
         </Botao>
       </div>
@@ -91,28 +115,58 @@ export function EditorIndividual({
           )}
           {grupo.itens.map((item) => {
             const marcada = marcadas.includes(item.permission);
-            const quemExige = marcada ? exigidaPorIndividual(catalogo, marcadas, item.permission) : [];
-            const bloqueio = marcada ? null : motivoDoBloqueio(item, comProfissional);
+            const nivel = nivelDaAcao(item.permission, marcadas, comAutorizacao);
+            const quemExige = marcada ? exigidaPorIndividual(catalogo, marcadas, item.permission, comAutorizacao) : [];
+            const bloqueio = nivel !== "BLOQUEADA" ? null : motivoDoBloqueio(item, comProfissional);
             const idDetalhe = `${prefixo}-${item.permission}-detalhe`;
             const inclui = item.requires.map((r) => catalogo.find((c) => c.permission === r)?.label.toLowerCase()).filter(Boolean);
+            const tresNiveis = permiteNiveis && item.approvable === true;
             return (
               <div key={item.permission} className="py-1" data-testid={`individual-${item.permission}`}>
-                <label className="flex min-h-11 items-center gap-3 text-sm">
-                  <input
-                    type="checkbox"
-                    className="size-5 shrink-0"
-                    checked={marcada}
-                    disabled={!!bloqueio || quemExige.length > 0}
-                    aria-describedby={idDetalhe}
-                    onChange={(e) => aoMudar(alternarIndividual(catalogo, marcadas, item.permission, e.target.checked))}
-                  />
-                  <span className="min-w-0">{item.label}</span>
-                </label>
-                <p id={idDetalhe} className="-mt-2 pl-8 text-xs text-ink-soft">
+                {tresNiveis ? (
+                  <div role="radiogroup" aria-label={item.label} aria-describedby={idDetalhe} className="space-y-1 pb-2 text-sm">
+                    <p className="pt-2 text-ink">{item.label}</p>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1">
+                      {NIVEIS.map((n) => (
+                        <label key={n} className="flex min-h-11 items-center gap-2">
+                          <input
+                            type="radio"
+                            className="size-5 shrink-0"
+                            name={`${prefixo}-${item.permission}-nivel`}
+                            checked={nivel === n}
+                            disabled={nivel !== n && (quemExige.length > 0 || (n !== "BLOQUEADA" && !!bloqueio))}
+                            onChange={() => {
+                              const r = definirNivel(catalogo, marcadas, comAutorizacao, item.permission as AcaoComAutorizacao, n);
+                              aoMudar(r.marcadas, r.comAutorizacao);
+                            }}
+                            data-testid={`nivel-${item.permission}-${n}`}
+                          />
+                          <span>{ROTULO_DO_NIVEL[n]}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <label className="flex min-h-11 items-center gap-3 text-sm">
+                    <input
+                      type="checkbox"
+                      className="size-5 shrink-0"
+                      checked={marcada}
+                      disabled={!!bloqueio || quemExige.length > 0}
+                      aria-describedby={idDetalhe}
+                      onChange={(e) => mudarMarcadas(alternarIndividual(catalogo, marcadas, item.permission, e.target.checked))}
+                    />
+                    <span className="min-w-0">{item.label}</span>
+                  </label>
+                )}
+                <p id={idDetalhe} className={`text-xs text-ink-soft ${tresNiveis ? "" : "-mt-2 pl-8"}`}>
                   {item.detail}
                   {inclui.length > 0 && ` Inclui: ${inclui.join("; ")}.`}
                   {bloqueio && ` ${bloqueio}`}
                   {quemExige.length > 0 && ` Necessária para: ${quemExige.map((c) => c.label.toLowerCase()).join("; ")}.`}
+                  {tresNiveis &&
+                    nivel === "AUTORIZACAO" &&
+                    " A cada operação, outra pessoa que pode autorizar confirma com a própria senha na tela de quem executa."}
                 </p>
               </div>
             );

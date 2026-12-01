@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { ItemDoCatalogoIndividual, PermissaoIndividual } from "./contratos";
 import {
   ajustarAoProfissional,
+  ajustarAutorizacoes,
+  definirNivel,
+  nivelDaAcao,
   alternarIndividual,
   cargoParaEnvio,
   cargoSugerido,
@@ -185,5 +188,40 @@ describe("resposta da criação", () => {
     expect(ehAcessoIndividualCriado({ ...ok, temporaryPassword: null })).toBe(false);
     expect(ehAcessoIndividualCriado({ ...ok, userId: undefined })).toBe(false);
     expect(ehAcessoIndividualCriado(null)).toBe(false);
+  });
+});
+
+describe("três níveis (etapa 4)", () => {
+  const NIVEIS: ItemDoCatalogoIndividual[] = [
+    item("VENDAS_VISUALIZAR", "VENDAS"),
+    item("VENDAS_CANCELAR", "VENDAS", { approvable: true }),
+    item("VENDAS_ESTORNAR_RECEBIMENTO", "VENDAS", { approvable: true, requires: ["VENDAS_VISUALIZAR"] }),
+    item("VENDAS_CANCELAR_AUTORIZAR", "VENDAS", { requires: ["VENDAS_CANCELAR", "VENDAS_VISUALIZAR"] }),
+  ];
+
+  it("somente com autorização traz as dependências permitidas e tira a ação das permitidas, com o autorizar", () => {
+    const r = definirNivel(NIVEIS, ["VENDAS_VISUALIZAR", "VENDAS_CANCELAR", "VENDAS_CANCELAR_AUTORIZAR"], [], "VENDAS_CANCELAR", "AUTORIZACAO");
+    expect(r).toEqual({ marcadas: ["VENDAS_VISUALIZAR"], comAutorizacao: ["VENDAS_CANCELAR"] });
+    expect(nivelDaAcao("VENDAS_CANCELAR", r.marcadas, r.comAutorizacao)).toBe("AUTORIZACAO");
+    const estorno = definirNivel(NIVEIS, [], [], "VENDAS_ESTORNAR_RECEBIMENTO", "AUTORIZACAO");
+    expect(estorno).toEqual({ marcadas: ["VENDAS_VISUALIZAR"], comAutorizacao: ["VENDAS_ESTORNAR_RECEBIMENTO"] });
+  });
+
+  it("permitir tira de autorização; bloquear tira dos dois", () => {
+    expect(definirNivel(NIVEIS, [], ["VENDAS_CANCELAR"], "VENDAS_CANCELAR", "PERMITIDA")).toEqual({ marcadas: ["VENDAS_CANCELAR"], comAutorizacao: [] });
+    expect(definirNivel(NIVEIS, ["VENDAS_CANCELAR"], [], "VENDAS_CANCELAR", "BLOQUEADA")).toEqual({ marcadas: [], comAutorizacao: [] });
+  });
+
+  it("perder a dependência permitida tira a ação de autorização", () => {
+    expect(ajustarAutorizacoes(NIVEIS, [], ["VENDAS_ESTORNAR_RECEBIMENTO", "VENDAS_CANCELAR"])).toEqual(["VENDAS_CANCELAR"]);
+    expect(ajustarAutorizacoes(NIVEIS, ["VENDAS_CANCELAR"], ["VENDAS_CANCELAR"])).toEqual([]);
+  });
+
+  it("Liberar todas mantém o que está em autorização; o resumo marca o nível", () => {
+    const marcadas = liberarTodas(NIVEIS, [], false, ["VENDAS_CANCELAR"]);
+    expect(marcadas).toEqual(["VENDAS_VISUALIZAR", "VENDAS_ESTORNAR_RECEBIMENTO"]);
+    expect(resumoIndividual(NIVEIS, marcadas, ["VENDAS_CANCELAR"])).toEqual([
+      "Vendas: rótulo vendas_visualizar; rótulo vendas_cancelar (somente com autorização); rótulo vendas_estornar_recebimento",
+    ]);
   });
 });

@@ -146,7 +146,7 @@ test("dono cria acesso individual com cargo livre; funcionária no celular faz s
     const form = page.getByTestId("criar-acesso-individual");
     await expect(form.getByRole("heading", { name: "Criar acesso" })).toBeVisible();
     // Sem perfil pronto e sem o papel interno: o cargo é livre e opcional.
-    await expect(form.getByRole("radio")).toHaveCount(0);
+    await expect(form.getByRole("radio", { name: /Gerente|Recepcionista|Profissional/ })).toHaveCount(0);
     await expect(form.getByText(/Gerente|Recepcionista/)).toHaveCount(0);
     await expect(form.getByTestId("cargo-individual")).not.toHaveAttribute("required", "");
     await form.getByLabel("Nome da pessoa").fill("Carla Souza");
@@ -160,7 +160,7 @@ test("dono cria acesso individual com cargo livre; funcionária no celular faz s
     await expect(caixa("ATENDIMENTO_PROPRIO_VER")).toBeDisabled();
     await expect(form.getByTestId("individual-ATENDIMENTO_PROPRIO_VER")).toContainText("Exige um profissional da Agenda");
     // O que não existe nesta versão não aparece para marcar.
-    for (const fora of ["EQUIPE_GERENCIAR", "VENDAS_CANCELAR_AUTORIZAR", "ESTOQUE_GERENCIAR"]) {
+    for (const fora of ["EQUIPE_GERENCIAR", "CAIXA_ABRIR", "ESTOQUE_GERENCIAR"]) {
       await expect(form.getByTestId(`individual-${fora}`)).toHaveCount(0);
     }
     // Busca filtra a matriz.

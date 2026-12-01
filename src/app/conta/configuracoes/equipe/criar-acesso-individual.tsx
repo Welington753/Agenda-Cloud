@@ -18,8 +18,9 @@ import { Botao } from "@/components/ui/button";
 import { useAcaoSensivel } from "@/components/administracao/reautenticacao";
 import { acaoAdministrativa, mensagemDoResultado, novaChaveDeFormulario } from "@/lib/administracao/api-contas";
 import { LOGIN_MAXIMO, erroDoUsuario, sugestaoDeUsuario } from "@/lib/equipe/acesso-por-usuario";
-import type { PermissaoIndividual, VisaoDaEquipe } from "@/lib/equipe/contratos";
+import type { AcaoComAutorizacao, PermissaoIndividual, VisaoDaEquipe } from "@/lib/equipe/contratos";
 import {
+  ajustarAutorizacoes,
   CARGO_MAXIMO,
   ajustarAoProfissional,
   cargoParaEnvio,
@@ -65,9 +66,11 @@ export function CriarAcessoIndividual({
   const [senha, setSenha] = useState("");
   const [confirmacao, setConfirmacao] = useState("");
   const [marcadas, setMarcadas] = useState<PermissaoIndividual[]>([]);
+  const [comAutorizacao, setComAutorizacao] = useState<AcaoComAutorizacao[]>([]);
   const [fase, setFase] = useState<Fase>({ tipo: "editando", erro: null });
   const comProfissional = profissionalId !== SEM_PROFISSIONAL;
   const valem = ajustarAoProfissional(catalogo, marcadas, comProfissional);
+  const autorizacoesValem = ajustarAutorizacoes(catalogo, valem, comAutorizacao);
   const problemaDoUsuario = erroDoUsuario(usuario);
   const faltaSenha = !senhaPronta(senha, confirmacao);
   const travado = fase.tipo !== "editando";
@@ -88,6 +91,7 @@ export function CriarAcessoIndividual({
         jobTitle: cargoParaEnvio(cargo),
         professionalId: comProfissional ? profissionalId : null,
         granted: valem,
+        approval: autorizacoesValem,
       }),
     );
     if (r.tipo === "ok") {
@@ -231,7 +235,11 @@ export function CriarAcessoIndividual({
               indisponiveis={visao.notYetAvailable ?? []}
               comProfissional={comProfissional}
               marcadas={valem}
-              aoMudar={setMarcadas}
+              comAutorizacao={autorizacoesValem}
+              aoMudar={(novas, autorizacoes) => {
+                setMarcadas(novas);
+                setComAutorizacao(autorizacoes);
+              }}
             />
           </div>
         </fieldset>

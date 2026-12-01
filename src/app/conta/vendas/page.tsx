@@ -96,7 +96,14 @@ export default function VendasPage() {
             )}
 
             {aba === "nova" && (
-              <NovaVenda tenantId={tenantId} podeAlterarPreco={tem("VENDAS_ALTERAR_PRECO")} podeReceber={tem("VENDAS_RECEBER")} aoMudar={() => mudou()} />
+              <NovaVenda
+                tenantId={tenantId}
+                podeAlterarPreco={tem("VENDAS_ALTERAR_PRECO")}
+                precoComAutorizacao={tem("VENDAS_ALTERAR_PRECO_COM_AUTORIZACAO")}
+                executor={sessao.status === "autenticado" ? sessao.sessao.user.name : ""}
+                podeReceber={tem("VENDAS_RECEBER")}
+                aoMudar={() => mudou()}
+              />
             )}
             {aba === "minhas" && (
               <div className="space-y-8">

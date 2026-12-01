@@ -814,6 +814,10 @@ describe.skipIf(!url)('isolamento entre estabelecimentos pela API contra Postgre
       ],
       ['GET /tenants/:tenantId/sales/payments', 'dono', (t) => `${p(t)}/sales/payments?scope=all`, null, 200, false],
       ['GET /tenants/:tenantId/sales/receivable', 'dono', (t) => `${p(t)}/sales/receivable`, null, 200, false],
+      // Autorização pontual (etapa 4): a lista de quem autoriza só abre para
+      // quem tem a ação em "somente com autorização"; o dono de B recebe 403
+      // (ele cancela direto) e o de A, 404.
+      ['GET /tenants/:tenantId/approvals/approvers', 'dono', (t) => `${p(t)}/approvals/approvers?action=VENDAS_CANCELAR`, null, 403, false],
       [
         'POST /tenants/:tenantId/sales/payments/:paymentId/refund',
         'dono',

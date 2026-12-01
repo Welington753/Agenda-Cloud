@@ -36,7 +36,14 @@ export interface Recebimento {
   recordedAt: string;
   recordedBy: { id: string; name: string };
   notes: string | null;
-  refund: { refundedOn: string; refundedAt: string; reason: string; refundedBy: { id: string; name: string } } | null;
+  /** `approvedBy`: só no estorno feito com autorização pontual. */
+  refund: {
+    refundedOn: string;
+    refundedAt: string;
+    reason: string;
+    refundedBy: { id: string; name: string };
+    approvedBy?: { id: string; name: string };
+  } | null;
   appointment: {
     localDate: string;
     localStart: string;

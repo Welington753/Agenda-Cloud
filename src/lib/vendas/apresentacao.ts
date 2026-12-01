@@ -49,6 +49,10 @@ export interface AcoesDaVenda {
   cancelar: boolean;
   /** Pode cancelar, mas o recebimento ativo precisa ser estornado antes. */
   cancelarDependeDeEstorno: boolean;
+  /** Estorno e cancelamento "somente com autorização" (etapa 4): o botão
+   * abre a janela com a autorização de outra pessoa. */
+  estornarComAutorizacao: boolean;
+  cancelarComAutorizacao: boolean;
 }
 
 /**
@@ -70,12 +74,17 @@ export function acoesDaVenda(
 ): AcoesDaVenda {
   const ativa = venda.status === "ATIVA";
   const propria = venda.recordedBy.id === userId;
-  const podeCancelar = ativa && tem("VENDAS_CANCELAR") && (propria || tem("VENDAS_VER_TODAS"));
+  const cancelarDireto = tem("VENDAS_CANCELAR");
+  const cancelarComAutorizacao = !cancelarDireto && tem("VENDAS_CANCELAR_COM_AUTORIZACAO");
+  const podeCancelar = ativa && (cancelarDireto || cancelarComAutorizacao) && (propria || tem("VENDAS_VER_TODAS"));
+  const estornarComAutorizacao = !tem("VENDAS_ESTORNAR_RECEBIMENTO") && tem("VENDAS_ESTORNAR_RECEBIMENTO_COM_AUTORIZACAO");
   return {
     receber: ativa && !venda.activePaymentId && tem(propria ? "VENDAS_RECEBER" : "VENDAS_RECEBER_OUTRAS"),
-    estornar: !!venda.activePaymentId && tem("VENDAS_ESTORNAR_RECEBIMENTO"),
+    estornar: !!venda.activePaymentId && (tem("VENDAS_ESTORNAR_RECEBIMENTO") || estornarComAutorizacao),
     cancelar: podeCancelar && !venda.activePaymentId,
     cancelarDependeDeEstorno: podeCancelar && !!venda.activePaymentId,
+    estornarComAutorizacao,
+    cancelarComAutorizacao,
   };
 }
 

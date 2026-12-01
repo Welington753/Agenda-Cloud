@@ -16,8 +16,9 @@ import { useState, type FormEvent } from "react";
 import { Botao } from "@/components/ui/button";
 import { useAcaoSensivel } from "@/components/administracao/reautenticacao";
 import { acaoAdministrativa, mensagemDoResultado } from "@/lib/administracao/api-contas";
-import type { AcessoNaLista, ItemDoCatalogoIndividual, PermissaoIndividual, VisaoDaEquipe } from "@/lib/equipe/contratos";
+import type { AcaoComAutorizacao, AcessoNaLista, ItemDoCatalogoIndividual, PermissaoIndividual, VisaoDaEquipe } from "@/lib/equipe/contratos";
 import {
+  ajustarAutorizacoes,
   CARGO_MAXIMO,
   ajustarAoProfissional,
   cargoParaEnvio,
@@ -64,13 +65,16 @@ export function EditarAcessoIndividual({
   const executarSensivel = useAcaoSensivel();
   const catalogo = visao.individualCatalog;
   const antes = acesso.individualAccess ?? [];
+  const autorizacoesAntes = acesso.individualApproval ?? [];
   const [cargo, setCargo] = useState(acesso.jobTitle ?? "");
   const [profissionalId, setProfissionalId] = useState(acesso.professional?.id ?? SEM_PROFISSIONAL);
   const [marcadas, setMarcadas] = useState<PermissaoIndividual[]>([...antes]);
+  const [comAutorizacao, setComAutorizacao] = useState<AcaoComAutorizacao[]>([...autorizacoesAntes]);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const comProfissional = profissionalId !== SEM_PROFISSIONAL;
   const valem = ajustarAoProfissional(catalogo, marcadas, comProfissional);
+  const autorizacoesValem = ajustarAutorizacoes(catalogo, valem, comAutorizacao);
   const opcoes = [
     ...(acesso.professional
       ? [{ id: acesso.professional.id, rotulo: `${acesso.professional.name} (atual${acesso.professional.active ? "" : ", desativado"})` }]
@@ -80,7 +84,8 @@ export function EditarAcessoIndividual({
   const mudou =
     cargoParaEnvio(cargo) !== (acesso.jobTitle ?? null) ||
     (profissionalId || null) !== (acesso.professional?.id ?? null) ||
-    !mesmoConjunto(valem, antes);
+    !mesmoConjunto(valem, antes) ||
+    !mesmoConjunto(autorizacoesValem, autorizacoesAntes);
 
   async function salvar(evento: FormEvent) {
     evento.preventDefault();
@@ -96,6 +101,7 @@ export function EditarAcessoIndividual({
           jobTitle: cargoParaEnvio(cargo),
           professionalId: comProfissional ? profissionalId : null,
           granted: valem,
+          approval: autorizacoesValem,
         },
       ),
     );
@@ -130,9 +136,19 @@ export function EditarAcessoIndividual({
           indisponiveis={visao.notYetAvailable ?? []}
           comProfissional={comProfissional}
           marcadas={valem}
-          aoMudar={setMarcadas}
+          comAutorizacao={autorizacoesValem}
+          aoMudar={(novas, autorizacoes) => {
+            setMarcadas(novas);
+            setComAutorizacao(autorizacoes);
+          }}
         />
         <Diferencas catalogo={catalogo} antes={antes} depois={valem} />
+        {!mesmoConjunto(autorizacoesValem, autorizacoesAntes) && (
+          <p className="text-sm text-ink" data-testid="diferenca-autorizacao">
+            Somente com autorização:{" "}
+            {autorizacoesValem.length ? rotulosDe(catalogo, autorizacoesValem).join("; ").toLowerCase() : "nenhuma ação"}.
+          </p>
+        )}
       </fieldset>
       {erro && (
         <p role="alert" className="text-sm text-ink" data-testid="erro-acesso-individual">
@@ -221,6 +237,7 @@ export function ConverterAcesso({
           indisponiveis={visao.notYetAvailable ?? []}
           comProfissional={comProfissional}
           marcadas={valem}
+          permiteNiveis={false}
           aoMudar={mudar}
         />
         <Diferencas catalogo={catalogo} antes={hoje} depois={valem} />
