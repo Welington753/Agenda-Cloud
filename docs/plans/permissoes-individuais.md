@@ -1,6 +1,6 @@
 # Plano: permissões individuais, autorização pontual e caixas independentes
 
-Data: 26/11/2026, revisão 4. Situação: decisões de negócio aprovadas em 26/11/2026; etapas 1 a 3 mescladas (#154 a #168); etapa 4 (três níveis e autorização pontual) em PR, sem merge (ver "Estado e retomada" no fim). Nada foi migrado no piloto nem publicado.
+Data: 26/11/2026, revisão 4. Situação: decisões de negócio aprovadas em 26/11/2026; etapas 1 a 3 mescladas (#154 a #168); etapa 4 (três níveis e autorização pontual) no PR #169, sem merge (ver "Estado e retomada" no fim). Nada foi migrado no piloto nem publicado.
 
 Protótipo: `AgendaCloud-operacoes/prototipos/pdv-nova-venda/index.html`, fora do repositório (tela "Fluxo e decisões" e cenário de exemplo). A seção 9 lista o que o protótipo ainda mostra diferente desta revisão.
 
@@ -607,7 +607,7 @@ O protótipo ainda mostra a versão anterior destes pontos. Ele não foi alterad
 
 ## Estado e retomada
 
-Atualizado em 01/12/2026, depois do merge do #168 (etapa 3, bloco 3, validado manualmente pelo responsável) e da abertura do PR da etapa 4 (três níveis e autorização pontual).
+Atualizado em 01/12/2026, depois do merge do #168 (etapa 3, bloco 3, validado manualmente pelo responsável) e da abertura do PR #169 (etapa 4: três níveis e autorização pontual).
 
 A etapa 1 sai em PRs, um por área, sem mudança de comportamento. Cada PR parte da integração depois que o anterior foi mesclado. A única mudança intencional de acesso da etapa é a correção de Serviços, em PR próprio.
 
@@ -628,7 +628,7 @@ A etapa 1 sai em PRs, um por área, sem mudança de comportamento. Cada PR parte
 | #166 Etapa 3, bloco 1: avaliação LEGADO/INDIVIDUAL | `feat/permissoes-avaliacao-individual` | mesclado em 30/11/2026 como `0a271b5` (head `ffda751`, CI 46466874769 e 46466874904) | `C:/wt/perm-avaliacao` |
 | #167 Etapa 3, bloco 2: "A receber", cancelar a própria venda e áreas do estoque | `feat/permissoes-receber-cancelar-estoque` | mesclado em 30/11/2026 como `a3d8bba` (head `2813022`) | `C:/wt/perm-bloco2` |
 | #168 Etapa 3, bloco 3: "Equipe e acessos" do dono com permissões individuais | `feat/equipe-acessos-dono` | mesclado em 01/12/2026 como `e560060` (head `5e3c417`, CI 46675478124 e 46675478107; validação manual do responsável) | `C:/wt/equipe-dono` |
-| PR da etapa 4: três níveis e autorização pontual | `feat/autorizacao-pontual` | aberto para revisão, base `integration/nestjs-typeorm-frontend` (`e560060`); não mesclar sem revisão; head e CI no PR | `C:/wt/autorizacao` |
+| #169 Etapa 4: três níveis e autorização pontual | `feat/autorizacao-pontual` | aberto para revisão, base `integration/nestjs-typeorm-frontend` (`e560060`); não mesclar sem revisão; head e CI no PR | `C:/wt/autorizacao` |
 
 As worktrees têm `node_modules` como junções para `C:/wt/vendas-pr4`, exceto `C:/wt/enum-permission`, com `npm ci` próprio no backend, e `C:/wt/perm-modelo`, `C:/wt/perm-avaliacao` e `C:/wt/perm-bloco2`, cujo `backend/node_modules` é junção para o de `C:/wt/enum-permission` (a raiz das duas últimas aponta para `C:/wt/vendas-pr4`); isso só existe neste computador. As branches dos PRs mesclados continuam no remoto. A referência local `backup/permissoes-base-estoque-450cd2f` (em `C:/wt/perm-estoque`) guarda o head anterior ao rebase do Estoque.
 
@@ -1306,7 +1306,7 @@ O trabalho foi interrompido pelo limite de uso em 30/11/2026, com o computador d
   - as telas de "A receber" e do detalhe limitado;
   - o roteiro de publicação: a contagem de vínculos INDIVIDUAL antes de qualquer retorno ao par anterior (seção 6.1). Depois que um dono criar ou converter um acesso individual, voltar à aplicação anterior deixa essa pessoa com o cálculo LEGADO sobre linhas que ele não conhece; o roteiro precisa conferir isso, e o ensaio da seção 5.5 continua obrigatório.
 
-### Etapa 4: três níveis e autorização pontual (PR aberto)
+### Etapa 4: três níveis e autorização pontual (PR #169 aberto)
 
 O dono passa a escolher, no acesso individual, se cancelar venda, estornar recebimento de venda, estornar recebimento de atendimento e vender com preço diferente do sugerido ficam **bloqueados**, **somente com autorização** ou **permitidos diretamente**. Na operação com autorização, a tela de quem executa mostra a ação, o valor, o registro e quem executa; outra pessoa que pode autorizar escolhe o próprio nome e digita a própria senha ali mesmo. A sangria e o caixa continuam fora (etapa 5).
 
@@ -1350,5 +1350,5 @@ O dono passa a escolher, no acesso individual, se cancelar venda, estornar receb
     - um limite de tempo menor nas capturas, para uma captura travada falhar em segundos e não em 5 minutos, sem retry.
 
     Com jobs separados, a repetição refaz só o job que falhou. Nenhum teste é removido e nenhum retry é aumentado.
-- **Próximo passo concreto:** o responsável testa a etapa 4 na versão local (`teste-autorizacao-pontual`) e revisa o PR; aprovado, mesclar com o CI verde no head final. Antes de publicar, acrescentar ao roteiro de publicação a contagem de vínculos INDIVIDUAL e as demais da seção 6.1, com o ensaio da seção 5.5. Depois: a delegação da gestão da equipe (escolha 2) e as telas de "A receber" e do detalhe limitado. **Pendência antes de publicar o lote:** rodar o levantamento dos gerentes afetados pela correção de Serviços (`docs/runbooks/consultas/impacto-servicos-gerente-somente-leitura.sql`) numa cópia restaurada de um backup novo; o resultado do backup de 26/11 não representa o piloto atual. Backup novo e acesso ao banco real dependem de autorização.
+- **Próximo passo concreto:** o responsável testa o PR #169 na versão local (`teste-autorizacao-pontual`) e revisa o PR; aprovado, mesclar com o CI verde no head final. Antes de publicar, acrescentar ao roteiro de publicação a contagem de vínculos INDIVIDUAL e as demais da seção 6.1, com o ensaio da seção 5.5. Depois: a delegação da gestão da equipe (escolha 2) e as telas de "A receber" e do detalhe limitado. **Pendência antes de publicar o lote:** rodar o levantamento dos gerentes afetados pela correção de Serviços (`docs/runbooks/consultas/impacto-servicos-gerente-somente-leitura.sql`) numa cópia restaurada de um backup novo; o resultado do backup de 26/11 não representa o piloto atual. Backup novo e acesso ao banco real dependem de autorização.
 - **Só neste computador:** as versões locais de teste em `%USERPROFILE%\AgendaCloud-operacoes\teste-equipe-individual` (#168) e `teste-autorizacao-pontual` (etapa 4), cada uma com o próprio PostgreSQL descartável e as contas fictícias; a worktree `C:/wt/autorizacao` (`npm ci` próprio nos dois projetos); as worktrees `C:/wt/perm-impressao`, `C:/wt/servicos-confirmacao` (junções de `node_modules` para `C:/wt/vendas-pr4`), `C:/wt/enum-permission`, `C:/wt/perm-modelo`, `C:/wt/perm-avaliacao`, `C:/wt/perm-bloco2` e `C:/wt/equipe-dono` (esta com `npm ci` próprio nos dois projetos), as saídas do ensaio e do levantamento em `%USERPROFILE%\AgendaCloud-operacoes` e os backups. O cluster descartável desta rodada fica no scratchpad da sessão e se perde com ele.
