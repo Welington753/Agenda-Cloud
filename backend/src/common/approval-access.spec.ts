@@ -109,4 +109,21 @@ describe('limite de tentativas', () => {
     expect(t.bloqueado(['executor:t:m9', 'autorizador:t:m3'], 12)).toBe(false);
     expect(t.bloqueado(chaves, 1011)).toBe(false);
   });
+
+  it('a reserva conta antes da senha: pedidos em paralelo não passam do limite, e só a aceita sai da conta', () => {
+    const t = new ApprovalAttempts(5, 1000);
+    const chaves = ['executor:t:m1', 'autorizador:t:m2'];
+    // Cinco conferências em andamento ao mesmo tempo, nenhuma concluída.
+    const emAndamento = [0, 1, 2, 3, 4].map((i) => t.reservar(chaves, i));
+    expect(emAndamento.every((l) => typeof l === 'function')).toBe(true);
+    expect(t.reservar(chaves, 5)).toBeNull();
+    // Uma delas é aceita: libera uma vaga; as outras continuam contando.
+    emAndamento[2]!();
+    const outra = t.reservar(chaves, 6);
+    expect(outra).not.toBeNull();
+    expect(t.reservar(chaves, 7)).toBeNull();
+    // Desfazer duas vezes não apaga a reserva de outra tentativa.
+    emAndamento[2]!();
+    expect(t.bloqueado(chaves, 8)).toBe(true);
+  });
 });

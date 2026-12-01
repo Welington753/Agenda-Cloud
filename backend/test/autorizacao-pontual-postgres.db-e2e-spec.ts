@@ -9,7 +9,7 @@
 // (`pilot-team-manager-check` lista só os primeiros estabelecimentos com
 // gerente ativo).
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { DataSource } from 'typeorm';
+import type { DataSource, QueryRunner } from 'typeorm';
 import { tentativasDeAutorizacao } from '../src/approvals/approval-attempts.js';
 import { ApprovalsService } from '../src/approvals/approvals.service.js';
 import { sessionAreas } from '../src/auth/session-areas.js';
@@ -18,7 +18,17 @@ import { EstablishmentRole } from '../src/entities/enums/establishment-role.enum
 import { PaymentsService } from '../src/payments/payments.service.js';
 import { IndividualAccessService } from '../src/team/individual-access.service.js';
 import { TeamService } from '../src/team/team.service.js';
-import { abrirBanco, codigoDe, novaChave, novoId, statusDe, urlDoBancoDescartavel, type Estabelecimento, type Pessoa } from './support/estoque.js';
+import {
+  abrirBanco,
+  codigoDe,
+  novaChave,
+  novoId,
+  statusDe,
+  urlDoBancoDescartavel,
+  type ErroHttp,
+  type Estabelecimento,
+  type Pessoa,
+} from './support/estoque.js';
 import { apoioDeVendas } from './support/vendas.js';
 
 const url = urlDoBancoDescartavel();
@@ -27,6 +37,7 @@ const SENHA_DO_GIL = 'senha-ficticia-gil-1';
 const SENHA_DA_BIA = 'senha-ficticia-bia-1';
 const SENHA_DO_DONO = 'senha-ficticia-dono-1';
 const SENHA_DA_VIZINHA = 'senha-ficticia-vizinha-1';
+const SENHA_DA_DUDA = 'senha-ficticia-duda-1';
 
 describe.skipIf(!url)('autorização pontual pelos serviços reais', () => {
   let db: DataSource;
@@ -74,6 +85,42 @@ describe.skipIf(!url)('autorização pontual pelos serviços reais', () => {
   const sessoes = async (userId: string) => Number((await v.q<{ n: string }>(`SELECT count(*)::text AS n FROM sessions WHERE user_id = $1`, [userId]))[0].n);
   const auditoria = async (tenantId: string, action: string) =>
     v.q<{ new_data: Record<string, unknown> }>(`SELECT new_data FROM audit_logs WHERE tenant_id = $1 AND action = $2 ORDER BY occurred_at`, [tenantId, action]);
+
+  /** Espera a operação parar na trava do autorizador (passo 2, `FOR SHARE OF m, u`). */
+  async function esperarNaTrava() {
+    for (let i = 0; i < 200; i++) {
+      const [r] = await v.q<{ n: number }>(
+        `SELECT count(*)::int AS n FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FOR SHARE OF m%'`,
+      );
+      if (r.n > 0) return;
+      await new Promise((ok) => setTimeout(ok, 25));
+    }
+    throw new Error('a operação não esperou pela trava do autorizador');
+  }
+
+  /** Roda a operação com uma mudança do autorizador em andamento noutra
+   * transação (como a tela de equipe ou o bloqueio da conta fazem) e termina
+   * essa mudança só depois que a operação parou na trava. */
+  async function comMudancaEmAndamento(mudar: (qr: QueryRunner) => Promise<unknown>, fim: 'commit' | 'rollback', operacao: () => Promise<unknown>) {
+    const qr = db.createQueryRunner();
+    await qr.connect();
+    try {
+      await qr.startTransaction();
+      await mudar(qr);
+      const resultado = operacao().then(
+        () => 'GRAVADO',
+        (e: ErroHttp) => e.getResponse?.()?.code ?? String(e),
+      );
+      await esperarNaTrava();
+      if (fim === 'commit') await qr.commitTransaction();
+      else await qr.rollbackTransaction();
+      return await resultado;
+    } finally {
+      if (qr.isTransactionActive) await qr.rollbackTransaction();
+      await qr.release();
+    }
+  }
 
   beforeAll(async () => {
     db = await abrirBanco(url!);
@@ -325,6 +372,58 @@ describe.skipIf(!url)('autorização pontual pelos serviços reais', () => {
     expect(
       await statusDe(v.vendas.cancel(carla.userId, 'sem-sessao', est.tenantId, daVizinha.id, { reason: 'Teste', approval: aprovacao(est.dono, SENHA_DO_DONO) })),
     ).toBe(404);
+  });
+
+  it('limite de tentativas com pedidos em paralelo: só cinco conferem a senha; trocar a chave do pedido ou a operação não reabre', async () => {
+    const s = await vender(carla);
+    const codigos = await Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        codigoDe(
+          v.vendas.cancel(carla.userId, 'sem-sessao', est.tenantId, s.id, {
+            reason: 'Cliente desistiu',
+            approval: aprovacao(est.dono, `senha-errada-${i}00`),
+          }),
+        ),
+      ),
+    );
+    expect(codigos.filter((c) => c === 'AUTORIZACAO_INVALIDA')).toHaveLength(5);
+    expect(codigos.filter((c) => c === 'AUTORIZACAO_BLOQUEADA')).toHaveLength(3);
+    // Outra operação, com chave de pedido nova e a senha certa: continua bloqueada para quem executa.
+    const itemCaro = await v.item(produto, 1_000, 2_500);
+    expect(await codigoDe(v.vender(est, carla, [itemCaro], { requestKey: novaChave(), approval: aprovacao(est.dono, SENHA_DO_DONO) }))).toBe(
+      'AUTORIZACAO_BLOQUEADA',
+    );
+    expect(await venda(s.id)).toMatchObject({ status: 'ATIVA', cancel_approved_by_user_id: null });
+  });
+
+  it('retirada do autorizar ou bloqueio da conta em andamento: a operação espera a trava do autorizador e é recusada', async () => {
+    const duda = await criar('Duda', SENHA_DA_DUDA, ['VENDAS_CANCELAR', 'VENDAS_VISUALIZAR', 'VENDAS_CANCELAR_AUTORIZAR']);
+    const cancelar = (saleId: string) => () =>
+      v.vendas.cancel(carla.userId, 'sem-sessao', est.tenantId, saleId, { reason: 'Cliente desistiu', approval: aprovacao(duda, SENHA_DA_DUDA) });
+    const retirarAutorizar = async (qr: QueryRunner) => {
+      await qr.query(`SELECT id FROM memberships WHERE id = $1 FOR UPDATE`, [duda.membershipId]);
+      await qr.query(`DELETE FROM membership_permission_overrides WHERE membership_id = $1 AND permission = 'VENDAS_CANCELAR_AUTORIZAR'`, [
+        duda.membershipId,
+      ]);
+    };
+
+    // A conta de quem autoriza é bloqueada enquanto a operação está em curso.
+    const s1 = await vender(carla);
+    expect(await comMudancaEmAndamento((qr) => qr.query(`UPDATE users SET status = 'SUSPENDED' WHERE id = $1`, [duda.userId]), 'commit', cancelar(s1.id))).toBe(
+      'AUTORIZACAO_INVALIDA',
+    );
+    expect(await venda(s1.id)).toMatchObject({ status: 'ATIVA', cancel_approved_by_user_id: null });
+    await v.q(`UPDATE users SET status = 'ACTIVE' WHERE id = $1`, [duda.userId]);
+
+    // A retirada desiste (rollback): a operação segue, com Duda como autorizadora.
+    const s2 = await vender(carla);
+    expect(await comMudancaEmAndamento(retirarAutorizar, 'rollback', cancelar(s2.id))).toBe('GRAVADO');
+    expect(await venda(s2.id)).toMatchObject({ status: 'CANCELADA', cancel_approved_by_user_id: duda.userId });
+
+    // A retirada do autorizar é gravada enquanto a operação espera: recusada.
+    const s3 = await vender(carla);
+    expect(await comMudancaEmAndamento(retirarAutorizar, 'commit', cancelar(s3.id))).toBe('AUTORIZACAO_INVALIDA');
+    expect(await venda(s3.id)).toMatchObject({ status: 'ATIVA', cancel_approved_by_user_id: null });
   });
 
   it('o banco recusa autorizador igual a quem executou e autorizador gravado fora da transição', async () => {

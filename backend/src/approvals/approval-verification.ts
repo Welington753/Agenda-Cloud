@@ -7,7 +7,9 @@
 // 1. FORA DA TRANSAÇÃO (`verificarAutorizador`), antes de qualquer trava,
 //    para o Argon2 não segurar linha travada:
 //    - limite de tentativas por quem executa e por quem foi indicado
-//      (approval-attempts.ts), conferido antes da senha;
+//      (approval-attempts.ts), conferido antes da senha; a tentativa já conta
+//      como recusa nesse mesmo passo e só sai se for aceita, para pedidos em
+//      paralelo não passarem todos antes da primeira recusa ser contada;
 //    - o vínculo indicado, buscado SÓ no estabelecimento da operação;
 //    - a senha, sempre com Argon2id (com o hash fictício quando não há
 //      credencial, como o login: o tempo não revela nada);
@@ -16,9 +18,10 @@
 //    Qualquer recusa responde o MESMO 403 `AUTORIZACAO_INVALIDA`, sem dizer o
 //    motivo, e conta uma tentativa.
 // 2. NA TRANSAÇÃO DA OPERAÇÃO (`confirmarAutorizadorNaTransacao`), depois de
-//    travar o registro: relê o vínculo do autorizador com `FOR SHARE` (a
-//    edição do acesso trava o vínculo com `FOR UPDATE`, então uma retirada
-//    simultânea espera ou é vista) e confere de novo. Se a permissão saiu
+//    travar o registro: relê o vínculo E a conta do autorizador com
+//    `FOR SHARE` (a edição do acesso e a suspensão do vínculo travam ou
+//    alteram o vínculo, e o bloqueio da conta altera a linha de `users`; uma
+//    retirada simultânea espera ou é vista) e confere de novo. Se a permissão saiu
 //    entre os dois passos, a operação é recusada.
 //
 // Nada de sessão para o autorizador: nenhuma sessão é criada, nenhuma senha
@@ -120,8 +123,9 @@ export async function verificarAutorizador(
   now: Date = new Date(),
 ): Promise<VerifiedApprover> {
   const chaves = chavesDaTentativa(ctx.tenantId, ctx.executor.membershipId, approval.approverMembershipId);
-  const agora = now.getTime();
-  if (tentativasDeAutorizacao.bloqueado(chaves, agora)) throw autorizacaoBloqueada();
+  // A tentativa conta desde já (reserva); só uma autorização aceita a desfaz.
+  const liberar = tentativasDeAutorizacao.reservar(chaves, now.getTime());
+  if (!liberar) throw autorizacaoBloqueada();
 
   const [v] = linhasDe<VinculoDoAutorizador & { password_hash: string | null; algorithm: string | null }>(
     await manager.query(
@@ -136,22 +140,20 @@ export async function verificarAutorizador(
   const real = !!v && v.algorithm === CREDENTIAL_ALGORITHM && !!v.password_hash;
   const confere = await verifyPassword(real ? v.password_hash! : DUMMY_PASSWORD_HASH, approval.password);
   const valido = real && confere && (await podeAutorizar(manager, ctx.tenantId, v, ctx));
-  if (!valido) {
-    tentativasDeAutorizacao.registrarFalha(chaves, agora);
-    throw autorizacaoInvalida();
-  }
+  if (!valido) throw autorizacaoInvalida();
+  liberar();
   return { userId: v.user_id, membershipId: v.id, name: v.name };
 }
 
 /** Passo 2: na transação da operação, depois de travar o registro, relê o
- * autorizador (`FOR SHARE`) e confere de novo. */
+ * autorizador, vínculo e conta (`FOR SHARE`), e confere de novo. */
 export async function confirmarAutorizadorNaTransacao(
   tx: EntityManager,
   ctx: ApprovalContext,
   aprovado: VerifiedApprover,
 ): Promise<void> {
   const [v] = linhasDe<VinculoDoAutorizador>(
-    await tx.query(`${SELECT_VINCULO} WHERE m.tenant_id = $1 AND m.id = $2 FOR SHARE OF m`, [ctx.tenantId, aprovado.membershipId]),
+    await tx.query(`${SELECT_VINCULO} WHERE m.tenant_id = $1 AND m.id = $2 FOR SHARE OF m, u`, [ctx.tenantId, aprovado.membershipId]),
   );
   if (!v || v.user_id !== aprovado.userId || !(await podeAutorizar(tx, ctx.tenantId, v, ctx))) throw autorizacaoInvalida();
 }

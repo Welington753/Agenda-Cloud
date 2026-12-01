@@ -35,6 +35,27 @@ export class ApprovalAttempts {
     for (const c of chaves) this.falhas.set(c, [...this.recentes(c, agora), agora]);
   }
 
+  /** Reserva a tentativa ANTES de conferir a senha: ela já conta como
+   * recusa e só sai se a autorização for aceita (como o
+   * `skipSuccessfulRequests` do express-rate-limit, account-rate-limit.ts).
+   * Conferir e contar acontecem no mesmo passo síncrono, então pedidos em
+   * paralelo não passam todos pela conferência antes da primeira recusa ser
+   * contada. Devolve `null` quando já está bloqueado; senão, a função que
+   * desfaz a reserva. */
+  reservar(chaves: readonly string[], agora: number): (() => void) | null {
+    if (this.bloqueado(chaves, agora)) return null;
+    this.registrarFalha(chaves, agora);
+    return () => {
+      for (const c of chaves) {
+        const lista = this.falhas.get(c);
+        const i = lista?.indexOf(agora) ?? -1;
+        if (!lista || i < 0) continue;
+        lista.splice(i, 1);
+        if (!lista.length) this.falhas.delete(c);
+      }
+    };
+  }
+
   /** Zera as contagens (só os testes chamam, entre cenários). */
   limpar(): void {
     this.falhas.clear();
