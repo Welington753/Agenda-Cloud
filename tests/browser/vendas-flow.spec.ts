@@ -12,10 +12,12 @@
 //   "Recebido em atendimentos" no Início;
 // - estoque com VENDAS: baixa de venda sem "Estornar" e a saída por venda
 //   manual recusada com o aviso USE_VENDAS;
-// - recepcionista criada em Equipe e acessos (registrar e receber): só Vendas
+// - recepcionista do modelo anterior (registrar e receber; a tela só cria
+//   acessos individuais, então ela nasce pela rota antiga da API): só Vendas
 //   no menu, disponibilidade sem saldo numérico, sem alterar preço, sem
 //   cancelar nem estornar, sem consulta geral nem estoque pela API;
-// - gerente com "Cancelar vendas" (traz "Consultar todas as vendas"): vê todas,
+// - gerente do modelo anterior com "Cancelar vendas" e "Consultar todas as
+//   vendas": vê todas,
 //   sem nova venda, e não cancela venda recebida sem quem estorne;
 // - VENDAS retirado: a nova venda some (e a API recusa) e a manutenção segue:
 //   o dono estorna e cancela, a recepcionista consulta as próprias operações.
@@ -40,7 +42,7 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import type { Client } from "pg";
-import { API_DE_TESTE, conectarBancoDeTeste, criarContaDeTeste } from "./support/contas-de-teste";
+import { API_DE_TESTE, conectarBancoDeTeste, criarAcessoDoModeloAnterior, criarContaDeTeste } from "./support/contas-de-teste";
 import { entrarPeloFormulario, navConta, semRolagemHorizontal } from "./support/portal";
 
 const SENHA = "senha-do-dono-das-vendas-1";
@@ -406,39 +408,26 @@ test("vendas: dono, recepcionista, gerente e adicional retirado com a manutenç�
     await form.getByRole("button", { name: "Cancelar" }).click();
 
     // ------------------------------------------- equipe: recepcionista e gerente
-    const criarAcesso = async (perfil: RegExp, nome: string, login: string, senha: string, permissoes: string[]) => {
-      await page.goto("/conta/configuracoes/equipe");
-      await page.getByRole("main").getByRole("button", { name: "Criar acesso", exact: true }).click();
-      const formulario = page.getByTestId("criar-acesso");
-      await formulario.getByLabel(perfil).check();
-      if (perfil.source.includes("Gerente")) {
-        await formulario.getByLabel("Profissional vinculado").selectOption({ label: "Nenhum: não atende clientes" });
-      }
-      await formulario.getByLabel("Nome da pessoa").fill(nome);
-      await formulario.getByLabel("Login").fill(login);
-      for (const p of permissoes) await formulario.getByLabel(p, { exact: true }).check();
-      await formulario.getByLabel("Senha", { exact: true }).fill(senha);
-      await formulario.getByLabel("Confirmar senha").fill(senha);
-      return formulario;
-    };
     const loginRecepcao = `caixa@${marca}.loja`;
-    const formRecepcao = await criarAcesso(/^Recepcionista/, "Recepcionista Fictícia", loginRecepcao, SENHA_RECEPCAO, ["Registrar vendas", "Receber vendas"]);
-    // Só as três concessões da recepcionista; nada de agenda, estoque ou consulta geral.
-    await expect(formRecepcao.getByLabel("Profissional vinculado")).toHaveCount(0);
-    await expect(formRecepcao.getByLabel("Consultar todas as vendas", { exact: true })).toHaveCount(0);
-    await expect(formRecepcao.getByLabel("Alterar o preço numa venda nova", { exact: true })).not.toBeChecked();
-    await expect(formRecepcao.getByTestId("limites-recepcionista")).toBeVisible();
-    await formRecepcao.getByRole("button", { name: "Criar acesso" }).click();
-    await confirmarSenhaSePedir(page, SENHA);
-    await page.getByTestId("acesso-criado").getByRole("button", { name: "Concluir" }).click();
-    await expect(page.getByTestId("acesso-equipe").filter({ hasText: "Recepcionista Fictícia" }).getByTestId("perfil-acesso")).toHaveText("Recepcionista");
-
+    await criarAcessoDoModeloAnterior(page.request, loja.tenantId, SENHA, {
+      role: "RECEPCIONISTA",
+      name: "Recepcionista Fictícia",
+      username: loginRecepcao,
+      password: SENHA_RECEPCAO,
+      permissions: ["VENDAS_REGISTRAR", "VENDAS_RECEBER"],
+    });
     const loginGerente = `gerente@${marca}.loja`;
-    const formGerente = await criarAcesso(/^Gerente/, "Gerente Fictício das Vendas", loginGerente, SENHA_GERENTE, ["Cancelar vendas"]);
-    await expect(formGerente.getByLabel("Consultar todas as vendas", { exact: true })).toBeChecked();
-    await formGerente.getByRole("button", { name: "Criar acesso" }).click();
-    await confirmarSenhaSePedir(page, SENHA);
-    await page.getByTestId("acesso-criado").getByRole("button", { name: "Concluir" }).click();
+    await criarAcessoDoModeloAnterior(page.request, loja.tenantId, SENHA, {
+      role: "GERENTE",
+      name: "Gerente Fictício das Vendas",
+      username: loginGerente,
+      password: SENHA_GERENTE,
+      permissions: ["VENDAS_VISUALIZAR", "VENDAS_CANCELAR"],
+    });
+    // A lista do dono mostra os dois com o perfil de antes.
+    await page.goto("/conta/configuracoes/equipe");
+    await expect(page.getByTestId("acesso-equipe").filter({ hasText: "Recepcionista Fictícia" }).getByTestId("perfil-acesso")).toHaveText("Recepcionista");
+    await expect(page.getByTestId("acesso-equipe").filter({ hasText: "Gerente Fictício das Vendas" }).getByTestId("perfil-acesso")).toHaveText("Gerente");
 
     // ------------------------------------------- recepcionista
     const r = await novaPagina(browser);

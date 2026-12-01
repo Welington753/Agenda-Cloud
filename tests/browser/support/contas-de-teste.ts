@@ -172,3 +172,32 @@ export async function garantirPrecoBaseModular(db: Client, gravadoPor: string, c
     [centavos, gravadoPor],
   );
 }
+
+/** Acesso do MODELO ANTERIOR (perfil Profissional, Gerente ou Recepcionista),
+ * como os que já existem nos estabelecimentos. A tela do dono só cria acessos
+ * com permissões individuais; a rota antiga continua na API e aqui monta o
+ * cenário das suítes que conferem a consulta e a manutenção desses acessos.
+ * Confirma a senha do dono antes (a rota exige senha recente). */
+export async function criarAcessoDoModeloAnterior(
+  api: APIRequestContext,
+  tenantId: string,
+  senhaDoDono: string,
+  dados: {
+    role: "PROFISSIONAL" | "GERENTE" | "RECEPCIONISTA";
+    name: string;
+    username: string;
+    password: string;
+    professionalId?: string | null;
+    permissions: string[];
+  },
+): Promise<{ membershipId: string; userId: string }> {
+  const reauth = await api.post(`${API_DE_TESTE}/platform/reauth`, { data: { password: senhaDoDono } });
+  expect(reauth.status(), await reauth.text()).toBe(204);
+  const r = await api.post(`${API_DE_TESTE}/tenants/${tenantId}/team/staff-accounts`, {
+    data: { requestKey: randomUUID().replaceAll("-", ""), professionalId: dados.professionalId ?? null, ...dados },
+  });
+  expect(r.status(), await r.text()).toBe(200);
+  const corpo = (await r.json()) as { membershipId: string; userId: string; temporaryPassword: string | null };
+  expect(corpo.temporaryPassword).toBeNull();
+  return { membershipId: corpo.membershipId, userId: corpo.userId };
+}

@@ -2,10 +2,11 @@
 // e-mail, de ponta a ponta pela tela, contra o backend real e o PostgreSQL
 // DESCARTÁVEL. Nada é enviado: este fluxo não usa e-mail.
 //
-// 1. O dono cria, em Configurações → Equipe e acessos → "Criar acesso", o
-//    acesso da profissional (perfil, login com aparência de e-mail, senha e
-//    confirmação com mostrar/ocultar, permissão). A senha não volta em
-//    lugar nenhum.
+// 1. O dono cria, em Configurações → Equipe e acessos → "Criar acesso" na
+//    linha da profissional sem acesso, o acesso dela com permissões
+//    individuais (profissional já escolhido, login com aparência de e-mail,
+//    senha e confirmação com mostrar/ocultar, a própria agenda e "iniciar").
+//    A senha não volta em lugar nenhum.
 // 2. A funcionária entra com o login e essa senha direto na própria agenda,
 //    sem troca obrigatória, e vê o link público do estabelecimento.
 // 3. O mesmo login não serve para outra pessoa, nem o e-mail de outra conta.
@@ -19,7 +20,7 @@
 // por 15 minutos por IP).
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { API_DE_TESTE, criarContaDeTeste } from "./support/contas-de-teste";
+import { API_DE_TESTE, conectarBancoDeTeste, criarContaDeTeste } from "./support/contas-de-teste";
 
 const SENHA_DONO = "senha-do-dono-usuarios-1";
 const SENHA_DEFINIDA = "senha-definida-pela-dona-1";
@@ -70,6 +71,24 @@ async function novaPagina(browser: Browser) {
   return { contexto, page: await contexto.newPage() };
 }
 
+/** O banco descartável é o mesmo da segunda passada do db-e2e no CI, e o
+ * levantamento de `pilot-team-manager-check` lista só os primeiros
+ * estabelecimentos com gerente ativo. Todo acesso individual tem papel
+ * interno GERENTE: no fim (também quando o teste falha), os deste
+ * estabelecimento, e só deste, ficam suspensos. */
+const estabelecimentosDaSuite: string[] = [];
+test.afterEach(async () => {
+  if (!estabelecimentosDaSuite.length) return;
+  const db = await conectarBancoDeTeste();
+  try {
+    await db.query("UPDATE memberships SET status = 'SUSPENDED' WHERE tenant_id = ANY($1) AND role = 'GERENTE' AND status = 'ACTIVE'", [
+      estabelecimentosDaSuite,
+    ]);
+  } finally {
+    await db.end();
+  }
+});
+
 test("dono cria acesso com login e senha escolhida; entra sem troca; dono redefine; troca voluntária", async ({ page, browser }) => {
   test.setTimeout(180_000);
   const marca = `usuarios-${id()}`;
@@ -84,6 +103,7 @@ test("dono cria acesso com login e senha escolhida; entra sem troca; dono redefi
     password: SENHA_DONO,
   });
   const tenantId = dono.tenant.id;
+  estabelecimentosDaSuite.push(tenantId);
   for (const nome of ["Bia Souza", "Caio Lima"]) {
     const r = await page.request.post(`${API_DE_TESTE}/tenants/${tenantId}/professionals`, { data: { name: nome, serviceIds: [] } });
     expect(r.status(), await r.text()).toBe(201);
@@ -92,12 +112,15 @@ test("dono cria acesso com login e senha escolhida; entra sem troca; dono redefi
   // ------------------------------------------- 1. dono cria o acesso da Bia
   await page.goto("/conta/configuracoes/equipe");
   await page.getByTestId("profissional-sem-acesso").filter({ hasText: "Bia Souza" }).getByRole("button", { name: /Criar acesso/ }).click();
-  const formulario = page.getByTestId("criar-acesso");
-  await expect(formulario.getByLabel("Profissional vinculado")).toHaveValue(/.+/);
+  const formulario = page.getByTestId("criar-acesso-individual");
+  await expect(formulario.getByLabel("Profissional da Agenda (opcional)")).toHaveValue(/.+/);
+  await expect(formulario.getByLabel("Nome da pessoa")).toHaveValue("Bia Souza");
   await expect(formulario.getByLabel("Login")).toHaveValue("bia.souza");
   await formulario.getByLabel("Login").fill(usuario);
-  await formulario.getByLabel("Iniciar os próprios atendimentos").check();
-  await expect(formulario.getByTestId("resumo-permissoes")).toContainText("iniciar os próprios atendimentos");
+  // "Iniciar" traz junto, travada, a própria agenda.
+  await formulario.getByTestId("individual-ATENDIMENTO_PROPRIO_INICIAR").getByRole("checkbox").check();
+  await expect(formulario.getByTestId("individual-ATENDIMENTO_PROPRIO_VER").getByRole("checkbox")).toBeChecked();
+  await expect(formulario.getByTestId("resumo-individual")).toContainText("iniciar os próprios atendimentos");
   // Sem senha (ou curta, ou diferente da confirmação), não envia.
   const criar = formulario.getByRole("button", { name: "Criar acesso" });
   await expect(criar).toBeDisabled();
@@ -118,7 +141,7 @@ test("dono cria acesso com login e senha escolhida; entra sem troca; dono redefi
   await expect(senha).toHaveAttribute("type", "password");
   await capturar(page, "criar-acesso");
   const [resposta] = await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith("/team/staff-accounts") && r.request().method() === "POST" && r.status() === 200),
+    page.waitForResponse((r) => r.url().endsWith("/team/individual-accounts") && r.request().method() === "POST" && r.status() === 200),
     (async () => {
       await criar.click();
       await confirmarSenhaSePedir(page, SENHA_DONO);
@@ -126,8 +149,8 @@ test("dono cria acesso com login e senha escolhida; entra sem troca; dono redefi
   ]);
   // A senha escolhida nunca volta na resposta.
   expect(await resposta.text()).not.toContain(SENHA_DEFINIDA);
-  expect(await resposta.json()).toMatchObject({ created: true, username: usuario, temporaryPassword: null });
-  const criado = page.getByTestId("acesso-criado");
+  expect(await resposta.json()).toMatchObject({ created: true, username: usuario });
+  const criado = page.getByTestId("acesso-individual-criado");
   await expect(criado.getByTestId("acesso-criado-usuario")).toHaveText(usuario);
   await expect(criado).toContainText("sem precisar trocar");
   await expect(page.getByTestId("senha-temporaria")).toHaveCount(0);
@@ -137,21 +160,22 @@ test("dono cria acesso com login e senha escolhida; entra sem troca; dono redefi
   const bia = page.getByTestId("acesso-equipe").filter({ hasText: "Bia Souza" });
   await expect(bia).toContainText(`login ${usuario}`);
   await expect(bia.getByTestId("situacao-acesso")).toHaveText("Acesso ativo");
-  await expect(bia.getByTestId("perfil-acesso")).toHaveText("Profissional");
+  await expect(bia.getByTestId("modelo-individual")).toBeVisible();
+  await expect(bia.getByTestId("cargo-acesso")).toHaveText("Sem cargo");
   await expect(bia.getByTestId("profissional-vinculado")).toHaveText("Bia Souza");
   await page.reload();
   await expect(page.getByRole("main")).not.toContainText(SENHA_DEFINIDA);
 
   // O mesmo login não serve para o Caio, nem o e-mail real da dona.
   await page.getByTestId("profissional-sem-acesso").filter({ hasText: "Caio Lima" }).getByRole("button", { name: /Criar acesso/ }).click();
-  const caio = page.getByTestId("criar-acesso");
+  const caio = page.getByTestId("criar-acesso-individual");
   await caio.getByLabel("Senha", { exact: true }).fill("senha-do-caio-123");
   await caio.getByLabel("Confirmar senha").fill("senha-do-caio-123");
   for (const emUso of [usuario.toUpperCase(), `${marca}-dona@example.test`]) {
     await caio.getByLabel("Login").fill(emUso);
     await caio.getByRole("button", { name: "Criar acesso" }).click();
     await confirmarSenhaSePedir(page, SENHA_DONO);
-    await expect(caio.getByTestId("erro-criar-acesso")).toContainText("já está em uso");
+    await expect(caio.getByTestId("erro-criar-individual")).toContainText("já está em uso");
   }
   await caio.getByRole("button", { name: "Cancelar" }).click();
 

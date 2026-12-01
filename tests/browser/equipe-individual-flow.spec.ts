@@ -2,26 +2,32 @@
 // contra o backend real e o PostgreSQL DESCARTÁVEL
 // (docs/plans/permissoes-individuais.md, etapa 3, bloco 3).
 //
-// 1. O dono cria o acesso de Carla (cargo livre "Caixa", sem profissional da
-//    Agenda) com login e a senha que ele escolhe, marcando na matriz: busca,
-//    dependência trazida junto e travada, sugestão que não se marca sozinha,
-//    própria agenda bloqueada sem profissional. O vínculo nasce INDIVIDUAL,
-//    com as linhas exatamente iguais ao conjunto marcado.
-// 2. Carla entra com a senha, sem troca obrigatória: o menu mostra só o que foi
-//    concedido; páginas não concedidas pelo endereço levam para fora delas; a
-//    API recusa o resto.
+// 1. "Criar acesso" é a única ação de criação da tela, sem perfil pronto e sem
+//    o papel interno à vista. O dono cria o acesso de Carla (cargo livre
+//    "Caixa", sem profissional da Agenda) com login e a senha que ele escolhe,
+//    marcando na matriz: busca, dependência trazida junto e travada, sugestão
+//    que não se marca sozinha, própria agenda bloqueada sem profissional. O
+//    vínculo nasce INDIVIDUAL, com as linhas exatamente iguais ao conjunto
+//    marcado.
+// 2. Carla entra pelo CELULAR, com a senha, sem troca obrigatória: o menu
+//    mostra só o que foi concedido; ela lança uma entrada de estoque (o
+//    permitido); "Novo produto" não aparece e a API recusa o cadastro, as
+//    páginas não concedidas pelo endereço levam para fora delas e a API recusa
+//    o resto. O Perfil não a chama de "Gerente".
 // 3. O dono retira o estoque e troca o cargo: a tela mostra o que sai; a
-//    retirada vale na próxima requisição de Carla, com a sessão aberta.
+//    retirada vale na próxima requisição de Carla, com a sessão aberta, e a
+//    tela de movimentações deixa de abrir para ela.
 // 4. Versão esperada: outra tela muda o acesso enquanto o dono edita; salvar
 //    recebe a recusa e nada é gravado.
-// 5. Conversão: um acesso do modelo anterior (perfil Profissional) mostra o
-//    que vale hoje e só passa para as permissões individuais com a confirmação
-//    explícita do dono.
-// 6. Sem rolagem horizontal em 1280, 390 e 360 px, claro e escuro.
+// 5. Conversão: um acesso do modelo anterior (perfil Profissional, criado pela
+//    rota antiga, que não tem mais tela) mostra o que vale hoje e só passa
+//    para as permissões individuais com a confirmação explícita do dono.
+// 6. Sem rolagem horizontal em 1280, 390 e 360 px, claro e escuro, com
+//    capturas do computador e do celular.
 //
 // Invocação própria (`npm run test:browser:equipe-individual`): 1 aceite de
 // convite e 1 login.
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { devices, expect, test, type Browser, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { API_DE_TESTE, conectarBancoDeTeste, criarContaDeTeste } from "./support/contas-de-teste";
 
@@ -29,18 +35,28 @@ const SENHA_DONO = "senha-do-dono-individual-1";
 const SENHA_CARLA = "senha-da-carla-caixa-1";
 const SENHA_BRUNO = "senha-do-bruno-legado-1";
 const id = () => randomUUID().replaceAll("-", "").slice(0, 10);
+const chave = () => randomUUID().replaceAll("-", "");
 
-async function semRolagemHorizontal(page: Page) {
+/** Sem rolagem horizontal em 1280, 390 e 360 px, claro e escuro. Guarda a
+ * tela do computador (1280, claro) e a do celular (390, escuro) com o nome
+ * do passo. */
+async function semRolagemHorizontal(page: Page, nome: string) {
+  const original = page.viewportSize();
   for (const tema of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: tema });
     for (const width of [1280, 390, 360]) {
       await page.setViewportSize({ width, height: 844 });
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${tema} ${width}`).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${nome} ${tema} ${width}`).toBe(true);
+      if (tema === "light" && width === 1280) {
+        await page.screenshot({ path: test.info().outputPath(`${nome}-computador.png`), fullPage: true });
+      }
+      if (tema === "dark" && width === 390) {
+        await page.screenshot({ path: test.info().outputPath(`${nome}-celular.png`), fullPage: true });
+      }
     }
   }
-  await page.screenshot({ path: test.info().outputPath("tela-dark-360.png"), fullPage: true });
   await page.emulateMedia({ colorScheme: "light" });
-  await page.setViewportSize({ width: 1280, height: 844 });
+  await page.setViewportSize(original ?? { width: 1280, height: 844 });
 }
 
 /** O pedido de senha só aparece depois da resposta do servidor (403
@@ -57,16 +73,17 @@ async function confirmarSenhaSePedir(page: Page, senha: string) {
   }
 }
 
-async function novaPagina(browser: Browser) {
-  const contexto = await browser.newContext();
+/** Contexto de celular (tela pequena, toque), como no aparelho da funcionária. */
+async function celular(browser: Browser) {
+  const contexto = await browser.newContext({ ...devices["Pixel 7"] });
   return { contexto, page: await contexto.newPage() };
 }
 
-test("dono cria acesso individual com cargo livre; funcionária vê e faz só o concedido; edição, versão e conversão", async ({
+test("dono cria acesso individual com cargo livre; funcionária no celular faz só o concedido; retirada, versão e conversão", async ({
   page,
   browser,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   const marca = `indiv-${id()}`;
   const loginCarla = `carla@${marca}`;
   const db = await conectarBancoDeTeste();
@@ -94,15 +111,44 @@ test("dono cria acesso individual com cargo livre; funcionária vê e faz só o 
         recurso,
       ]);
     }
-    const prof = await page.request.post(`${API_DE_TESTE}/tenants/${tenantId}/professionals`, { data: { name: "Bruno Reis", serviceIds: [] } });
+    const base = `${API_DE_TESTE}/tenants/${tenantId}`;
+    const prof = await page.request.post(`${base}/professionals`, { data: { name: "Bruno Reis", serviceIds: [] } });
     expect(prof.status(), await prof.text()).toBe(201);
     const brunoProfId = ((await prof.json()) as { professional: { id: string } }).professional.id;
+    const categoria = await page.request.post(`${base}/stock/categories`, { data: { name: "Cabelo" } });
+    expect(categoria.status(), await categoria.text()).toBe(200);
+    const categoryId = ((await categoria.json()) as { id: string }).id;
+    const produtoNovo = (name: string) => ({
+      requestKey: chave(),
+      name,
+      description: null,
+      internalCode: null,
+      categoryId,
+      purpose: "VENDA",
+      unit: "UN",
+      minQuantityMilli: 1000,
+      initialQuantityMilli: 5000,
+      salePriceCents: 2500,
+    });
+    const shampoo = await page.request.post(`${base}/stock/products`, { data: produtoNovo("Shampoo neutro") });
+    expect(shampoo.status(), await shampoo.text()).toBe(200);
+    const shampooId = ((await shampoo.json()) as { product: { id: string } }).product.id;
+    const saldoDoShampoo = async () =>
+      Number((await db.query("SELECT balance_milli FROM stock_products WHERE id = $1", [shampooId])).rows[0].balance_milli);
 
     // ---------------------------------------- 1. o dono cria o acesso de Carla
     await page.goto("/conta/configuracoes/equipe");
     await expect(main.getByRole("heading", { name: "Equipe e acessos" })).toBeVisible();
-    await main.getByRole("button", { name: "Criar acesso com permissões individuais" }).click();
+    // Uma ação só de criação; a forma antiga, por perfil, não existe mais.
+    await expect(main.getByRole("button", { name: /^Criar acesso/ })).toHaveCount(2); // a geral e a do Bruno, sem acesso
+    await expect(main.getByRole("button", { name: /permissões individuais/ })).toHaveCount(0);
+    await main.getByRole("button", { name: "Criar acesso", exact: true }).click();
     const form = page.getByTestId("criar-acesso-individual");
+    await expect(form.getByRole("heading", { name: "Criar acesso" })).toBeVisible();
+    // Sem perfil pronto e sem o papel interno: o cargo é livre e opcional.
+    await expect(form.getByRole("radio")).toHaveCount(0);
+    await expect(form.getByText(/Gerente|Recepcionista/)).toHaveCount(0);
+    await expect(form.getByTestId("cargo-individual")).not.toHaveAttribute("required", "");
     await form.getByLabel("Nome da pessoa").fill("Carla Souza");
     await form.getByTestId("cargo-individual").fill("Caixa");
     await form.getByLabel("Login").fill(loginCarla);
@@ -113,6 +159,10 @@ test("dono cria acesso individual com cargo livre; funcionária vê e faz só o 
     // Sem profissional ligado, a própria agenda fica bloqueada, com o motivo.
     await expect(caixa("ATENDIMENTO_PROPRIO_VER")).toBeDisabled();
     await expect(form.getByTestId("individual-ATENDIMENTO_PROPRIO_VER")).toContainText("Exige um profissional da Agenda");
+    // O que não existe nesta versão não aparece para marcar.
+    for (const fora of ["EQUIPE_GERENCIAR", "VENDAS_CANCELAR_AUTORIZAR", "ESTOQUE_GERENCIAR"]) {
+      await expect(form.getByTestId(`individual-${fora}`)).toHaveCount(0);
+    }
     // Busca filtra a matriz.
     await form.getByTestId("busca-permissao").fill("estoque");
     await expect(form.getByTestId("individual-area-VENDAS")).toHaveCount(0);
@@ -133,7 +183,7 @@ test("dono cria acesso individual com cargo livre; funcionária vê e faz só o 
     await expect(resumo).toContainText("Estoque: ver estoque; lançar entradas e saídas");
     await expect(resumo).toContainText("Vendas: registrar vendas; receber as próprias vendas");
     await expect(resumo).not.toContainText("cancelar");
-    await semRolagemHorizontal(page);
+    await semRolagemHorizontal(page, "1-dono-criar-acesso");
 
     await form.getByRole("button", { name: "Criar acesso" }).click();
     await confirmarSenhaSePedir(page, SENHA_DONO);
@@ -143,8 +193,10 @@ test("dono cria acesso individual com cargo livre; funcionária vê e faz só o 
     const cartaoCarla = page.getByTestId("acesso-equipe").filter({ hasText: "Carla Souza" });
     await expect(cartaoCarla.getByTestId("cargo-acesso")).toHaveText("Caixa");
     await expect(cartaoCarla.getByTestId("modelo-individual")).toBeVisible();
+    await expect(cartaoCarla.getByTestId("perfil-acesso")).toHaveCount(0);
     await expect(cartaoCarla.getByTestId("permissoes-efetivas")).toContainText("Lançar entradas e saídas");
     await expect(page.getByTestId("vagas-equipe")).toHaveText("1 de 5 acessos utilizados");
+    await semRolagemHorizontal(page, "1-dono-acesso-criado");
     const [vinculo] = (
       await db.query(
         `SELECT m.id, m.access_model, m.job_title, m.role::text AS role, m.professional_id, u.must_change_password
@@ -173,8 +225,8 @@ test("dono cria acesso individual com cargo livre; funcionária vê e faz só o 
       "VENDAS_REGISTRAR:GRANTED",
     ]);
 
-    // ------------------------------------------------- 2. Carla entra
-    const c = await novaPagina(browser);
+    // ------------------------------------------- 2. Carla entra pelo celular
+    const c = await celular(browser);
     const cp = c.page;
     try {
       await cp.goto("/login");
@@ -191,13 +243,32 @@ test("dono cria acesso individual com cargo livre; funcionária vê e faz só o 
         "Conferência de estoque",
         "Configurações",
       ]);
-      await semRolagemHorizontal(cp);
+      await semRolagemHorizontal(cp, "2-funcionaria-vendas");
+
+      // O permitido: lançar uma entrada de estoque, pela tela.
+      await cp.goto("/conta/estoque/movimentacoes");
+      await cp.getByRole("button", { name: "Registrar movimentação" }).click();
+      const movimento = cp.getByTestId("painel-movimentacao");
+      await movimento.getByLabel("Produto").selectOption({ label: "Shampoo neutro (5 UN)" });
+      await movimento.getByLabel("Tipo").selectOption("ENTRADA_COMPRA");
+      await movimento.getByLabel(/^Quantidade/).fill("2");
+      await expect(movimento.getByTestId("previa-saldo")).toContainText("7 UN");
+      await semRolagemHorizontal(cp, "2-funcionaria-lanca-entrada");
+      await movimento.getByRole("button", { name: "Registrar", exact: true }).click();
+      await expect(movimento).toHaveCount(0);
+      await expect(cp.getByRole("table", { name: "Histórico de movimentações" }).locator("tbody tr").first()).toContainText("5 UN → 7 UN");
+      expect(await saldoDoShampoo()).toBe(7000);
+
+      // O bloqueado: cadastrar produto não aparece e a API recusa.
+      await cp.goto("/conta/estoque/produtos");
+      await expect(cp.getByRole("main")).toContainText("Shampoo neutro");
+      await expect(cp.getByRole("button", { name: "Novo produto" })).toHaveCount(0);
+      const api = cp.request;
+      expect((await api.post(`${base}/stock/products`, { data: produtoNovo("Produto da Carla") })).status()).toBe(403);
       for (const caminho of ["/conta/clientes", "/conta/agendamentos", "/conta/configuracoes/equipe", "/conta/visao-geral"]) {
         await cp.goto(caminho);
         await expect(cp, caminho).not.toHaveURL(new RegExp(`${caminho}$`));
       }
-      const api = cp.request;
-      const base = `${API_DE_TESTE}/tenants/${tenantId}`;
       for (const caminho of ["team", "consumers/page", "payments", "dashboard", "appointments?date=2026-12-01"]) {
         expect([403, 404], caminho).toContain((await api.get(`${base}/${caminho}`)).status());
       }
@@ -208,6 +279,10 @@ test("dono cria acesso individual com cargo livre; funcionária vê e faz só o 
         data: { expectedVersion: "0".repeat(24), jobTitle: "Dona", professionalId: null, granted: ["CONSUMIDORES_VISUALIZAR"] },
       });
       expect([403, 404]).toContain(tentativa.status());
+      // O papel interno não aparece para ela como cargo.
+      await cp.goto("/conta/configuracoes/perfil");
+      await expect(cp.getByTestId("perfil-acessos")).toContainText(`${marca} Loja · Equipe`);
+      await expect(cp.getByTestId("perfil-acessos")).not.toContainText("Gerente");
 
       // ------------------------- 3. o dono retira o estoque e troca o cargo
       await cartaoCarla.getByRole("button", { name: "Editar acesso" }).click();
@@ -216,6 +291,7 @@ test("dono cria acesso individual com cargo livre; funcionária vê e faz só o 
       await edicao.getByTestId("individual-ESTOQUE_MOVIMENTAR").getByRole("checkbox").uncheck();
       await edicao.getByTestId("individual-ESTOQUE_VISUALIZAR").getByRole("checkbox").uncheck();
       await expect(edicao.getByTestId("diferencas-individuais")).toContainText("Deixa de poder: ver estoque; lançar entradas e saídas");
+      await semRolagemHorizontal(page, "3-dono-retira-estoque");
       await edicao.getByRole("button", { name: "Salvar acesso" }).click();
       await confirmarSenhaSePedir(page, SENHA_DONO);
       await expect(cartaoCarla.getByTestId("cargo-acesso")).toHaveText("Caixa e vendas");
@@ -224,6 +300,12 @@ test("dono cria acesso individual com cargo livre; funcionária vê e faz só o 
       // Vale na próxima requisição de Carla, com a sessão aberta.
       expect((await api.get(`${base}/stock/products`)).status()).toBe(403);
       expect((await api.get(`${base}/sales/receivable`)).status()).toBe(200);
+      // Na tela, as movimentações deixam de abrir e somem do menu.
+      await cp.goto("/conta/estoque/movimentacoes");
+      await expect(cp).not.toHaveURL(/\/conta\/estoque\/movimentacoes$/);
+      await expect(nav.getByRole("link")).toHaveText(["Vendas", "Configurações"]);
+      await semRolagemHorizontal(cp, "3-funcionaria-sem-estoque");
+      expect(await saldoDoShampoo()).toBe(7000);
 
       // ------------------------------- 4. outra tela mudou o acesso
       await cartaoCarla.getByRole("button", { name: "Editar acesso" }).click();
@@ -239,7 +321,9 @@ test("dono cria acesso individual com cargo livre; funcionária vê e faz só o 
     }
 
     // -------------------------- 5. conversão de um acesso do modelo anterior
-    const legado = await page.request.post(`${API_DE_TESTE}/tenants/${tenantId}/team/staff-accounts`, {
+    // A criação por perfil não tem mais tela; a rota antiga continua na API e
+    // aqui só monta um acesso do modelo anterior, como os que já existem.
+    const legado = await page.request.post(`${base}/team/staff-accounts`, {
       data: {
         requestKey: id().padEnd(32, "0"),
         role: "PROFISSIONAL",
@@ -254,6 +338,8 @@ test("dono cria acesso individual com cargo livre; funcionária vê e faz só o 
     await page.getByRole("button", { name: "Atualizar" }).click();
     const cartaoBruno = page.getByTestId("acesso-equipe").filter({ hasText: "Bruno Reis" });
     await expect(cartaoBruno.getByTestId("perfil-acesso")).toHaveText("Profissional");
+    // A manutenção do modelo anterior continua no cartão.
+    await expect(cartaoBruno.getByRole("button", { name: "Editar permissões" })).toBeVisible();
     await cartaoBruno.getByRole("button", { name: "Passar para permissões individuais" }).click();
     const conversao = cartaoBruno.getByTestId("converter-acesso");
     await expect(conversao.getByTestId("acesso-de-hoje")).toContainText("Ver a própria agenda; Iniciar os próprios atendimentos");
@@ -261,6 +347,7 @@ test("dono cria acesso individual com cargo livre; funcionária vê e faz só o 
     await expect(conversao.getByTestId("cargo-individual")).toHaveValue("Profissional");
     await expect(conversao.getByRole("button", { name: "Confirmar conversão" })).toBeDisabled();
     await expect(conversao.getByTestId("diferencas-individuais")).toHaveText("Nenhuma permissão muda.");
+    await semRolagemHorizontal(page, "5-dono-conversao");
     await conversao.getByLabel(/Conferi o que vale hoje/).check();
     await conversao.getByRole("button", { name: "Confirmar conversão" }).click();
     await confirmarSenhaSePedir(page, SENHA_DONO);
@@ -268,11 +355,19 @@ test("dono cria acesso individual com cargo livre; funcionária vê e faz só o 
     await expect(cartaoBruno.getByTestId("cargo-acesso")).toHaveText("Profissional");
     const [bruno] = (
       await db.query(
-        `SELECT m.access_model, m.professional_id FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.username = $1`,
+        `SELECT m.id, m.access_model, m.professional_id FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.username = $1`,
         [`bruno@${marca}`],
       )
     ).rows;
-    expect(bruno).toEqual({ access_model: "INDIVIDUAL", professional_id: brunoProfId });
+    expect(bruno).toMatchObject({ access_model: "INDIVIDUAL", professional_id: brunoProfId });
+    // A rota antiga não devolve um acesso individual ao modelo anterior.
+    const volta = await page.request.put(`${base}/team/members/${bruno.id}/permissions`, {
+      data: { expectedGranted: [], granted: [] },
+    });
+    expect(volta.status()).toBe(409);
+    expect(((await volta.json()) as { code: string }).code).toBe("PERMISSOES_NO_MODELO_NOVO");
+    const [depois] = (await db.query(`SELECT access_model FROM memberships WHERE id = $1`, [bruno.id])).rows;
+    expect(depois.access_model).toBe("INDIVIDUAL");
   } finally {
     try {
       if (estabelecimento) {

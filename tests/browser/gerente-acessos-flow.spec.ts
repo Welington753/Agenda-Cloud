@@ -1,10 +1,11 @@
 // Gerente de ponta a ponta, pela tela, contra o backend real e o PostgreSQL
 // DESCARTÁVEL. Dados fictícios; nada é enviado (este fluxo não usa e-mail).
 //
-// 1. O dono cria, em "Criar acesso", um GERENTE sem profissional, com login
-//    em formato de e-mail, e marca a agenda do estabelecimento e as
-//    solicitações. Marcar a agenda traz junto "consultar profissionais", e o
-//    resumo mostra exatamente o que será concedido. O dono define a senha.
+// 1. Um GERENTE do MODELO ANTERIOR, sem profissional, com login em formato de
+//    e-mail e a senha do dono, com a agenda do estabelecimento, as
+//    solicitações e "consultar profissionais" (como os que já existem: a tela
+//    só cria acessos individuais, então o cenário nasce pela rota antiga da
+//    API). O cartão mostra o perfil, o profissional e o que vale.
 // 2. O gerente entra com essa senha, sem troca obrigatória, e começa na
 //    Agenda. Vê os
 //    atendimentos de todos sem telefone nem preço, sem "Novo agendamento" e
@@ -23,7 +24,7 @@
 // Invocação própria (`npm run test:browser:gerente`): 1 login.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { API_DE_TESTE, conectarBancoDeTeste, criarContaDeTeste } from "./support/contas-de-teste";
+import { API_DE_TESTE, conectarBancoDeTeste, criarAcessoDoModeloAnterior, criarContaDeTeste } from "./support/contas-de-teste";
 
 const SENHA_DONO = "senha-do-dono-do-gerente-1";
 const SENHA_GERENTE = "senha-definida-pelo-dono-1";
@@ -68,7 +69,6 @@ test("gerente sem profissional: só as áreas concedidas, sem contato nem preço
   const marca = `gerente-${id()}`;
   const login = `recepcao@${marca}.salao`;
   const db = await conectarBancoDeTeste();
-  const main = page.getByRole("main");
   try {
     // ------------------------------------------------------------- cenário
     const dono = await criarContaDeTeste(page.request, {
@@ -113,33 +113,17 @@ test("gerente sem profissional: só as áreas concedidas, sem contato nem preço
       );
     }
 
-    // ------------------------------------------ 1. dono cria o gerente
+    // ---------------------- 1. gerente do modelo anterior na lista do dono
     await page.goto("/conta/configuracoes/equipe");
-    await main.getByRole("button", { name: "Criar acesso", exact: true }).click();
-    const formulario = page.getByTestId("criar-acesso");
-    await formulario.getByLabel(/^Gerente/).check();
-    await formulario.getByLabel("Profissional vinculado").selectOption({ label: "Nenhum: não atende clientes" });
-    await formulario.getByLabel("Nome da pessoa").fill("Gerente Fictício");
-    await formulario.getByLabel("Login").fill(login);
-    await expect(formulario.getByLabel("Iniciar os próprios atendimentos")).toHaveCount(0);
-    await formulario.getByLabel("Consultar a agenda de todos os profissionais", { exact: true }).check();
-    // A dependência entra junto, e não sai sozinha.
-    await expect(formulario.getByLabel("Consultar profissionais", { exact: true })).toBeChecked();
-    await expect(formulario.getByLabel("Consultar profissionais", { exact: true })).toBeDisabled();
-    await formulario.getByLabel("Aceitar e recusar solicitações", { exact: true }).check();
-    await expect(formulario.getByLabel("Consultar solicitações", { exact: true })).toBeChecked();
-    const resumo = formulario.getByTestId("resumo-permissoes");
-    await expect(resumo.getByRole("listitem")).toHaveText([
-      "Agenda do estabelecimento: consultar a agenda de todos os profissionais",
-      "Solicitações: consultar solicitações; aceitar e recusar solicitações",
-      "Profissionais: consultar profissionais",
-    ]);
-    await formulario.getByLabel("Senha", { exact: true }).fill(SENHA_GERENTE);
-    await formulario.getByLabel("Confirmar senha").fill(SENHA_GERENTE);
-    await capturar(page, "criar");
-    await formulario.getByRole("button", { name: "Criar acesso" }).click();
-    await confirmarSenhaSePedir(page, SENHA_DONO);
-    await page.getByTestId("acesso-criado").getByRole("button", { name: "Concluir" }).click();
+    await criarAcessoDoModeloAnterior(page.request, tenantId, SENHA_DONO, {
+      role: "GERENTE",
+      professionalId: null,
+      name: "Gerente Fictício",
+      username: login,
+      password: SENHA_GERENTE,
+      permissions: ["AGENDA_VISUALIZAR", "PROFISSIONAIS_VISUALIZAR", "SOLICITACOES_VISUALIZAR", "SOLICITACOES_TRATAR"],
+    });
+    await page.reload();
     const cartao = page.getByTestId("acesso-equipe").filter({ hasText: "Gerente Fictício" });
     await expect(cartao.getByTestId("perfil-acesso")).toHaveText("Gerente");
     await expect(cartao.getByTestId("profissional-vinculado")).toHaveText("Nenhum: não atende clientes");
