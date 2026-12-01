@@ -29,6 +29,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AcessoEquipe } from "./acesso-equipe";
 import { ConviteAntigo } from "./convite-antigo";
 import { CriarAcesso } from "./criar-acesso";
+import { CriarAcessoIndividual } from "./criar-acesso-individual";
 
 const MENSAGEM_DE_LEITURA = {
   sessao: "Sua sessão precisa ser verificada novamente. Entre de novo.",
@@ -54,7 +55,7 @@ export default function EquipePage() {
     tenantId ? `/tenants/${encodeURIComponent(tenantId)}/team` : null,
     ehVisaoDaEquipe,
   );
-  const [criando, setCriando] = useState<{ profissional?: string } | null>(null);
+  const [criando, setCriando] = useState<{ profissional?: string; individual?: boolean } | null>(null);
   // Enquanto relê (depois de uma ação), mantém a lista anterior na tela.
   const visao = estado.status === "pronto" ? estado.dados : anterior;
   if (sessao.status !== "autenticado") return null;
@@ -67,6 +68,8 @@ export default function EquipePage() {
     ? visao.members.filter((m) => m.professional.active && m.situation === "NO_ACCESS").map((m) => m.professional)
     : [];
   const semVaga = !!visao && visao.seats.available === 0;
+  // Permissões individuais: só com a API que manda o catálogo.
+  const visaoIndividual = visao?.individualCatalog ? { ...visao, individualCatalog: visao.individualCatalog } : null;
 
   return (
     <ReautenticacaoProvider>
@@ -149,10 +152,30 @@ export default function EquipePage() {
                 </p>
                 {!criando && (
                   <div className="space-y-1">
-                    <Botao type="button" className="min-h-11" disabled={semVaga} onClick={() => setCriando({})}>
-                      <UserPlus size={16} aria-hidden="true" />
-                      Criar acesso
-                    </Botao>
+                    <div className="flex flex-wrap gap-2">
+                      {visaoIndividual && (
+                        <Botao type="button" className="min-h-11" disabled={semVaga} onClick={() => setCriando({ individual: true })}>
+                          <UserPlus size={16} aria-hidden="true" />
+                          Criar acesso com permissões individuais
+                        </Botao>
+                      )}
+                      <Botao
+                        type="button"
+                        variante={visaoIndividual ? "secundaria" : "primaria"}
+                        className="min-h-11"
+                        disabled={semVaga}
+                        onClick={() => setCriando({})}
+                      >
+                        {!visaoIndividual && <UserPlus size={16} aria-hidden="true" />}
+                        Criar acesso
+                      </Botao>
+                    </div>
+                    {visaoIndividual && (
+                      <p className="text-xs text-ink-soft">
+                        Com permissões individuais, você dá um cargo livre e marca exatamente o que a pessoa pode fazer.
+                        “Criar acesso” usa os perfis prontos (Profissional, Gerente, Recepcionista).
+                      </p>
+                    )}
                     {semVaga && (
                       <p className="text-xs text-ink-soft">
                         Sem vaga no plano para outro acesso. Suspenda ou remova um acesso, revogue um convite antigo ou
@@ -164,7 +187,19 @@ export default function EquipePage() {
               </CartaoCorpo>
             </Cartao>
 
-            {criando && (
+            {criando?.individual && visaoIndividual && (
+              <CriarAcessoIndividual
+                key="individual"
+                visao={visaoIndividual}
+                profissionaisLivres={livres}
+                aoCancelar={() => setCriando(null)}
+                aoConcluir={() => {
+                  setCriando(null);
+                  recarregar();
+                }}
+              />
+            )}
+            {criando && !criando.individual && (
               <CriarAcesso
                 // Remonta a cada abertura: chave de formulário nova.
                 key={criando.profissional ?? "novo"}
@@ -191,7 +226,7 @@ export default function EquipePage() {
                     <AcessoEquipe
                       // A chave inclui o estado do acesso: depois de uma ação,
                       // as permissões marcadas voltam a ser as do servidor.
-                      key={`${a.membershipId}:${a.role}:${a.professional?.id ?? ""}:${a.situation}:${a.grantedPermissions.join(",")}`}
+                      key={`${a.membershipId}:${a.role}:${a.professional?.id ?? ""}:${a.situation}:${a.grantedPermissions.join(",")}:${a.accessVersion ?? ""}`}
                       acesso={a}
                       visao={visao}
                       profissionaisLivres={livres}

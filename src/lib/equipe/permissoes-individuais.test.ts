@@ -6,6 +6,7 @@ import {
   cargoParaEnvio,
   cargoSugerido,
   diferencas,
+  ehAcessoIndividualCriado,
   exigidaPorIndividual,
   filtrarCatalogo,
   gruposDoCatalogo,
@@ -134,13 +135,14 @@ describe("resumo, grupos, busca e diferenças", () => {
     expect(resumoIndividual(CATALOGO, [])).toEqual([]);
   });
 
-  it("busca pelo rótulo, pela explicação ou pela área, sem acento e sem caixa", () => {
+  it("busca pelo rótulo ou pela área, sem acento e sem caixa; a explicação não conta", () => {
     const catalogo = [
-      item("VENDAS_REGISTRAR", "VENDAS", { label: "Registrar vendas", detail: "Vende produtos." }),
+      item("VENDAS_REGISTRAR", "VENDAS", { label: "Registrar vendas", detail: "Não dá acesso ao estoque." }),
       item("ESTOQUE_VISUALIZAR", "ESTOQUE", { label: "Ver o estoque", detail: "Consulta saldos." }),
     ];
     expect(filtrarCatalogo(catalogo, "  ").map((c) => c.permission)).toEqual(["VENDAS_REGISTRAR", "ESTOQUE_VISUALIZAR"]);
-    expect(filtrarCatalogo(catalogo, "SALDOS").map((c) => c.permission)).toEqual(["ESTOQUE_VISUALIZAR"]);
+    expect(filtrarCatalogo(catalogo, "SALDOS")).toEqual([]);
+    expect(filtrarCatalogo(catalogo, "VER O").map((c) => c.permission)).toEqual(["ESTOQUE_VISUALIZAR"]);
     expect(filtrarCatalogo(catalogo, "vênda").map((c) => c.permission)).toEqual(["VENDAS_REGISTRAR"]);
     expect(filtrarCatalogo(catalogo, "estoque").map((c) => c.permission)).toEqual(["ESTOQUE_VISUALIZAR"]);
   });
@@ -171,5 +173,17 @@ describe("cargo", () => {
     expect(cargoSugerido("RECEPCIONISTA")).toBe("Recepcionista");
     expect(cargoSugerido("PROFISSIONAL", "Barbeiro")).toBe("Barbeiro");
     expect(cargoSugerido("DONO")).toBe("");
+  });
+});
+
+describe("resposta da criação", () => {
+  it("aceita a forma do servidor e recusa resposta com senha ou incompleta", () => {
+    const ok = { created: true, membershipId: "m1", userId: "u1", username: "ana" };
+    expect(ehAcessoIndividualCriado(ok)).toBe(true);
+    expect(ehAcessoIndividualCriado({ ...ok, created: false })).toBe(true);
+    expect(ehAcessoIndividualCriado({ ...ok, password: "x" })).toBe(false);
+    expect(ehAcessoIndividualCriado({ ...ok, temporaryPassword: null })).toBe(false);
+    expect(ehAcessoIndividualCriado({ ...ok, userId: undefined })).toBe(false);
+    expect(ehAcessoIndividualCriado(null)).toBe(false);
   });
 });

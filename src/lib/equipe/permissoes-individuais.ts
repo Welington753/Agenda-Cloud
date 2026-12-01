@@ -152,7 +152,7 @@ const semAcento = (t: string) =>
 export function filtrarCatalogo(catalogo: readonly ItemDoCatalogoIndividual[], busca: string): ItemDoCatalogoIndividual[] {
   const termo = semAcento(busca.trim());
   if (!termo) return [...catalogo];
-  return catalogo.filter((c) => [c.label, c.detail, c.areaLabel].some((t) => semAcento(t).includes(termo)));
+  return catalogo.filter((c) => [c.label, c.areaLabel].some((t) => semAcento(t).includes(termo)));
 }
 
 /** Sugestões de conveniência ainda não marcadas ("costuma vir junto"). */
@@ -202,4 +202,26 @@ export function cargoParaEnvio(cargo: string): string | null {
 
 export function mesmoConjunto(a: readonly string[], b: readonly string[]): boolean {
   return JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+}
+
+/** Resposta da criação de um acesso individual (sem senha: a escolhida pelo
+ * dono nunca volta). `created: false`: o mesmo formulário já tinha criado. */
+export interface AcessoIndividualCriado {
+  created: boolean;
+  membershipId: string;
+  userId: string;
+  username: string;
+}
+
+export function ehAcessoIndividualCriado(v: unknown): v is AcessoIndividualCriado {
+  if (typeof v !== "object" || v === null) return false;
+  const a = v as Record<string, unknown>;
+  return (
+    typeof a.created === "boolean" &&
+    typeof a.membershipId === "string" &&
+    typeof a.userId === "string" &&
+    typeof a.username === "string" &&
+    !("password" in a) &&
+    !("temporaryPassword" in a)
+  );
 }
