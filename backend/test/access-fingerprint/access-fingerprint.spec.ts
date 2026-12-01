@@ -115,6 +115,8 @@ describe('impressão geral: a referência congelada e o inventário', () => {
       'platform/platform-access.ts': 'administração da plataforma, não vínculo de estabelecimento',
       'professionals/professional-tenant-access.ts':
         'prova do vínculo para Profissionais; a política dela (canView/ManageProfessionals) está em ACOES',
+      'team/individual-team-access.ts':
+        'catálogo e conferência do que o DONO concede no modelo INDIVIDUAL (etapa 3, bloco 3); não decide acesso de rota: aplica ao dono as políticas que já estão em ACOES; prova em src/team/individual-team-access.spec.ts e test/equipe-individual-postgres.db-e2e-spec.ts',
     };
     const achados: string[] = [];
     const andar = (dir: string) => {
@@ -208,7 +210,10 @@ describe('impressão geral: a referência congelada e o inventário', () => {
     expect(diferentes).toEqual([]);
     // As quatro operações do estoque (permissões individuais, etapa 3): a
     // impressão as compara uma a uma com a regra única do piloto.
-    expect(novas).toEqual(['stock/stock-access.ts#STOCK_OPERATIONS']);
+    // POLITICA_DO_DONO já existia, sem export, e decide o que o dono concede
+    // ao gerente (grantableManagerPermissions, na impressão por equipe.*); o
+    // bloco 3 só a exporta para o catálogo individual reusar a mesma tabela.
+    expect(novas).toEqual(['stock/stock-access.ts#STOCK_OPERATIONS', 'team/staff-access.ts#POLITICA_DO_DONO']);
   });
 
   it('quem lê os ajustes gravados direto do banco é só quem está registrado (a rota de serviços não lê mais)', () => {
@@ -221,7 +226,10 @@ describe('impressão geral: a referência congelada e o inventário', () => {
       'accounts/accounts-admin.service.ts': 'portal: grava e lista as restrições do dono',
       'accounts/accounts-directory.service.ts': 'portal: effectiveOverrides (portal.acesso na impressão)',
       'push/booking-alerts.repository.ts': 'avisos de solicitação: só os DENIED (negadas na impressão)',
+      'team/individual-access.service.ts':
+        'equipe individual (só o dono): grava as linhas iguais ao conjunto conferido e lê as gravadas com effectiveOverrides para a proposta de conversão',
       'team/my-agenda.service.ts': 'agenda própria: effectiveOverrides (agenda.*:propria na impressão)',
+      'team/staff-membership.ts': 'equipe: trava o vínculo com as linhas gravadas (lockStaffMembership, comum às duas telas)',
       'team/staff-accounts.service.ts': 'equipe: grava as concessões da conta criada',
       'team/team-authorization.ts': 'equipe: só o dono gerencia (canManageTeam com os ajustes do dono)',
       'team/team.service.ts': 'equipe: grava concessões e lista as efetivas com effectiveOverrides',
