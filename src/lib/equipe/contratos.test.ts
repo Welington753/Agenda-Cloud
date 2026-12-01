@@ -55,6 +55,48 @@ describe("contratos da equipe", () => {
     expect(ehVisaoDaEquipe({ ...visao, members: [{ ...visao.members[0], situation: "OUTRA" }] })).toBe(false);
   });
 
+  it("permissões individuais: aceita o catálogo e o acesso com modelo, cargo e versão; ausentes numa API anterior", () => {
+    const itemDoCatalogo = {
+      permission: "VENDAS_RECEBER",
+      area: "VENDAS",
+      areaLabel: "Vendas",
+      label: "Receber as próprias vendas",
+      detail: "Registra o recebimento.",
+      requires: [],
+      suggests: ["VENDAS_REGISTRAR"],
+      needsProfessional: false,
+      grantable: false,
+      unavailableReason: "ADICIONAL",
+    };
+    const acesso = {
+      membershipId: "m1",
+      role: "GERENTE",
+      status: "ACTIVE",
+      statusChangedAt: null,
+      isOwner: false,
+      user: { id: "u1", name: "Ana", email: "ana", status: "ACTIVE" },
+      grantedPermissions: [],
+      accessModel: "INDIVIDUAL",
+      jobTitle: "Caixa",
+      accessVersion: "0123456789abcdef01234567",
+      individualAccess: ["VENDAS_REGISTRAR"],
+      professional: null,
+      situation: "ACTIVE",
+    };
+    const nova = {
+      ...visao,
+      individualCatalog: [itemDoCatalogo],
+      notYetAvailable: [{ key: "CAIXA", label: "Caixa", reason: "Ainda não existe." }],
+      accesses: [acesso],
+    };
+    expect(ehVisaoDaEquipe(nova)).toBe(true);
+    expect(ehVisaoDaEquipe({ ...nova, accesses: [{ ...acesso, jobTitle: null }] })).toBe(true);
+    expect(ehVisaoDaEquipe({ ...nova, individualCatalog: [{ ...itemDoCatalogo, unavailableReason: "OUTRO" }] })).toBe(false);
+    expect(ehVisaoDaEquipe({ ...nova, individualCatalog: [{ ...itemDoCatalogo, grantable: "sim" }] })).toBe(false);
+    expect(ehVisaoDaEquipe({ ...nova, accesses: [{ ...acesso, accessModel: "OUTRO" }] })).toBe(false);
+    expect(ehVisaoDaEquipe({ ...nova, notYetAvailable: [{ key: "CAIXA" }] })).toBe(false);
+  });
+
   it("textos com os números do servidor", () => {
     expect(textoDasVagas(visao.seats)).toBe("2 de 3 acessos utilizados (1 reservado por convite)");
     expect(textoDasVagas({ used: 3, limit: 5, pendingInvites: 0 })).toBe("3 de 5 acessos utilizados");

@@ -37,6 +37,43 @@ export type PermissaoDaEquipe = PermissaoFuncionario | PermissaoGerente;
 
 export type PerfilDaEquipe = "PROFISSIONAL" | "GERENTE" | "RECEPCIONISTA";
 
+/** Permissões individuais que a tela do dono concede (espelha
+ * `INDIVIDUAL_OFFER` em backend/src/team/individual-team-access.ts). */
+export type PermissaoIndividual =
+  | "ATENDIMENTO_PROPRIO_VER"
+  | PermissaoFuncionario
+  | Exclude<PermissaoGerente, "ESTOQUE_GERENCIAR">
+  | `ESTOQUE_${"PRODUTOS" | "MOVIMENTAR" | "ESTORNAR" | "CONFERIR"}`
+  | "VENDAS_RECEBER_OUTRAS";
+
+/** Por que o dono não pode conceder um item agora. */
+export type MotivoIndisponivel = "ADICIONAL" | "DONO_SEM_PERMISSAO";
+
+/** Um item do catálogo individual, calculado pelo servidor para ESTE dono. */
+export interface ItemDoCatalogoIndividual {
+  permission: PermissaoIndividual;
+  area: string;
+  areaLabel: string;
+  label: string;
+  /** O alcance, em linguagem do dono. */
+  detail: string;
+  /** Dependências técnicas (fechadas): entram junto. */
+  requires: PermissaoIndividual[];
+  /** Conveniência: a tela sugere, o dono decide. */
+  suggests: PermissaoIndividual[];
+  /** Só com um profissional da Agenda ligado ao acesso. */
+  needsProfessional: boolean;
+  grantable: boolean;
+  unavailableReason: MotivoIndisponivel | null;
+}
+
+/** O que a tela ainda não concede, com o motivo. */
+export interface ItemIndisponivelNaVersao {
+  key: string;
+  label: string;
+  reason: string;
+}
+
 export interface PermissaoDeGerenteNoCatalogo {
   permission: PermissaoGerente;
   area: string;
@@ -88,6 +125,15 @@ export interface AcessoDaEquipe {
   canChangeRole?: boolean;
   /** Gerente de antes da tela nova: nada vale até o dono confirmar. */
   permissionsPending?: boolean;
+  /** Permissões individuais (ausentes numa API anterior). */
+  accessModel?: "LEGADO" | "INDIVIDUAL";
+  /** Cargo: só texto, não concede nada. */
+  jobTitle?: string | null;
+  /** Versão que a edição e a conversão mandam de volta (409 se mudou). */
+  accessVersion?: string;
+  /** No individual, o que está concedido; no modelo anterior, o que vale hoje
+   * escrito no catálogo novo (a proposta da conversão). */
+  individualAccess?: PermissaoIndividual[];
 }
 
 /** Um acesso de equipe (profissional ou gerente), com ou sem profissional. */
@@ -123,6 +169,10 @@ export interface VisaoDaEquipe {
   /** Ausentes numa API anterior: a tela trata como lista vazia. */
   managerPermissions?: PermissaoDeGerenteNoCatalogo[];
   receptionistPermissions?: PermissaoGerente[]; // áreas da Recepcionista; ausente numa API anterior
+  /** Catálogo das permissões individuais (ausente numa API anterior: a tela
+   * usa o fluxo anterior). */
+  individualCatalog?: ItemDoCatalogoIndividual[];
+  notYetAvailable?: ItemIndisponivelNaVersao[];
   accesses?: AcessoNaLista[];
   members: MembroDaEquipe[];
 }
@@ -186,6 +236,10 @@ function ehVagas(v: unknown): v is Vagas {
 function ehAcesso(a: unknown): a is AcessoDaEquipe {
   return (
     objeto(a) &&
+    (a.accessModel === undefined || a.accessModel === "LEGADO" || a.accessModel === "INDIVIDUAL") &&
+    (a.jobTitle === undefined || a.jobTitle === null || texto(a.jobTitle)) &&
+    (a.accessVersion === undefined || texto(a.accessVersion)) &&
+    (a.individualAccess === undefined || (lista(a.individualAccess) && a.individualAccess.every(texto))) &&
     texto(a.membershipId) &&
     texto(a.role) &&
     texto(a.status) &&
@@ -212,6 +266,20 @@ function ehPermissaoDoCatalogo(v: unknown): v is PermissaoDeGerenteNoCatalogo {
     lista(v.requires) &&
     typeof v.grantable === "boolean" &&
     (v.addonMissing === undefined || typeof v.addonMissing === "boolean")
+  );
+}
+
+function ehItemIndividual(v: unknown): v is ItemDoCatalogoIndividual {
+  return (
+    objeto(v) &&
+    [v.permission, v.area, v.areaLabel, v.label, v.detail].every(texto) &&
+    lista(v.requires) &&
+    v.requires.every(texto) &&
+    lista(v.suggests) &&
+    v.suggests.every(texto) &&
+    typeof v.needsProfessional === "boolean" &&
+    typeof v.grantable === "boolean" &&
+    (v.unavailableReason === null || v.unavailableReason === "ADICIONAL" || v.unavailableReason === "DONO_SEM_PERMISSAO")
   );
 }
 
@@ -245,7 +313,10 @@ export function ehVisaoDaEquipe(v: unknown): v is VisaoDaEquipe {
     v.members.every(ehMembro) &&
     (v.accesses === undefined || (lista(v.accesses) && v.accesses.every(ehAcessoNaLista))) &&
     (v.managerPermissions === undefined || (lista(v.managerPermissions) && v.managerPermissions.every(ehPermissaoDoCatalogo))) &&
-    (v.receptionistPermissions === undefined || (lista(v.receptionistPermissions) && v.receptionistPermissions.every(texto)))
+    (v.receptionistPermissions === undefined || (lista(v.receptionistPermissions) && v.receptionistPermissions.every(texto))) &&
+    (v.individualCatalog === undefined || (lista(v.individualCatalog) && v.individualCatalog.every(ehItemIndividual))) &&
+    (v.notYetAvailable === undefined ||
+      (lista(v.notYetAvailable) && v.notYetAvailable.every((n) => objeto(n) && texto(n.key) && texto(n.label) && texto(n.reason))))
   );
 }
 
