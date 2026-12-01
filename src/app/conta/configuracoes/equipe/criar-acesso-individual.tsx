@@ -1,11 +1,12 @@
 "use client";
 
-// "Criar acesso com permissões individuais" (docs/plans/permissoes-individuais.md,
-// etapa 3, bloco 3): o dono cria o login interno do funcionário, define a
-// senha (definitiva, a pessoa entra sem troca obrigatória), informa um cargo
-// livre, liga ou não um profissional da Agenda e marca exatamente o que a
-// pessoa pode fazer. O vínculo nasce no modelo individual: nenhum perfil
-// pronto concede nada, e o cargo é só um nome.
+// "Criar acesso", a única forma de criar um acesso da equipe nesta tela
+// (docs/plans/permissoes-individuais.md, etapa 3, bloco 3): o dono cria o
+// login interno do funcionário, define a senha (definitiva, a pessoa entra
+// sem troca obrigatória), informa um cargo livre e opcional, liga ou não um
+// profissional da Agenda e marca exatamente o que a pessoa pode fazer. O
+// vínculo nasce no modelo individual: não há perfil pronto, o papel interno
+// não aparece, e o cargo é só um nome.
 //
 // Pede a senha do dono (a mesma reautenticação das outras mudanças de
 // acesso). A chave do formulário torna o envio idempotente: sem resposta,
@@ -147,7 +148,7 @@ export function CriarAcessoIndividual({
       data-testid="criar-acesso-individual"
     >
       <h2 id="titulo-criar-individual" className="text-base font-semibold text-ink">
-        Criar acesso com permissões individuais
+        Criar acesso
       </h2>
       <form onSubmit={aoEnviar} className="space-y-4">
         <fieldset disabled={travado} className="space-y-4">

@@ -1,10 +1,16 @@
 "use client";
 
 // "Equipe e acessos" — o dono cria, com login e senha, o acesso de cada
-// pessoa da equipe: Profissional (ligado ao cadastro de um profissional) ou
-// Gerente (com ou sem profissional, com as áreas que o dono conceder). Sem
-// convite e sem e-mail. Limitado pelo plano. O acesso do dono continua o de
-// sempre, pelo e-mail comprovado.
+// pessoa da equipe por uma única ação, "Criar acesso", no modelo de
+// permissões individuais: nome, login, senha, cargo livre, profissional da
+// Agenda opcional e exatamente o que a pessoa pode fazer. Sem perfil pronto,
+// sem convite e sem e-mail. Limitado pelo plano. O acesso do dono continua o
+// de sempre, pelo e-mail comprovado.
+//
+// Os acessos do modelo anterior (perfis Profissional, Gerente e
+// Recepcionista) continuam na lista, com a consulta e a manutenção de
+// sempre, e só passam para as permissões individuais quando o dono confirma
+// a conversão no cartão de cada um. Nada é convertido sozinho.
 //
 // O servidor conta as vagas e decide tudo (GET /tenants/:id/team): esta tela
 // mostra os números dele, nunca uma conta feita no navegador.
@@ -28,7 +34,6 @@ import { Cartao, CartaoCorpo } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AcessoEquipe } from "./acesso-equipe";
 import { ConviteAntigo } from "./convite-antigo";
-import { CriarAcesso } from "./criar-acesso";
 import { CriarAcessoIndividual } from "./criar-acesso-individual";
 
 const MENSAGEM_DE_LEITURA = {
@@ -55,7 +60,7 @@ export default function EquipePage() {
     tenantId ? `/tenants/${encodeURIComponent(tenantId)}/team` : null,
     ehVisaoDaEquipe,
   );
-  const [criando, setCriando] = useState<{ profissional?: string; individual?: boolean } | null>(null);
+  const [criando, setCriando] = useState<{ profissional?: string } | null>(null);
   // Enquanto relê (depois de uma ação), mantém a lista anterior na tela.
   const visao = estado.status === "pronto" ? estado.dados : anterior;
   if (sessao.status !== "autenticado") return null;
@@ -68,8 +73,9 @@ export default function EquipePage() {
     ? visao.members.filter((m) => m.professional.active && m.situation === "NO_ACCESS").map((m) => m.professional)
     : [];
   const semVaga = !!visao && visao.seats.available === 0;
-  // Permissões individuais: só com a API que manda o catálogo.
+  // Criar acesso pede a API que manda o catálogo das permissões individuais.
   const visaoIndividual = visao?.individualCatalog ? { ...visao, individualCatalog: visao.individualCatalog } : null;
+  const podeCriar = !!visaoIndividual && !semVaga;
 
   return (
     <ReautenticacaoProvider>
@@ -152,28 +158,17 @@ export default function EquipePage() {
                 </p>
                 {!criando && (
                   <div className="space-y-1">
-                    <div className="flex flex-wrap gap-2">
-                      {visaoIndividual && (
-                        <Botao type="button" className="min-h-11" disabled={semVaga} onClick={() => setCriando({ individual: true })}>
-                          <UserPlus size={16} aria-hidden="true" />
-                          Criar acesso com permissões individuais
-                        </Botao>
-                      )}
-                      <Botao
-                        type="button"
-                        variante={visaoIndividual ? "secundaria" : "primaria"}
-                        className="min-h-11"
-                        disabled={semVaga}
-                        onClick={() => setCriando({})}
-                      >
-                        {!visaoIndividual && <UserPlus size={16} aria-hidden="true" />}
-                        Criar acesso
-                      </Botao>
-                    </div>
-                    {visaoIndividual && (
-                      <p className="text-xs text-ink-soft">
-                        Com permissões individuais, você dá um cargo livre e marca exatamente o que a pessoa pode fazer.
-                        “Criar acesso” usa os perfis prontos (Profissional, Gerente, Recepcionista).
+                    <Botao type="button" className="min-h-11" disabled={!podeCriar} onClick={() => setCriando({})}>
+                      <UserPlus size={16} aria-hidden="true" />
+                      Criar acesso
+                    </Botao>
+                    <p className="text-xs text-ink-soft">
+                      Você dá um cargo livre e marca exatamente o que a pessoa pode fazer. O cargo é só um nome: não libera
+                      nada sozinho.
+                    </p>
+                    {!visaoIndividual && (
+                      <p className="text-xs text-ink-soft" data-testid="criar-acesso-indisponivel">
+                        O servidor ainda não oferece as permissões individuais. Atualize a página em alguns minutos.
                       </p>
                     )}
                     {semVaga && (
@@ -187,23 +182,11 @@ export default function EquipePage() {
               </CartaoCorpo>
             </Cartao>
 
-            {criando?.individual && visaoIndividual && (
+            {criando && visaoIndividual && (
               <CriarAcessoIndividual
-                key="individual"
-                visao={visaoIndividual}
-                profissionaisLivres={livres}
-                aoCancelar={() => setCriando(null)}
-                aoConcluir={() => {
-                  setCriando(null);
-                  recarregar();
-                }}
-              />
-            )}
-            {criando && !criando.individual && (
-              <CriarAcesso
                 // Remonta a cada abertura: chave de formulário nova.
                 key={criando.profissional ?? "novo"}
-                visao={visao}
+                visao={visaoIndividual}
                 profissionaisLivres={livres}
                 profissionalInicial={criando.profissional}
                 aoCancelar={() => setCriando(null)}
@@ -267,7 +250,7 @@ export default function EquipePage() {
                         type="button"
                         variante="secundaria"
                         className="min-h-11"
-                        disabled={semVaga}
+                        disabled={!podeCriar}
                         onClick={() => setCriando({ profissional: p.id })}
                       >
                         Criar acesso

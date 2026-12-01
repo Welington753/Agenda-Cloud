@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ehAcessoCriado, ehSenhaDefinida, erroDoUsuario, sugestaoDeUsuario } from "./acesso-por-usuario";
+import { ehSenhaDefinida, erroDoUsuario, sugestaoDeUsuario } from "./acesso-por-usuario";
 
 describe("acesso por login interno", () => {
   it("sugere primeiro e último nome, sem acento nem partículas", () => {
@@ -29,12 +29,5 @@ describe("acesso por login interno", () => {
     expect(ehSenhaDefinida({ membershipId: "m", username: "x" })).toBe(true);
     expect(ehSenhaDefinida({ membershipId: "m", username: "x", temporaryPassword: "abc" })).toBe(false);
     expect(ehSenhaDefinida(null)).toBe(false);
-  });
-
-  it("a resposta da criação traz senha temporária só no corpo antigo", () => {
-    expect(ehAcessoCriado({ created: true, membershipId: "m", userId: "u", username: "x", temporaryPassword: "abc" })).toBe(true);
-    expect(ehAcessoCriado({ created: true, membershipId: "m", userId: "u", username: "x", temporaryPassword: null })).toBe(true);
-    expect(ehAcessoCriado({ created: false, membershipId: "m", userId: "u", username: "x", temporaryPassword: null })).toBe(true);
-    expect(ehAcessoCriado({ created: false, membershipId: "m", userId: "u", username: "x" })).toBe(false);
   });
 });
