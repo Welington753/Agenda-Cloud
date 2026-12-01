@@ -1,10 +1,10 @@
 # Plano complementar: PDV do Balcão
 
-Data: 26/11/2026, revisão 2. Situação: decisões de negócio aprovadas em 26/11/2026. Nada foi implementado, migrado ou publicado.
+Data: 26/11/2026, revisão 3 (01/12/2026: referência obrigatória de layout, seção 9). Situação: decisões de negócio aprovadas em 26/11/2026. Nada foi implementado, migrado ou publicado.
 
 Complementa `docs/plans/permissoes-individuais.md`. As permissões, o caixa e a lista "A receber" estão lá; este plano trata do que acontece dentro do Balcão.
 
-Protótipo: `AgendaCloud-operacoes/prototipos/pdv-nova-venda/index.html`, fora do repositório. Ele simula as telas; onde diverge deste plano, vale o plano (seção 8).
+Protótipo: `AgendaCloud-operacoes/prototipos/pdv-nova-venda/index.html`, fora do repositório. É o formato definitivo do PDV em layout e navegação (seção 9). Ele simula as telas; em regras de segurança, permissões e persistência, onde diverge deste plano, vale o plano (seção 8).
 
 Código inspecionado: árvore `4e0d841` (igual a `8f71335`, o que está no piloto).
 
@@ -158,3 +158,35 @@ O protótipo não foi alterado.
 - A lista de esperas não distingue as próprias, as de outras pessoas e a visão do dono.
 - A retomada não lista as mudanças de preço e disponibilidade.
 - A venda digitada aparece só com descrição e valor, sem cliente opcional e sem espera.
+
+## 9. Referência obrigatória para a próxima entrega (01/12/2026)
+
+O formato definitivo do PDV é o protótipo `AgendaCloud-operacoes/prototipos/pdv-nova-venda/index.html`. A tela "Vendas" atual serve para validar as autorizações do PR #169 (etapa 4 do plano de permissões), mas não é o layout aprovado para a entrega do PDV. O redesenho não entra no #169: tem PR próprio.
+
+O protótipo é referência visual e de navegação. Segurança, permissões e persistência seguem este plano e `docs/plans/permissoes-individuais.md`, porque algumas regras do HTML são simulações antigas (seção 8).
+
+**Menu:**
+
+- Grupo "PDV" no menu, no mesmo padrão do grupo "Estoque" (`src/lib/conta/navegacao.ts`), com os itens: Meu caixa, Balcão, Venda digitada, Histórico e Recebimentos.
+- "Caixas" só para o dono, com os caixas abertos e fechados (decisão do plano de permissões: nenhuma permissão concede essa consulta).
+- Cada item só aparece com a permissão e o recurso correspondentes, como os demais itens do menu.
+
+**Balcão no computador:**
+
+- Catálogo à esquerda e carrinho à direita, com rolagens independentes.
+- Cliente, total e confirmação sempre acessíveis no painel do carrinho, sem depender da rolagem do catálogo.
+- Categorias e subcategorias do estabelecimento para encontrar produtos (seção 3.1). Trocar de categoria preserva o carrinho.
+
+**Balcão no celular:**
+
+- Vistas Catálogo e Carrinho, com um resumo do carrinho que abre a vista Carrinho, conforme o protótipo.
+
+**Regras que valem na tela:**
+
+- Cliente opcional, venda em espera (seção 3.4) e disponibilidade do produto no PDV (seção 3.2), conforme as decisões da seção 1.
+- Caixa e venda digitada precisam funcionar de verdade no servidor (seção 3.3 e seção 4 do plano de permissões). Não basta entregar os menus nem copiar as simulações do HTML.
+
+**Visual:**
+
+- Preservar a identidade visual e os quatro temas do sistema; o tema continua só trocando a paleta (`src/app/globals.css`, guarda `src/lib/aparencia/layout-independente-do-tema.test.ts`).
+- A barra de controles "PROTÓTIPO" do HTML não entra no produto.
