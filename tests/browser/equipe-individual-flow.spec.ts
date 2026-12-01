@@ -71,6 +71,12 @@ test("dono cria acesso individual com cargo livre; funcionária vê e faz só o 
   const loginCarla = `carla@${marca}`;
   const db = await conectarBancoDeTeste();
   const main = page.getByRole("main");
+  /** O banco descartável é o mesmo da segunda passada do db-e2e no CI, e o
+   * levantamento de `pilot-team-manager-check` lista só os primeiros
+   * estabelecimentos com gerente ativo. Todo acesso individual tem papel
+   * interno GERENTE: o `finally` suspende os deste estabelecimento (e só
+   * deste), também quando o teste falha. */
+  let estabelecimento: string | undefined;
   try {
     // ------------------------------------------------------------- cenário
     const dono = await criarContaDeTeste(page.request, {
@@ -80,6 +86,7 @@ test("dono cria acesso individual com cargo livre; funcionária vê e faz só o 
       password: SENHA_DONO,
     });
     const tenantId = dono.tenant.id;
+    estabelecimento = tenantId;
     for (const recurso of ["feat_estoque", "feat_vendas"]) {
       await db.query(`INSERT INTO tenant_feature_overrides (id, tenant_id, feature_id, enabled) VALUES ($1, $2, $3, true)`, [
         id(),
@@ -267,6 +274,12 @@ test("dono cria acesso individual com cargo livre; funcionária vê e faz só o 
     ).rows;
     expect(bruno).toEqual({ access_model: "INDIVIDUAL", professional_id: brunoProfId });
   } finally {
-    await db.end();
+    try {
+      if (estabelecimento) {
+        await db.query("UPDATE memberships SET status = 'SUSPENDED' WHERE tenant_id = $1 AND role = 'GERENTE' AND status = 'ACTIVE'", [estabelecimento]);
+      }
+    } finally {
+      await db.end();
+    }
   }
 });
