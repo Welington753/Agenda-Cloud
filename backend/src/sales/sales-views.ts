@@ -38,7 +38,9 @@ export interface SalePaymentView {
   recordedAt: string;
   recordedBy: Pessoa;
   notes: string | null;
-  refund: { refundedOn: string; refundedAt: string; reason: string; refundedBy: Pessoa } | null;
+  /** `approvedBy` só aparece quando o estorno foi feito com autorização
+   * pontual (etapa 4); sem ela, o corpo é o de antes. */
+  refund: { refundedOn: string; refundedAt: string; reason: string; refundedBy: Pessoa; approvedBy?: Pessoa } | null;
 }
 
 export interface SaleView {
@@ -53,7 +55,11 @@ export interface SaleView {
   payments: SalePaymentView[];
   /** Recebimento não estornado (no máximo um por venda). */
   activePaymentId: string | null;
-  cancellation: { cancelledAt: string; reason: string; cancelledBy: Pessoa } | null;
+  /** `approvedBy`: só no cancelamento feito com autorização pontual. */
+  cancellation: { cancelledAt: string; reason: string; cancelledBy: Pessoa; approvedBy?: Pessoa } | null;
+  /** Quem autorizou o preço diferente do sugerido (etapa 4); ausente quando a
+   * venda não precisou de autorização. */
+  priceApprovedBy?: Pessoa;
   /** Detalhe limitado de quem só recebe (sales-receivable.ts): só os
    * recebimentos da própria pessoa e nada do cancelamento. */
   restricted: boolean;
@@ -86,17 +92,24 @@ interface VendaRow {
   cancelled_by_user_id: string | null;
   cancelled_by_name: string | null;
   cancel_reason: string | null;
+  cancel_approved_by_user_id: string | null;
+  cancel_approved_by_name: string | null;
+  price_approved_by_user_id: string | null;
+  price_approved_by_name: string | null;
   timezone: string;
 }
 
 const SELECT_VENDA = `SELECT s.id, s.status, s.total_cents::text AS total_cents, s.recorded_at, s.recorded_by_user_id,
     ru.name AS recorded_by_name, s.consumer_id, c.name AS consumer_name, s.cancelled_at, s.cancelled_by_user_id,
-    cu.name AS cancelled_by_name, s.cancel_reason, t.timezone
+    cu.name AS cancelled_by_name, s.cancel_reason, s.cancel_approved_by_user_id, cau.name AS cancel_approved_by_name,
+    s.price_approved_by_user_id, pau.name AS price_approved_by_name, t.timezone
   FROM sales s
   JOIN tenants t ON t.id = s.tenant_id
   JOIN users ru ON ru.id = s.recorded_by_user_id
   LEFT JOIN consumers c ON c.tenant_id = s.tenant_id AND c.id = s.consumer_id
-  LEFT JOIN users cu ON cu.id = s.cancelled_by_user_id`;
+  LEFT JOIN users cu ON cu.id = s.cancelled_by_user_id
+  LEFT JOIN users cau ON cau.id = s.cancel_approved_by_user_id
+  LEFT JOIN users pau ON pau.id = s.price_approved_by_user_id`;
 
 /** Lista de vendas: o mesmo SELECT com os itens resumidos e o recebimento. */
 export const SELECT_RESUMO = `SELECT s.id, s.status, s.total_cents::text AS total_cents, s.recorded_at, s.recorded_by_user_id,
@@ -171,15 +184,23 @@ interface PagamentoRow {
   refund_reason: string | null;
   refunded_by_user_id: string | null;
   refunded_by_name: string | null;
+  refund_approved_by_user_id: string | null;
+  refund_approved_by_name: string | null;
+}
+
+/** Quem autorizou, só quando houve autorização (o corpo sem ela é o de antes). */
+export function autorizacaoDe(id: string | null, name: string | null): { approvedBy?: Pessoa } {
+  return id ? { approvedBy: { id, name: name ?? '' } } : {};
 }
 
 export const SELECT_PAGAMENTO = `SELECT sp.id, sp.sale_id, sp.amount_cents::text AS amount_cents, sp.method,
     to_char(sp.received_on, 'YYYY-MM-DD') AS received_on, sp.recorded_at, sp.recorded_by_user_id, ru.name AS recorded_by_name,
     sp.notes, sp.refunded_at, to_char(sp.refunded_on, 'YYYY-MM-DD') AS refunded_on, sp.refund_reason,
-    sp.refunded_by_user_id, fu.name AS refunded_by_name
+    sp.refunded_by_user_id, fu.name AS refunded_by_name, sp.refund_approved_by_user_id, au.name AS refund_approved_by_name
   FROM sale_payments sp
   JOIN users ru ON ru.id = sp.recorded_by_user_id
-  LEFT JOIN users fu ON fu.id = sp.refunded_by_user_id`;
+  LEFT JOIN users fu ON fu.id = sp.refunded_by_user_id
+  LEFT JOIN users au ON au.id = sp.refund_approved_by_user_id`;
 
 export function toPaymentView(l: PagamentoRow): SalePaymentView {
   return {
@@ -198,6 +219,7 @@ export function toPaymentView(l: PagamentoRow): SalePaymentView {
             refundedAt: iso(l.refunded_at)!,
             reason: l.refund_reason,
             refundedBy: { id: l.refunded_by_user_id, name: l.refunded_by_name ?? '' },
+            ...autorizacaoDe(l.refund_approved_by_user_id, l.refund_approved_by_name),
           }
         : null,
   };
@@ -256,8 +278,10 @@ export async function vendaPorId(manager: EntityManager, tenantId: string, saleI
             cancelledAt: iso(v.cancelled_at)!,
             reason: v.cancel_reason,
             cancelledBy: { id: v.cancelled_by_user_id, name: v.cancelled_by_name ?? '' },
+            ...autorizacaoDe(v.cancel_approved_by_user_id, v.cancel_approved_by_name),
           }
         : null,
+    ...(v.price_approved_by_user_id ? { priceApprovedBy: { id: v.price_approved_by_user_id, name: v.price_approved_by_name ?? '' } } : {}),
     restricted: false,
   };
 }

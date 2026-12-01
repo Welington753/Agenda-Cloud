@@ -38,7 +38,18 @@ import type { EntityManager } from 'typeorm';
 import { loadActor } from '../accounts/actor.js';
 import { recordAudit } from '../accounts/audit.js';
 import { requireRecentReauth } from '../accounts/reauth.js';
+import type { ApprovalDto } from '../approvals/approval.dto.js';
+import {
+  autorizacaoInvalida,
+  autorizacaoNaoSeAplica,
+  autorizadoPor,
+  confirmarAutorizadorNaTransacao,
+  verificarAutorizador,
+  type ApprovalContext,
+  type VerifiedApprover,
+} from '../approvals/approval-verification.js';
 import { isUniqueViolation } from '../auth/unique-violation.js';
+import { actionMode, needsApproval, type ActionPolicy } from '../common/approval-access.js';
 import { dataLocalDe } from '../availability/time-zone.js';
 import { linhasDe } from '../common/linhas-de.js';
 import { resolveAuthorizedTenant, type AuthorizedTenant, type PermissionOverrideLike } from '../common/tenant-authorization.js';
@@ -141,6 +152,35 @@ export function autorizarVendas(
 
 const ov = (a: AuthorizedTenant) => a.overrides ?? [];
 
+/** Cancelar a venda registrada por `donoDaVenda`, para a pessoa `quem` (a
+ * de outra pessoa exige a consulta geral). */
+const politicaDoCancelamento =
+  (donoDaVenda: string, quem: string): ActionPolicy =>
+  (s, o) =>
+    canCancelSale(s, o, { ownSale: donoDaVenda === quem });
+
+/** Entra no caminho com autorização: quem cancela diretamente (para ouvir
+ * que a autorização não se aplica) ou em "somente com autorização". */
+const podeCancelarComAutorizacao: Politica = (s, o) => canCancelSales(s, o) || needsApproval(s, o, 'VENDAS_CANCELAR', canCancelSales);
+
+function contextoDoPreco(tenantId: string, executorMembershipId: string, executorUserId: string): ApprovalContext {
+  return {
+    tenantId,
+    executor: { userId: executorUserId, membershipId: executorMembershipId },
+    action: 'VENDAS_ALTERAR_PRECO',
+    policyFor: () => canOverrideSalePrice,
+  };
+}
+
+function contextoDoCancelamento(tenantId: string, executorMembershipId: string, executorUserId: string, donoDaVenda: string): ApprovalContext {
+  return {
+    tenantId,
+    executor: { userId: executorUserId, membershipId: executorMembershipId },
+    action: 'VENDAS_CANCELAR',
+    policyFor: (autorizador) => politicaDoCancelamento(donoDaVenda, autorizador),
+  };
+}
+
 /** Período local (inclusivo) da consulta; sem as duas datas, o mês corrente. */
 export function periodoDaConsulta(query: { from?: string; to?: string }, timezone: string, now: Date) {
   return query.from && query.to ? { from: query.from, to: query.to } : mesDaData(dataLocalDe(now, timezone));
@@ -237,10 +277,18 @@ export class SalesService {
     const impressao = impressaoDaVenda(dto);
     const repetida = await this.repeticao(manager, a.tenantId, userId, dto.requestKey, impressao);
     if (repetida) return { created: false, sale: repetida };
+    // Preço com autorização (seção 3.3): quem autoriza e a senha são
+    // conferidos antes das travas; a venda confere de novo, com os produtos
+    // travados, que algum preço difere do sugerido.
+    let aprovado: VerifiedApprover | null = null;
+    if (dto.approval) {
+      if (actionMode(a.subject, ov(a), 'VENDAS_ALTERAR_PRECO', canOverrideSalePrice) !== 'COM_AUTORIZACAO') throw autorizacaoNaoSeAplica();
+      aprovado = await verificarAutorizador(manager, contextoDoPreco(a.tenantId, a.membershipId, userId), dto.approval, now);
+    }
     try {
       const id = await this.dataSource.transaction(async (tx) => {
         const aa = await autorizarVendas(tx, userId, tenantId, canRegisterSales, SALES_NEW_SALE_FEATURES);
-        return this.gravarVenda(tx, aa, userId, dto, impressao, now);
+        return this.gravarVenda(tx, aa, userId, dto, impressao, now, aprovado);
       });
       return { created: true, sale: await vendaPorId(manager, a.tenantId, id) };
     } catch (error) {
@@ -262,6 +310,7 @@ export class SalesService {
     dto: CreateSaleDto,
     impressao: string,
     now: Date,
+    aprovado: VerifiedApprover | null,
   ): Promise<string> {
     const t = a.tenantId;
     const veSaldo = canViewStock(a.subject, ov(a));
@@ -301,13 +350,18 @@ export class SalesService {
       });
     }
     const precoDiferente = recusar((i, p) => p.salePriceCents === null || i.unitPriceCents !== p.salePriceCents);
-    if (precoDiferente.length && !canOverrideSalePrice(a.subject, ov(a))) {
+    // A autorização vale só para uma venda com preço diferente e só para
+    // quem tem a ação em "somente com autorização".
+    const modoDoPreco = actionMode(a.subject, ov(a), 'VENDAS_ALTERAR_PRECO', canOverrideSalePrice);
+    if (aprovado && (!precoDiferente.length || modoDoPreco !== 'COM_AUTORIZACAO')) throw autorizacaoNaoSeAplica();
+    if (precoDiferente.length && modoDoPreco !== 'DIRETO' && !aprovado) {
       throw new ForbiddenException({
         code: 'PRECO_NAO_AUTORIZADO',
         message: 'Você não tem permissão para vender com preço diferente do sugerido ou sem preço sugerido.',
         products: precoDiferente.map((i) => ({ productId: i.productId })),
       });
     }
+    if (aprovado) await confirmarAutorizadorNaTransacao(tx, contextoDoPreco(t, a.membershipId, userId), aprovado);
     const semSaldo = recusar((i, p) => p.balanceMilli < i.quantityMilli);
     if (semSaldo.length) {
       throw conflito(
@@ -328,9 +382,10 @@ export class SalesService {
     const total = linhas.reduce((s, l) => s + l.lineTotalCents, 0);
     const saleId = generateId();
     await tx.query(
-      `INSERT INTO sales (id, tenant_id, consumer_id, total_cents, recorded_by_user_id, recorded_at, request_key, request_fingerprint)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [saleId, t, dto.consumerId, total, userId, now, dto.requestKey, impressao],
+      `INSERT INTO sales (id, tenant_id, consumer_id, total_cents, recorded_by_user_id, recorded_at, request_key, request_fingerprint,
+                          price_approved_by_user_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [saleId, t, dto.consumerId, total, userId, now, dto.requestKey, impressao, aprovado?.userId ?? null],
     );
     const baixas: string[] = [];
     for (const l of linhas) {
@@ -374,6 +429,7 @@ export class SalesService {
             suggestedPriceCents: de(l.productId).salePriceCents,
             lineTotalCents: l.lineTotalCents,
           })),
+          ...(aprovado ? { priceApprovedBy: autorizadoPor(aprovado) } : {}),
         },
       },
       now,
@@ -522,10 +578,17 @@ export class SalesService {
     dto: CancelSaleDto,
     now = new Date(),
   ): Promise<{ created: boolean; sale: SaleView }> {
+    const comAutorizacao = dto.approval !== undefined;
+    // Com autorização: quem autoriza e a senha são conferidos antes de
+    // qualquer trava (approval-verification.ts). `null`: a venda já está
+    // cancelada, e a repetição devolve o registro sem conferir senha.
+    const aprovado = dto.approval ? await this.autorizacaoDoCancelamento(userId, tenantId, saleId, dto.approval, now) : null;
     try {
       const r = await this.dataSource.transaction(async (tx) => {
-        await requireRecentReauth(tx, sessionId, now);
-        const a = await autorizarVendas(tx, userId, tenantId, canCancelSales, SALES_MAINTENANCE_FEATURES);
+        // Sem autorização, o caminho de sempre: senha recente da própria
+        // pessoa e a ação permitida diretamente.
+        if (!comAutorizacao) await requireRecentReauth(tx, sessionId, now);
+        const a = await autorizarVendas(tx, userId, tenantId, comAutorizacao ? podeCancelarComAutorizacao : canCancelSales, SALES_MAINTENANCE_FEATURES);
         const t = a.tenantId;
         const [venda] = linhasDe<{ status: string; cancel_reason: string | null; total_cents: string; recorded_by_user_id: string }>(
           await tx.query(
@@ -537,10 +600,16 @@ export class SalesService {
         if (!venda) throw VENDA_NAO_ENCONTRADA();
         // A venda de outra pessoa exige a consulta geral: sem ela, a venda não
         // existe para quem pediu (nem a situação dela aparece).
-        if (!canCancelSale(a.subject, ov(a), { ownSale: venda.recorded_by_user_id === userId })) throw VENDA_NAO_ENCONTRADA();
+        const modo = actionMode(a.subject, ov(a), 'VENDAS_CANCELAR', politicaDoCancelamento(venda.recorded_by_user_id, userId));
+        if (modo === 'BLOQUEADO' || (!comAutorizacao && modo !== 'DIRETO')) throw VENDA_NAO_ENCONTRADA();
         if (venda.status === 'CANCELADA') {
           if (mesmoMotivo(venda.cancel_reason, dto.reason)) return { t, created: false };
           throw conflito('JA_CANCELADA', 'Esta venda já foi cancelada.');
+        }
+        if (comAutorizacao) {
+          if (modo !== 'COM_AUTORIZACAO') throw autorizacaoNaoSeAplica();
+          if (!aprovado) throw autorizacaoInvalida();
+          await confirmarAutorizadorNaTransacao(tx, contextoDoCancelamento(t, a.membershipId, userId, venda.recorded_by_user_id), aprovado);
         }
         const [ativo] = await tx.query<unknown[]>(
           `SELECT 1 FROM sale_payments WHERE tenant_id = $1 AND sale_id = $2 AND refunded_at IS NULL`,
@@ -548,9 +617,10 @@ export class SalesService {
         );
         if (ativo) throw recebimentoAtivo();
         await tx.query(
-          `UPDATE sales SET status = 'CANCELADA', cancelled_at = $3, cancelled_by_user_id = $4, cancel_reason = $5
+          `UPDATE sales SET status = 'CANCELADA', cancelled_at = $3, cancelled_by_user_id = $4, cancel_reason = $5,
+                  cancel_approved_by_user_id = $6
             WHERE tenant_id = $1 AND id = $2`,
-          [t, saleId, now, userId, dto.reason],
+          [t, saleId, now, userId, dto.reason, aprovado?.userId ?? null],
         );
         const baixas = linhasDe<{ id: string; product_id: string; quantity_milli: string }>(
           await tx.query(
@@ -581,7 +651,13 @@ export class SalesService {
             tenantId: t,
             summary: `Venda de ${(numero(venda.total_cents) / 100).toFixed(2)} cancelada; ${baixas.length} ${baixas.length === 1 ? 'item devolvido' : 'itens devolvidos'} ao estoque.`,
             previousData: { saleId, status: 'ATIVA' },
-            newData: { saleId, status: 'CANCELADA', reason: dto.reason, returnedMovements: baixas.map((b) => b.id) },
+            newData: {
+              saleId,
+              status: 'CANCELADA',
+              reason: dto.reason,
+              returnedMovements: baixas.map((b) => b.id),
+              ...(aprovado ? { approvedBy: autorizadoPor(aprovado) } : {}),
+            },
           },
           now,
         );
@@ -592,6 +668,29 @@ export class SalesService {
       if (restricaoDoErro(error) === SALE_ACTIVE_PAYMENT_CONSTRAINT) throw recebimentoAtivo();
       throw error;
     }
+  }
+
+  /** Passo 1 da autorização do cancelamento, fora da transação: a pessoa tem
+   * a ação em "somente com autorização" para ESTA venda, e quem autoriza é
+   * válido. Venda já cancelada: `null` (a repetição não confere senha). */
+  private async autorizacaoDoCancelamento(
+    userId: string,
+    tenantId: string,
+    saleId: string,
+    approval: ApprovalDto,
+    now: Date,
+  ): Promise<VerifiedApprover | null> {
+    const manager = this.dataSource.manager;
+    const a = await autorizarVendas(manager, userId, tenantId, podeCancelarComAutorizacao, SALES_MAINTENANCE_FEATURES);
+    const [venda] = linhasDe<{ status: string; recorded_by_user_id: string }>(
+      await manager.query(`SELECT status, recorded_by_user_id FROM sales WHERE tenant_id = $1 AND id = $2`, [a.tenantId, saleId]),
+    );
+    if (!venda) throw VENDA_NAO_ENCONTRADA();
+    const modo = actionMode(a.subject, ov(a), 'VENDAS_CANCELAR', politicaDoCancelamento(venda.recorded_by_user_id, userId));
+    if (modo === 'BLOQUEADO') throw VENDA_NAO_ENCONTRADA();
+    if (venda.status === 'CANCELADA') return null;
+    if (modo !== 'COM_AUTORIZACAO') throw autorizacaoNaoSeAplica();
+    return verificarAutorizador(manager, contextoDoCancelamento(a.tenantId, a.membershipId, userId, venda.recorded_by_user_id), approval, now);
   }
 
   /** Compras na ficha do cliente: vendas deste cadastro, com consulta geral de

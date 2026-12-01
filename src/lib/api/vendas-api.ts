@@ -62,7 +62,8 @@ export interface RecebimentoDeVenda {
   recordedAt: string;
   recordedBy: Pessoa;
   notes: string | null;
-  refund: { refundedOn: string; refundedAt: string; reason: string; refundedBy: Pessoa } | null;
+  /** `approvedBy`: só no estorno feito com autorização pontual. */
+  refund: { refundedOn: string; refundedAt: string; reason: string; refundedBy: Pessoa; approvedBy?: Pessoa } | null;
 }
 
 export interface Venda {
@@ -76,7 +77,10 @@ export interface Venda {
   items: ItemDaVenda[];
   payments: RecebimentoDeVenda[];
   activePaymentId: string | null;
-  cancellation: { cancelledAt: string; reason: string; cancelledBy: Pessoa } | null;
+  /** `approvedBy`: só no cancelamento feito com autorização pontual. */
+  cancellation: { cancelledAt: string; reason: string; cancelledBy: Pessoa; approvedBy?: Pessoa } | null;
+  /** Quem autorizou o preço diferente do sugerido (ausente sem autorização). */
+  priceApprovedBy?: Pessoa;
 }
 
 export interface ResumoDeVenda {
@@ -329,6 +333,8 @@ export interface CorpoDaVenda {
     expectedSuggestedPriceCents: number | null;
     unitPriceCents: number;
   }[];
+  /** Autorização pontual do preço diferente do sugerido. */
+  approval?: { approverMembershipId: string; password: string };
 }
 
 export interface CorpoDoRecebimento {

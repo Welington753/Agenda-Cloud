@@ -20,6 +20,7 @@ import { accessSubject, requiresConfirmation } from '../common/access-evaluation
 import { areaFeatures, ENABLED_FEATURES_SQL, SALES_MAINTENANCE_AREAS } from '../commercial/feature-areas.js';
 import type { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
 import { canViewOwnAgenda } from '../team/staff-access.js';
+import { approvalAreas } from '../approvals/approval-rules.js';
 
 export async function sessionAreas(
   manager: EntityManager,
@@ -42,6 +43,9 @@ export async function sessionAreas(
     .map((a) => a.key);
   // A agenda própria depende também do profissional ligado.
   if (membership.professionalId && canViewOwnAgenda(subject, valem, confirmado)) areas.push('AGENDA_PROPRIA_VER');
+  // Ações em "somente com autorização" (etapa 4): a tela pede a autorização
+  // de outra pessoa em vez do botão direto.
+  areas.push(...approvalAreas(subject, valem));
   const ligados = new Set(
     (await manager.query<{ key: string }[]>(ENABLED_FEATURES_SQL, [membership.tenantId])).map((l) => l.key),
   );

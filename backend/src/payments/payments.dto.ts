@@ -3,6 +3,7 @@
 // (nunca número com vírgula), data local `YYYY-MM-DD` do estabelecimento.
 import { z } from 'zod';
 import { requestKeySchema, idSchema } from '../accounts/accounts.dto.js';
+import { optionalApprovalSchema } from '../approvals/approval.dto.js';
 import { dateSchema } from '../appointments/appointment.dto.js';
 import { dashboardQuerySchema, type DashboardQueryDto } from '../dashboard/dashboard.dto.js';
 import { PAYMENT_METHODS } from '../migrations/1793059200000-AppointmentPayments.js';
@@ -27,7 +28,9 @@ export const recordPaymentSchema = z
   .strict();
 export type RecordPaymentDto = z.infer<typeof recordPaymentSchema>;
 
-export const refundPaymentSchema = z.object({ reason: z.string().trim().min(3).max(300) }).strict();
+/** `approval`: autorização pontual de outra pessoa, quando quem estorna tem
+ * a ação em "somente com autorização" (sem ela, a senha recente própria). */
+export const refundPaymentSchema = z.object({ reason: z.string().trim().min(3).max(300), approval: optionalApprovalSchema }).strict();
 export type RefundPaymentDto = z.infer<typeof refundPaymentSchema>;
 
 /** O mesmo período do Início: datas locais inclusivas, no máximo 366 dias;

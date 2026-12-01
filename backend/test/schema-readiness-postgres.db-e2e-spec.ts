@@ -115,15 +115,15 @@ describe.skipIf(!url)('conferência das migrations exigidas contra PostgreSQL de
     const erro = await problemaDe(checkRequiredMigrations(db));
     expect(erro.problem).toMatchObject({
       reason: 'missing-migrations',
-      missing: ['StockModule1794096000000', 'ConsumerAuditActions1794182400000', 'ConsumerIdentity1794268800000', 'ConsumerSharedPhone1794355200000', 'SelfServicePasswordReset1794441600000', 'SalesEnumValues1794528000000', 'SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000'],
-      required: 30,
+      missing: ['StockModule1794096000000', 'ConsumerAuditActions1794182400000', 'ConsumerIdentity1794268800000', 'ConsumerSharedPhone1794355200000', 'SelfServicePasswordReset1794441600000', 'SalesEnumValues1794528000000', 'SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000'],
+      required: 31,
     });
 
     await registrar(REQUIRED_MIGRATIONS.slice(0, 22));
     const depois = await problemaDe(checkRequiredMigrations(db));
     expect(depois.problem).toMatchObject({
       reason: 'missing-migrations',
-      missing: ['ConsumerAuditActions1794182400000', 'ConsumerIdentity1794268800000', 'ConsumerSharedPhone1794355200000', 'SelfServicePasswordReset1794441600000', 'SalesEnumValues1794528000000', 'SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000'],
+      missing: ['ConsumerAuditActions1794182400000', 'ConsumerIdentity1794268800000', 'ConsumerSharedPhone1794355200000', 'SelfServicePasswordReset1794441600000', 'SalesEnumValues1794528000000', 'SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000'],
     });
   });
 
@@ -139,8 +139,8 @@ describe.skipIf(!url)('conferência das migrations exigidas contra PostgreSQL de
     const erro = await problemaDe(checkRequiredMigrations(db));
     expect(erro.problem).toMatchObject({
       reason: 'missing-migrations',
-      missing: ['ConsumerSharedPhone1794355200000', 'SelfServicePasswordReset1794441600000', 'SalesEnumValues1794528000000', 'SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000'],
-      required: 30,
+      missing: ['ConsumerSharedPhone1794355200000', 'SelfServicePasswordReset1794441600000', 'SalesEnumValues1794528000000', 'SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000'],
+      required: 31,
     });
   });
 
@@ -152,8 +152,8 @@ describe.skipIf(!url)('conferência das migrations exigidas contra PostgreSQL de
     const erro = await problemaDe(checkRequiredMigrations(db));
     expect(erro.problem).toMatchObject({
       reason: 'missing-migrations',
-      missing: ['SelfServicePasswordReset1794441600000', 'SalesEnumValues1794528000000', 'SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000'],
-      required: 30,
+      missing: ['SelfServicePasswordReset1794441600000', 'SalesEnumValues1794528000000', 'SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000'],
+      required: 31,
     });
   });
 
@@ -165,14 +165,14 @@ describe.skipIf(!url)('conferência das migrations exigidas contra PostgreSQL de
     await registrar(REQUIRED_MIGRATIONS.slice(0, 26));
     expect((await problemaDe(checkRequiredMigrations(db))).problem).toMatchObject({
       reason: 'missing-migrations',
-      missing: ['SalesEnumValues1794528000000', 'SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000'],
-      required: 30,
+      missing: ['SalesEnumValues1794528000000', 'SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000'],
+      required: 31,
     });
     await registrar(REQUIRED_MIGRATIONS.slice(0, 27));
     expect((await problemaDe(checkRequiredMigrations(db))).problem).toMatchObject({
       reason: 'missing-migrations',
-      missing: ['SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000'],
-      required: 30,
+      missing: ['SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000'],
+      required: 31,
     });
   });
 
@@ -180,23 +180,35 @@ describe.skipIf(!url)('conferência das migrations exigidas contra PostgreSQL de
   // seção 5.1): esta versão exige a 30. A API anterior (manifesto até 28) não
   // lê as colunas nem os valores novos; a convivência dela com 29 e 30 é
   // provada em test/permission-model-migrations.db-e2e-spec.ts.
-  it('2f. permissões individuais: em 28 e em 29 recusa a inicialização; em 30, aprova', async () => {
-    expect(REQUIRED_MIGRATIONS.slice(-2)).toEqual(['PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000']);
+  it('2f. permissões individuais: em 28 e em 29 recusa a inicialização', async () => {
+    expect(REQUIRED_MIGRATIONS.slice(28, 30)).toEqual(['PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000']);
     await registrar(REQUIRED_MIGRATIONS.slice(0, 28));
     expect((await problemaDe(checkRequiredMigrations(db))).problem).toMatchObject({
       reason: 'missing-migrations',
-      missing: ['PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000'],
-      required: 30,
+      missing: ['PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000'],
+      required: 31,
     });
     await registrar(REQUIRED_MIGRATIONS.slice(0, 29));
     expect((await problemaDe(checkRequiredMigrations(db))).problem).toMatchObject({
       reason: 'missing-migrations',
-      missing: ['PermissionAccessModel1794787200000'],
-      required: 30,
+      missing: ['PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000'],
+      required: 31,
+    });
+  });
+
+  // Autorização pontual, etapa 4 (docs/plans/permissoes-individuais.md, seção
+  // 3.3): esta versão grava quem autorizou e exige a 31.
+  it('2g. autorização pontual: em 30 recusa a inicialização; em 31, aprova', async () => {
+    expect(REQUIRED_MIGRATIONS.slice(-1)).toEqual(['ApprovalColumns1794873600000']);
+    await registrar(REQUIRED_MIGRATIONS.slice(0, 30));
+    expect((await problemaDe(checkRequiredMigrations(db))).problem).toMatchObject({
+      reason: 'missing-migrations',
+      missing: ['ApprovalColumns1794873600000'],
+      required: 31,
     });
 
     await registrar(REQUIRED_MIGRATIONS);
-    await expect(checkRequiredMigrations(db)).resolves.toEqual({ required: 30, applied: 30, extra: [] });
+    await expect(checkRequiredMigrations(db)).resolves.toEqual({ required: 31, applied: 31, extra: [] });
   });
 
   it('3. anterior ausente, com a última registrada: recusa', async () => {

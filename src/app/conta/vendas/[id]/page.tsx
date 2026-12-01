@@ -65,6 +65,7 @@ function Detalhe() {
   const { notificar } = useToast();
   const tenantId = sessao.status === "autenticado" ? sessao.tenantIdAtivo : null;
   const userId = sessao.status === "autenticado" ? sessao.sessao.user.id : null;
+  const nomeDeQuemExecuta = sessao.status === "autenticado" ? sessao.sessao.user.name : "";
   const { estado, recarregar, anterior } = useLeituraPlataforma(tenantId && id ? caminhoDaVenda(tenantId, id) : null, ehVenda);
   const venda = estado.status === "pronto" ? estado.dados : anterior;
   const [recebendo, setRecebendo] = useState(false);
@@ -165,6 +166,12 @@ function Detalhe() {
             <p className="rounded-lg bg-paper-muted p-3 text-sm text-ink" data-testid="cancelamento">
               Cancelada em {new Date(venda.cancellation.cancelledAt).toLocaleDateString("pt-BR")} por {venda.cancellation.cancelledBy.name}:{" "}
               {venda.cancellation.reason}. As quantidades voltaram ao estoque.
+              {venda.cancellation.approvedBy && ` Autorizado por ${venda.cancellation.approvedBy.name}.`}
+            </p>
+          )}
+          {venda.priceApprovedBy && (
+            <p className="text-sm text-ink-soft" data-testid="preco-autorizado">
+              Preço diferente do sugerido autorizado por {venda.priceApprovedBy.name}.
             </p>
           )}
         </CartaoCorpo>
@@ -191,6 +198,7 @@ function Detalhe() {
                 {p.refund && (
                   <p className="break-words text-ink-soft">
                     Estornado em {dataCurta(p.refund.refundedOn)} por {p.refund.refundedBy.name}: {p.refund.reason}
+                    {p.refund.approvedBy && `. Autorizado por ${p.refund.approvedBy.name}.`}
                   </p>
                 )}
               </li>
@@ -221,12 +229,12 @@ function Detalhe() {
           <div className="flex flex-wrap gap-2">
             {acoes.estornar && (
               <Botao type="button" variante="secundaria" className="min-h-11" onClick={() => setOperacao("estornar")} data-testid="estornar-recebimento-venda">
-                Estornar recebimento
+                {acoes.estornarComAutorizacao ? "Estornar recebimento (com autorização)" : "Estornar recebimento"}
               </Botao>
             )}
             {acoes.cancelar && (
               <Botao type="button" variante="perigo" className="min-h-11" onClick={() => setOperacao("cancelar")} data-testid="cancelar-venda">
-                Cancelar venda
+                {acoes.cancelarComAutorizacao ? "Cancelar venda (com autorização)" : "Cancelar venda"}
               </Botao>
             )}
           </div>
@@ -235,7 +243,11 @@ function Detalhe() {
               Para cancelar esta venda, estorne antes o recebimento.
             </p>
           )}
-          <p className="text-xs text-ink-soft">Estorno e cancelamento pedem um motivo e a confirmação da sua senha. Nada é apagado: o histórico fica.</p>
+          <p className="text-xs text-ink-soft">
+            {acoes.estornarComAutorizacao || acoes.cancelarComAutorizacao
+              ? "Estorno e cancelamento pedem um motivo; os marcados \"com autorização\" pedem também a senha de outra pessoa que pode autorizar. Nada é apagado: o histórico fica."
+              : "Estorno e cancelamento pedem um motivo e a confirmação da sua senha. Nada é apagado: o histórico fica."}
+          </p>
         </section>
       )}
 
@@ -246,6 +258,8 @@ function Detalhe() {
           tenantId={tenantId}
           venda={venda}
           paymentId={venda.activePaymentId}
+          comAutorizacao={operacao === "cancelar" ? acoes.cancelarComAutorizacao : acoes.estornarComAutorizacao}
+          executor={nomeDeQuemExecuta}
           aoFechar={() => setOperacao(null)}
           aoConcluir={concluiu}
         />

@@ -80,7 +80,11 @@ export function effectiveOverrides<T extends { mode: string }>(
   permissionsConfirmed: boolean,
   overrides: readonly T[],
 ): T[] {
-  if (requiresConfirmation(subject) && !permissionsConfirmed) return overrides.filter((o) => o.mode !== 'GRANTED');
+  // `APPROVAL` (etapa 4) também é concessão, só que com autorização: sem a
+  // confirmação, cai junto com os `GRANTED`.
+  if (requiresConfirmation(subject) && !permissionsConfirmed) {
+    return overrides.filter((o) => o.mode !== 'GRANTED' && o.mode !== 'APPROVAL');
+  }
   return [...overrides];
 }
 
@@ -153,7 +157,7 @@ export async function resolveAuthorizedTenant(
   const subject = accessSubject(membership.role, membership.accessModel);
   // Só quem depende da confirmação (gerente no LEGADO, qualquer papel no
   // INDIVIDUAL) e tem alguma concessão lê a coluna.
-  const precisaConfirmacao = requiresConfirmation(subject) && gravados.some((o) => o.mode === 'GRANTED');
+  const precisaConfirmacao = requiresConfirmation(subject) && gravados.some((o) => o.mode === 'GRANTED' || o.mode === 'APPROVAL');
   const confirmado = precisaConfirmacao ? await permissionsConfirmed(manager, membership.id) : false;
   const overrides = effectiveOverrides(subject, confirmado, gravados);
 

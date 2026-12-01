@@ -11,8 +11,10 @@
 //   corpo nunca escolhe o modelo nem o papel.
 // - `job_title` (cargo) só é lido e gravado por Equipe: nenhuma política, a
 //   sessão nem a autorização o leem, porque cargo nunca concede acesso.
-// - `APPROVAL` e os quatro `*_AUTORIZAR` continuam sem uso: a autorização
-//   pontual é da etapa 4 e, até lá, `APPROVAL` vale como não concedida.
+// - `APPROVAL` e os quatro `*_AUTORIZAR` (etapa 4, autorização pontual) só
+//   aparecem na regra dos três níveis (common/approval-access.ts), na
+//   confirmação do dono e na tela individual de Equipe, a única que os grava.
+//   As rotas das operações só recebem a autorização no corpo.
 // - `legacySubject` (papel sem modelo) não serve para decidir acesso de um
 //   vínculo real: só a tabela de referência do portal o usa.
 import { globSync, readFileSync } from 'node:fs';
@@ -30,12 +32,16 @@ const MIGRATIONS = new Set([
 /** Quem pode nomear o modelo de acesso. */
 const LEITORES_DO_MODELO = [
   'accounts/accounts-directory.service.ts',
+  // Autorização pontual (etapa 4): quem autoriza é avaliado pelo modelo dele.
+  'approvals/approval-verification.ts',
+  'approvals/approvals.service.ts',
   // A sessão devolve o modelo só para o rótulo da tela (quem tem permissões
   // individuais não aparece como "Gerente"); nenhuma regra decide por ele.
   'auth/auth.service.ts',
   'auth/session-areas.ts',
   'auth/session-context.ts',
   'common/access-evaluation.ts',
+  'common/approval-access.ts',
   'common/tenant-authorization.ts',
   'entities/membership.entity.ts',
   'push/booking-alerts.repository.ts',
@@ -58,6 +64,16 @@ const LEITORES_DO_CARGO = [
 ];
 /** As rotas que falam do modelo individual. */
 const ROTAS_DO_MODELO = ['team/team.controller.ts', 'team/team.dto.ts'];
+/** Quem nomeia `APPROVAL` (etapa 4). */
+const USAM_APPROVAL = [
+  'common/approval-access.ts',
+  // Sem a confirmação do dono, `APPROVAL` cai junto com os `GRANTED`.
+  'common/tenant-authorization.ts',
+  'team/individual-access.service.ts',
+  'team/individual-team-access.ts',
+];
+/** Quem nomeia os `*_AUTORIZAR` (etapa 4). */
+const USAM_AUTORIZAR = ['common/approval-access.ts'];
 const AUTORIZAR = [
   'VENDAS_ALTERAR_PRECO_AUTORIZAR',
   'VENDAS_CANCELAR_AUTORIZAR',
@@ -113,10 +129,11 @@ describe('permissões individuais: escrita só por Equipe, avaliação pelo mode
     expect(usam(fontes, /job_title|jobTitle/).sort()).toEqual(LEITORES_DO_CARGO);
   });
 
-  it('ninguém usa APPROVAL nem os *_AUTORIZAR (autorização pontual é da etapa 4)', () => {
-    expect(usam(fontes, /PermissionMode\.APPROVAL|'APPROVAL'|"APPROVAL"/).filter((f) => f !== 'entities/enums/permission-mode.enum.ts')).toEqual([]);
+  it('APPROVAL e os *_AUTORIZAR só na regra dos três níveis, na confirmação e em Equipe', () => {
+    const approval = usam(fontes, /PermissionMode\.APPROVAL|'APPROVAL'|"APPROVAL"/).filter((f) => f !== 'entities/enums/permission-mode.enum.ts');
+    expect(approval.sort()).toEqual(USAM_APPROVAL);
     const autorizar = new RegExp(`(Permission\\.|['"])(${AUTORIZAR.join('|')})\\b`);
-    expect(usam(fontes, autorizar).filter((f) => f !== 'entities/enums/permission.enum.ts')).toEqual([]);
+    expect(usam(fontes, autorizar).filter((f) => f !== 'entities/enums/permission.enum.ts').sort()).toEqual(USAM_AUTORIZAR);
   });
 
   it('legacySubject só na tabela de referência do portal', () => {

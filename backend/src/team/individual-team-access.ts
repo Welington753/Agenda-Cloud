@@ -5,13 +5,21 @@
 // Função pura, sem Nest e sem banco.
 //
 // O QUE SE OFERECE: só o que está implementado de ponta a ponta (rota, tela e
-// política): a agenda própria, as ações próprias, as próprias comissões e as
-// concessões de área do catálogo novo (`INDIVIDUAL_GRANTS`). Ficam de fora,
-// e por isso nunca entram por esta tela: `APPROVAL` e os `*_AUTORIZAR`
-// (autorização pontual, etapa 4), `CAIXA_*` (etapa 5), a gestão da equipe e
+// política): a agenda própria, as ações próprias, as próprias comissões, as
+// concessões de área do catálogo novo (`INDIVIDUAL_GRANTS`) e, desde a etapa
+// 4, a autorização pontual: as quatro ações com três níveis
+// (common/approval-access.ts) aceitam "somente com autorização" (`APPROVAL`)
+// e os quatro `*_AUTORIZAR` são concessões. Ficam de fora, e por isso nunca
+// entram por esta tela: `CAIXA_*` e a sangria (etapa 5), a gestão da equipe e
 // as demais áreas administrativas (escolha 2, delegação ainda não feita),
 // unificar clientes (só do dono) e `ESTOQUE_GERENCIAR` (no modelo novo valem
 // os quatro códigos de estoque).
+//
+// TRÊS NÍVEIS (seção 2.4): cada ação com três níveis fica bloqueada (sem
+// linha), "somente com autorização" (linha `APPROVAL`, com as dependências
+// em `GRANTED`) ou permitida diretamente (`GRANTED`). Autorizar uma ação
+// exige tê-la permitida diretamente (e, no cancelamento, consultar todas as
+// vendas, porque a venda autorizada é de outra pessoa).
 //
 // CARGO E PAPEL INTERNO: nenhum dos dois entra aqui. O cargo é texto livre e
 // o papel interno de um vínculo INDIVIDUAL é sempre GERENTE (seção 2.1), que
@@ -51,11 +59,25 @@ import { canManageAppointmentStatus, canViewAppointments } from '../appointments
 import { canViewCommissions } from '../commissions/commission-access.js';
 import { canOperateStock } from '../stock/stock-access.js';
 import { canReceiveOthersSales } from '../sales/sales-access.js';
+import {
+  APPROVABLE_ACTIONS,
+  AUTHORIZE_PERMISSION,
+  AUTHORIZE_PERMISSIONS,
+  canAuthorize,
+  isApprovableAction,
+  isAuthorizePermission,
+  type ApprovableAction,
+  type AuthorizePermission,
+} from '../common/approval-access.js';
+import { REGRAS_DAS_ACOES } from '../approvals/approval-rules.js';
 import { POLITICA_DO_DONO, STAFF_PERMISSION_LABELS, canManageTeam, type PoliticaDoDono } from './staff-access.js';
 
 /** Tudo o que a tela do dono oferece, na ordem em que aparece. */
-export const INDIVIDUAL_OFFER = [OWN_AGENDA_PERMISSION, ...STAFF_PERMISSIONS, ...INDIVIDUAL_GRANTS] as const;
-export type OfferedPermission = OwnAgendaPermission | StaffPermission | IndividualGrant;
+export const INDIVIDUAL_OFFER = [OWN_AGENDA_PERMISSION, ...STAFF_PERMISSIONS, ...INDIVIDUAL_GRANTS, ...AUTHORIZE_PERMISSIONS] as const;
+export type OfferedPermission = OwnAgendaPermission | StaffPermission | IndividualGrant | AuthorizePermission;
+
+/** As ações que a tela oferece em "somente com autorização". */
+export const APPROVAL_OFFER: readonly ApprovableAction[] = APPROVABLE_ACTIONS;
 
 export function isOfferedPermission(valor: string): valor is OfferedPermission {
   return (INDIVIDUAL_OFFER as readonly string[]).includes(valor);
@@ -144,8 +166,37 @@ const META_DO_MODELO_NOVO: Readonly<Partial<Record<IndividualGrant, Omit<Meta, '
   },
 };
 
+/** As permissões de autorizar (seção 3.2): só para pedidos de OUTRA pessoa. */
+const META_AUTORIZAR: Readonly<Record<AuthorizePermission, Meta>> = {
+  VENDAS_ALTERAR_PRECO_AUTORIZAR: {
+    area: 'VENDAS',
+    label: 'Autorizar preço diferente do sugerido',
+    detail:
+      'Confirma, com a própria senha, a venda de outra pessoa que tem "Vender com preço diferente" somente com autorização. Nunca a própria.',
+  },
+  VENDAS_CANCELAR_AUTORIZAR: {
+    area: 'VENDAS',
+    label: 'Autorizar cancelamentos de vendas',
+    detail:
+      'Confirma, com a própria senha, o cancelamento pedido por outra pessoa que tem "Cancelar vendas" somente com autorização. Nunca o próprio.',
+  },
+  VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR: {
+    area: 'VENDAS',
+    label: 'Autorizar estornos de recebimentos de vendas',
+    detail:
+      'Confirma, com a própria senha, o estorno pedido por outra pessoa que tem "Estornar recebimentos de vendas" somente com autorização. Nunca o próprio.',
+  },
+  RECEBIMENTOS_ESTORNAR_AUTORIZAR: {
+    area: 'RECEBIMENTOS',
+    label: 'Autorizar estornos de recebimentos de atendimentos',
+    detail:
+      'Confirma, com a própria senha, o estorno pedido por outra pessoa que tem "Estornar recebimentos" somente com autorização. Nunca o próprio.',
+  },
+};
+
 export function individualMeta(p: OfferedPermission): Meta {
   if (p === OWN_AGENDA_PERMISSION || isStaffPermission(p)) return META_PROPRIA[p];
+  if (isAuthorizePermission(p)) return META_AUTORIZAR[p];
   const proprio = META_DO_MODELO_NOVO[p];
   if (proprio) return { area: areaDe(p), ...proprio };
   const gerente = MANAGER_PERMISSION_META[p as keyof typeof MANAGER_PERMISSION_META];
@@ -165,6 +216,12 @@ export const OFFER_REQUIRES: Readonly<Record<OfferedPermission, readonly Offered
   ATENDIMENTO_PROPRIO_FALTA: [OWN_AGENDA_PERMISSION],
   COMISSOES_PROPRIAS_VISUALIZAR: [OWN_AGENDA_PERMISSION],
   ...INDIVIDUAL_PERMISSION_REQUIRES,
+  // Autorizar exige a ação permitida diretamente, com as dependências dela;
+  // o cancelamento autorizado é de venda de outra pessoa (consulta geral).
+  VENDAS_ALTERAR_PRECO_AUTORIZAR: ['VENDAS_ALTERAR_PRECO', 'VENDAS_REGISTRAR'],
+  VENDAS_CANCELAR_AUTORIZAR: ['VENDAS_CANCELAR', 'VENDAS_VISUALIZAR'],
+  VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR: ['VENDAS_ESTORNAR_RECEBIMENTO', 'VENDAS_VISUALIZAR'],
+  RECEBIMENTOS_ESTORNAR_AUTORIZAR: ['RECEBIMENTOS_ESTORNAR', 'RECEBIMENTOS_VISUALIZAR', 'AGENDA_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR'],
 };
 
 /** Itens que só valem com um profissional da Agenda ligado ao acesso. */
@@ -186,6 +243,12 @@ function politicaDoDono(p: OfferedPermission): PoliticaDoDono {
   if (p === 'COMISSOES_PROPRIAS_VISUALIZAR') return canViewCommissions;
   if (isStaffPermission(p)) return canManageAppointmentStatus;
   if (p === 'VENDAS_RECEBER_OUTRAS') return canReceiveOthersSales;
+  if (isAuthorizePermission(p)) {
+    // O dono concede autorizar só o que ele mesmo autoriza (sem restrição na
+    // ação, nas dependências nem no `*_AUTORIZAR`).
+    const acao = APPROVABLE_ACTIONS.find((a) => AUTHORIZE_PERMISSION[a] === p)!;
+    return (s, o) => canAuthorize(s, o, acao, REGRAS_DAS_ACOES[acao].autorizador);
+  }
   if (p === 'ESTOQUE_PRODUTOS' || p === 'ESTOQUE_MOVIMENTAR' || p === 'ESTOQUE_ESTORNAR' || p === 'ESTOQUE_CONFERIR') {
     return (s, o) => canOperateStock(s, o, p);
   }
@@ -218,11 +281,10 @@ export function individualAvailability(
  * por quê não aparece na lista. */
 export const NOT_YET_AVAILABLE: readonly { key: string; label: string; reason: string }[] = [
   {
-    key: 'AUTORIZACOES',
-    label: 'Autorizar alterações de preço, cancelamentos e estornos pedidos por outra pessoa',
-    reason: 'A autorização pontual ainda não existe nesta versão.',
+    key: 'CAIXA',
+    label: 'Abrir, operar e fechar caixa, e fazer sangria',
+    reason: 'O controle de caixa ainda não existe nesta versão.',
   },
-  { key: 'CAIXA', label: 'Abrir, operar e fechar caixa', reason: 'O controle de caixa ainda não existe nesta versão.' },
   {
     key: 'EQUIPE',
     label: 'Gerenciar a equipe e os acessos',
@@ -250,6 +312,15 @@ export function faltamNoConjunto(conjunto: readonly OfferedPermission[]): Offere
 
 const conflito = (code: string, message: string) => new ConflictException({ code, message });
 
+/** Ações em "somente com autorização" que o dono quer deixar no acesso.
+ * `entram`: as que não estavam nem em autorização nem permitidas antes. */
+export interface ApprovalChoice {
+  lista: readonly ApprovableAction[];
+  entram: readonly ApprovableAction[];
+}
+
+const SEM_AUTORIZACAO: ApprovalChoice = { lista: [], entram: [] };
+
 /** Confere, no servidor, o conjunto que o dono quer deixar no acesso.
  * `entram`: o que não valia antes (só isso precisa estar disponível). */
 export function validarConcessoesIndividuais(
@@ -257,7 +328,9 @@ export function validarConcessoesIndividuais(
   alvo: { withProfessional: boolean },
   conjunto: readonly OfferedPermission[],
   entram: readonly OfferedPermission[] = conjunto,
+  comAutorizacao: ApprovalChoice = SEM_AUTORIZACAO,
 ): void {
+  validarAutorizacoes(disponibilidade, conjunto, comAutorizacao);
   if (new Set(conjunto).size !== conjunto.length || conjunto.some((p) => !isOfferedPermission(p))) {
     throw conflito('PERMISSAO_NAO_SE_APLICA', 'Há permissões repetidas ou que esta tela não concede.');
   }
@@ -283,6 +356,52 @@ export function validarConcessoesIndividuais(
       `Para valer, este conjunto precisa também de: ${faltam.map((p) => individualMeta(p).label.toLowerCase()).join('; ')}.`,
     );
   }
+}
+
+/** "Somente com autorização": só as ações com três níveis, sem repetir, nunca
+ * junto com a mesma ação permitida diretamente, com as dependências
+ * permitidas diretamente e, para o que entra, disponível para este dono. */
+function validarAutorizacoes(
+  disponibilidade: ReadonlyMap<OfferedPermission, UnavailableReason | null>,
+  conjunto: readonly OfferedPermission[],
+  { lista, entram }: ApprovalChoice,
+): void {
+  if (new Set(lista).size !== lista.length || lista.some((a) => !isApprovableAction(a) || conjunto.includes(a))) {
+    throw conflito(
+      'PERMISSAO_NAO_SE_APLICA',
+      'Cada ação fica bloqueada, somente com autorização ou permitida diretamente: escolha um nível só, entre as ações que aceitam autorização.',
+    );
+  }
+  if (entram.some((a) => disponibilidade.get(a) === 'ADICIONAL')) {
+    throw conflito(
+      'RECURSO_NAO_CONTRATADO',
+      'Esta permissão depende de um adicional ou recurso que o estabelecimento não contratou (ex.: Estoque, Vendas ou Comissões).',
+    );
+  }
+  if (entram.some((a) => disponibilidade.get(a) !== null)) {
+    throw conflito('PERMISSAO_NAO_DISPONIVEL', 'Você só pode liberar o que você mesmo pode fazer neste estabelecimento.');
+  }
+  const tem = new Set(conjunto);
+  const faltam = ordenarOferta(lista.flatMap((a) => OFFER_REQUIRES[a].filter((r) => !tem.has(r))));
+  if (faltam.length) {
+    throw conflito(
+      'PERMISSOES_INCOMPLETAS',
+      `Para valer com autorização, este conjunto precisa também de: ${faltam.map((p) => individualMeta(p).label.toLowerCase()).join('; ')}.`,
+    );
+  }
+}
+
+/** As ações em "somente com autorização" gravadas (linhas `APPROVAL`). */
+export function individualApprovalFromRows(overrides: readonly { permission: string; mode: string }[]): ApprovableAction[] {
+  const negadas = new Set(overrides.filter((o) => o.mode === 'DENIED').map((o) => o.permission));
+  const comAutorizacao = new Set(overrides.filter((o) => o.mode === 'APPROVAL' && !negadas.has(o.permission)).map((o) => o.permission));
+  return APPROVABLE_ACTIONS.filter((a) => comAutorizacao.has(a));
+}
+
+/** Ordem do catálogo das ações com três níveis. */
+export function ordenarAutorizacoes(lista: Iterable<string>): ApprovableAction[] {
+  const tem = new Set(lista);
+  return APPROVABLE_ACTIONS.filter((a) => tem.has(a));
 }
 
 /** O acesso que um vínculo LEGADO tem HOJE, escrito no catálogo novo: é a

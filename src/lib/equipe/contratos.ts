@@ -44,7 +44,14 @@ export type PermissaoDaEquipe = PermissaoFuncionario | PermissaoGerente;
 
 export type PerfilDaEquipe = "PROFISSIONAL" | "GERENTE" | "RECEPCIONISTA";
 
-export type { ItemDoCatalogoIndividual, ItemIndisponivelNaVersao, MotivoIndisponivel, PermissaoIndividual } from "./contratos-individuais";
+export type {
+  AcaoComAutorizacao,
+  ItemDoCatalogoIndividual,
+  ItemIndisponivelNaVersao,
+  MotivoIndisponivel,
+  PermissaoIndividual,
+} from "./contratos-individuais";
+export { ACOES_COM_AUTORIZACAO, ehAcaoComAutorizacao } from "./contratos-individuais";
 
 export interface PermissaoDeGerenteNoCatalogo {
   permission: PermissaoGerente;

@@ -285,8 +285,13 @@ describe.skipIf(!url)('Equipe e acessos do dono: permissões individuais pelos s
       'VENDAS_VISUALIZAR',
       'VENDAS_CANCELAR',
       'VENDAS_ESTORNAR_RECEBIMENTO',
+      // Etapa 4: autorizar pedidos de outra pessoa.
+      'VENDAS_ALTERAR_PRECO_AUTORIZAR',
+      'VENDAS_CANCELAR_AUTORIZAR',
+      'VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR',
+      'RECEBIMENTOS_ESTORNAR_AUTORIZAR',
     ]);
-    expect(visao.notYetAvailable.map((n) => n.key)).toEqual(['AUTORIZACOES', 'CAIXA', 'EQUIPE', 'ADMINISTRACAO', 'UNIFICAR_CLIENTES']);
+    expect(visao.notYetAvailable.map((n) => n.key)).toEqual(['CAIXA', 'EQUIPE', 'ADMINISTRACAO', 'UNIFICAR_CLIENTES']);
     const todas = await criar(est, { username: `${marca}.todas`, granted: disponiveis as never });
     expect(await linhas(todas.membershipId)).toContain('ESTOQUE_GERENCIAR:GRANTED');
     expect(await areas(est, todas.membershipId)).not.toContain('EQUIPE');
@@ -336,7 +341,7 @@ describe.skipIf(!url)('Equipe e acessos do dono: permissões individuais pelos s
     }
     // O corpo é estrito: só códigos do catálogo, sem papel nem modelo.
     const base = { requestKey: novaChave(), name: 'Xis', username: `${marca}.x`, password: SENHA, jobTitle: null, professionalId: null };
-    for (const fora of ['ESTOQUE_GERENCIAR', 'VENDAS_CANCELAR_AUTORIZAR', 'EQUIPE_GERENCIAR', 'COMISSOES_VISUALIZAR', 'CONFIGURACOES_GERENCIAR']) {
+    for (const fora of ['ESTOQUE_GERENCIAR', 'CAIXA_ABRIR', 'EQUIPE_GERENCIAR', 'COMISSOES_VISUALIZAR', 'CONFIGURACOES_GERENCIAR']) {
       expect(individualAccountSchema.safeParse({ ...base, granted: [fora] }).success).toBe(false);
     }
     expect(individualAccountSchema.safeParse({ ...base, granted: [], role: 'DONO' }).success).toBe(false);

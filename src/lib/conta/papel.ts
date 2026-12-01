@@ -79,7 +79,13 @@ export type AreaDoEstabelecimento =
   | "VENDAS_RECEBER"
   | "VENDAS_RECEBER_OUTRAS"
   | "VENDAS_CANCELAR"
-  | "VENDAS_ESTORNAR_RECEBIMENTO";
+  | "VENDAS_ESTORNAR_RECEBIMENTO"
+  // Ações em "somente com autorização" (etapa 4): a tela pede a autorização
+  // de outra pessoa em vez do botão direto.
+  | "VENDAS_ALTERAR_PRECO_COM_AUTORIZACAO"
+  | "VENDAS_CANCELAR_COM_AUTORIZACAO"
+  | "VENDAS_ESTORNAR_RECEBIMENTO_COM_AUTORIZACAO"
+  | "RECEBIMENTOS_ESTORNAR_COM_AUTORIZACAO";
 
 /** Áreas que abrem `/conta/vendas`: a nova venda (com o adicional) ou a
  * manutenção das vendas já registradas (mesmo depois de retirado). */

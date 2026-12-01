@@ -10,7 +10,17 @@ export type PermissaoIndividual =
   | PermissaoFuncionario
   | Exclude<PermissaoGerente, "ESTOQUE_GERENCIAR">
   | `ESTOQUE_${"PRODUTOS" | "MOVIMENTAR" | "ESTORNAR" | "CONFERIR"}`
-  | "VENDAS_RECEBER_OUTRAS";
+  | "VENDAS_RECEBER_OUTRAS"
+  | `${AcaoComAutorizacao}_AUTORIZAR`;
+
+/** Ações que aceitam "somente com autorização" (espelha `APPROVABLE_ACTIONS`
+ * em backend/src/common/approval-access.ts). */
+export const ACOES_COM_AUTORIZACAO = ["VENDAS_ALTERAR_PRECO", "VENDAS_CANCELAR", "VENDAS_ESTORNAR_RECEBIMENTO", "RECEBIMENTOS_ESTORNAR"] as const;
+export type AcaoComAutorizacao = (typeof ACOES_COM_AUTORIZACAO)[number];
+
+export function ehAcaoComAutorizacao(v: unknown): v is AcaoComAutorizacao {
+  return (ACOES_COM_AUTORIZACAO as readonly unknown[]).includes(v);
+}
 
 /** Por que o dono não pode conceder um item agora. */
 export type MotivoIndisponivel = "ADICIONAL" | "DONO_SEM_PERMISSAO";
@@ -29,6 +39,8 @@ export interface ItemDoCatalogoIndividual {
   suggests: PermissaoIndividual[];
   /** Só com um profissional da Agenda ligado ao acesso. */
   needsProfessional: boolean;
+  /** Aceita "somente com autorização" (ausente numa API anterior: não). */
+  approvable?: boolean;
   grantable: boolean;
   unavailableReason: MotivoIndisponivel | null;
 }
@@ -53,6 +65,7 @@ export function ehItemIndividual(v: unknown): v is ItemDoCatalogoIndividual {
     lista(v.suggests) &&
     v.suggests.every(texto) &&
     typeof v.needsProfessional === "boolean" &&
+    (v.approvable === undefined || typeof v.approvable === "boolean") &&
     typeof v.grantable === "boolean" &&
     (v.unavailableReason === null || v.unavailableReason === "ADICIONAL" || v.unavailableReason === "DONO_SEM_PERMISSAO")
   );
@@ -72,6 +85,8 @@ export interface CamposIndividuaisDoAcesso {
   /** No individual, o que está concedido; no modelo anterior, o que vale hoje
    * escrito no catálogo novo (a proposta da conversão). */
   individualAccess?: PermissaoIndividual[];
+  /** Ações em "somente com autorização" (só no individual). */
+  individualApproval?: AcaoComAutorizacao[];
 }
 
 /** Campos da visão da equipe (ausentes numa API anterior: a tela usa só o
@@ -86,7 +101,8 @@ export function ehCamposIndividuaisDoAcesso(a: Record<string, unknown>): boolean
     (a.accessModel === undefined || a.accessModel === "LEGADO" || a.accessModel === "INDIVIDUAL") &&
     (a.jobTitle === undefined || a.jobTitle === null || texto(a.jobTitle)) &&
     (a.accessVersion === undefined || texto(a.accessVersion)) &&
-    (a.individualAccess === undefined || (lista(a.individualAccess) && a.individualAccess.every(texto)))
+    (a.individualAccess === undefined || (lista(a.individualAccess) && a.individualAccess.every(texto))) &&
+    (a.individualApproval === undefined || (lista(a.individualApproval) && a.individualApproval.every(ehAcaoComAutorizacao)))
   );
 }
 

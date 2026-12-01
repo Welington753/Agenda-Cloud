@@ -43,6 +43,9 @@ const FONTE_COMPILADA = new URL('../dist-migrations/database/migrations-data-sou
 const ULTIMA_ANTES = 'SalesModule1794614400000';
 const ENUMS = 'PermissionModelEnumValues1794700800000';
 const MODELO = 'PermissionAccessModel1794787200000';
+/** Etapa 4: colunas de quem autorizou. O código desta versão já as lê, então
+ * a coleta do alcance real roda depois dela (o conteúdo das 29 e 30 é conferido antes). */
+const AUTORIZACAO = 'ApprovalColumns1794873600000';
 const OPCOES = { agora: new Date('2026-11-27T15:00:00.000Z'), de: '2026-11-01', ate: '2026-11-30', dia: '2026-11-28' };
 
 type Opcoes = ConstructorParameters<typeof DataSource>[0];
@@ -316,6 +319,7 @@ describe.skipIf(!url)('migrations das permissões individuais (etapa 2) contra P
       const depois = await estado(banco);
       conferirAplicada(depois, antes);
       expect(depois.modelos).toEqual([{ access_model: 'LEGADO', job_title: null, n: 12 }]);
+      expect(await migrar(banco, AUTORIZACAO)).toEqual([AUTORIZACAO]);
       const alcanceDepois = await coletar(banco, tenantId);
       expect(alcanceDepois.vinculos).toHaveLength(12);
       expect(JSON.stringify(alcanceDepois)).not.toContain('QueryFailedError');

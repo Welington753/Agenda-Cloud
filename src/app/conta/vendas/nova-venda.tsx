@@ -17,7 +17,13 @@
 // Resposta perdida: a tela trava e "Enviar de novo" repete a MESMA chave com o
 // MESMO conteúdo (lib/vendas/envio.ts). Nenhuma chave nova é gerada para
 // repetir uma venda de resultado desconhecido.
+// Preço "somente com autorização" (etapa 4): com algum preço diferente do
+// sugerido, a tela pede quem autoriza e a senha dessa pessoa, que vai só no
+// envio desta venda (nunca no pedido guardado para "Enviar de novo": se a
+// venda foi gravada, o servidor a devolve sem pedir a senha de novo).
 import { useRef, useState } from "react";
+import { AutorizacaoPontual, type EscolhaDeAutorizacao } from "@/components/conta/autorizacao-pontual";
+import { aprovacaoPronta, mensagemDaAutorizacao } from "@/lib/conta/autorizacao";
 import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { Botao } from "@/components/ui/button";
@@ -57,11 +63,17 @@ const CODIGOS_POR_PRODUTO = new Set(["PRECO_ALTERADO", "UNIDADE_ALTERADA", "SALD
 export function NovaVenda({
   tenantId,
   podeAlterarPreco,
+  precoComAutorizacao = false,
+  executor = "",
   podeReceber,
   aoMudar,
 }: {
   tenantId: string;
   podeAlterarPreco: boolean;
+  /** Alterar o preço está em "somente com autorização". */
+  precoComAutorizacao?: boolean;
+  /** Nome de quem vende (resumo da autorização). */
+  executor?: string;
   podeReceber: boolean;
   /** Avisa a página (outras abas releem). */
   aoMudar: () => void;
@@ -74,8 +86,13 @@ export function NovaVenda({
   const [concluida, setConcluida] = useState<{ venda: Venda; criada: boolean; recebimento: RecebimentoDeVenda | null } | null>(null);
   const emVoo = useRef(false);
   const travado = formularioTravado(envio);
-  const avaliado = avaliarCarrinho(linhas, podeAlterarPreco);
+  const podeEditarPreco = podeAlterarPreco || precoComAutorizacao;
+  const avaliado = avaliarCarrinho(linhas, podeEditarPreco);
   const doCliente = clienteDoPedido(modoCliente, cliente);
+  const comPrecoAlterado = avaliado.linhas.filter((l) => l.precoAlterado || l.sugeridoCentavos === null);
+  const precisaAutorizacao = precoComAutorizacao && !podeAlterarPreco && comPrecoAlterado.length > 0;
+  const [escolha, setEscolha] = useState<EscolhaDeAutorizacao>({ autorizador: "", senha: "" });
+  const aprovacao = precisaAutorizacao ? aprovacaoPronta(escolha) : null;
 
   /** Produtos mudaram: a recusa da tentativa anterior deixa de valer. */
   function mudarLinhas(mudar: (atuais: LinhaDoCarrinho[]) => LinhaDoCarrinho[]) {
@@ -107,7 +124,8 @@ export function NovaVenda({
     emVoo.current = true;
     setEnvio(inicio.estado);
     setAviso(null);
-    const r = await acaoAdministrativa(caminhoVendas(tenantId), "POST", inicio.corpo);
+    const r = await acaoAdministrativa(caminhoVendas(tenantId), "POST", { ...inicio.corpo, ...(aprovacao ? { approval: aprovacao } : {}) });
+    if (aprovacao) setEscolha((e) => ({ ...e, senha: "" }));
     emVoo.current = false;
     if (r.tipo === "ok" && ehVendaGravada(r.dados)) {
       setConcluida({ venda: r.dados.sale, criada: r.dados.created, recebimento: null });
@@ -232,7 +250,7 @@ export function NovaVenda({
                 key={l.productId}
                 linha={l}
                 desativado={travado}
-                podeAlterarPreco={podeAlterarPreco}
+                podeAlterarPreco={podeEditarPreco}
                 aoMudar={(m) => mudarLinhas((atuais) => alterarLinha(atuais, l.productId, m))}
                 aoRemover={() => mudarLinhas((atuais) => removerLinha(atuais, l.productId))}
               />
@@ -268,9 +286,29 @@ export function NovaVenda({
         )}
         <p className="text-xs text-ink-soft">Confirmar registra a venda e baixa o estoque; o recebimento é registrado depois, à parte.</p>
         {linhas.length > 0 && avaliado.problema && !travado && <p className="text-sm text-ink">{avaliado.problema}</p>}
+        {precisaAutorizacao && !travado && (
+          <AutorizacaoPontual
+            tenantId={tenantId}
+            acao="VENDAS_ALTERAR_PRECO"
+            detalhes={[
+              { rotulo: "Valor", valor: avaliado.totalCentavos === null ? "—" : formatarMoeda(avaliado.totalCentavos) },
+              {
+                rotulo: "Registro",
+                valor: `Nova venda: ${comPrecoAlterado
+                  .map((l) => `${l.nome} a ${l.precoCentavos === null ? "—" : formatarMoeda(l.precoCentavos)} (${l.sugeridoCentavos === null ? "sem preço sugerido" : `sugerido ${formatarMoeda(l.sugeridoCentavos)}`})`)
+                  .join("; ")}`,
+              },
+              { rotulo: "Quem executa", valor: executor || "Você" },
+            ]}
+            escolha={escolha}
+            aoMudar={setEscolha}
+            desabilitado={envio.fase === "enviando"}
+          />
+        )}
         {envio.fase === "recusado" && (
           <p role="alert" className="text-sm text-ink" data-testid="erro-venda">
-            {mensagemDaRecusa(envio.resultado)} Nada foi gravado.
+            {precisaAutorizacao ? mensagemDaAutorizacao(envio.resultado) : mensagemDaRecusa(envio.resultado)} Nada foi
+            gravado.
           </p>
         )}
         {envio.fase === "incerto" && (
@@ -284,7 +322,7 @@ export function NovaVenda({
             type="button"
             className="min-h-11"
             onClick={() => void confirmar()}
-            disabled={envio.fase === "enviando" || (!travado && (!!avaliado.problema || !doCliente.ok))}
+            disabled={envio.fase === "enviando" || (!travado && (!!avaliado.problema || !doCliente.ok || (precisaAutorizacao && !aprovacao)))}
             aria-busy={envio.fase === "enviando"}
             data-testid="confirmar-venda"
           >

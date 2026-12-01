@@ -112,6 +112,8 @@ describe('impressão geral: a referência congelada e o inventário', () => {
   it('todo arquivo *-access.ts de src/ está na comparação ou fora dela com motivo', () => {
     const FORA: Readonly<Record<string, string>> = {
       'auth/tenant-access.ts': 'situação do estabelecimento (isTenantUsableForSession): sem mudança, testes com banco',
+      'common/approval-access.ts':
+        'três níveis e autorização pontual (etapa 4): só muda algo no modelo INDIVIDUAL com linhas APPROVAL ou *_AUTORIZAR, que o LEGADO nunca tem; no caminho direto a decisão continua sendo a política da rota (actionMode devolve DIRETO exatamente quando ela permite); prova em src/common/approval-access.spec.ts e test/autorizacao-pontual-postgres.db-e2e-spec.ts',
       'platform/platform-access.ts': 'administração da plataforma, não vínculo de estabelecimento',
       'professionals/professional-tenant-access.ts':
         'prova do vínculo para Profissionais; a política dela (canView/ManageProfessionals) está em ACOES',
@@ -223,6 +225,8 @@ describe('impressão geral: a referência congelada e o inventário', () => {
       'common/tenant-authorization.ts': 'a prova comum: effectiveOverrides antes da política',
       'auth/session-areas.ts': 'áreas da sessão: effectiveOverrides (sessao na impressão)',
       'auth/testing/in-memory-data-source.ts': 'banco em memória dos testes HTTP',
+      'approvals/approval-verification.ts': 'autorização pontual: lê as linhas de quem autoriza com effectiveOverrides (canAuthorize)',
+      'approvals/approvals.service.ts': 'lista de quem pode autorizar: effectiveOverrides de cada vínculo ativo (canAuthorize)',
       'accounts/accounts-admin.service.ts': 'portal: grava e lista as restrições do dono',
       'accounts/accounts-directory.service.ts': 'portal: effectiveOverrides (portal.acesso na impressão)',
       'push/booking-alerts.repository.ts': 'avisos de solicitação: só os DENIED (negadas na impressão)',

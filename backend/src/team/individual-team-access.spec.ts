@@ -15,6 +15,7 @@ import {
   accessVersion,
   faltamNoConjunto,
   individualAvailability,
+  individualApprovalFromRows,
   individualGrantedFromRows,
   individualMeta,
   legacyAccessAsIndividual,
@@ -57,6 +58,11 @@ const OFERTA_ESPERADA = [
   'VENDAS_VISUALIZAR',
   'VENDAS_CANCELAR',
   'VENDAS_ESTORNAR_RECEBIMENTO',
+  // Etapa 4: autorizar pedidos de outra pessoa.
+  'VENDAS_ALTERAR_PRECO_AUTORIZAR',
+  'VENDAS_CANCELAR_AUTORIZAR',
+  'VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR',
+  'RECEBIMENTOS_ESTORNAR_AUTORIZAR',
 ];
 
 const DONO: AccessSubject = { role: EstablishmentRole.DONO, accessModel: 'LEGADO' };
@@ -81,13 +87,11 @@ describe('catálogo oferecido ao dono', () => {
     expect([...INDIVIDUAL_OFFER]).toEqual(OFERTA_ESPERADA);
   });
 
-  it('nada de autorização pontual, caixa, gestão da equipe, áreas administrativas nem ESTOQUE_GERENCIAR', () => {
+  it('nada de caixa, gestão da equipe, áreas administrativas nem ESTOQUE_GERENCIAR', () => {
     for (const fora of [
       'ESTOQUE_GERENCIAR',
-      'VENDAS_ALTERAR_PRECO_AUTORIZAR',
-      'VENDAS_CANCELAR_AUTORIZAR',
-      'VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR',
-      'RECEBIMENTOS_ESTORNAR_AUTORIZAR',
+      'CAIXA_ABRIR',
+      'CAIXA_FECHAR',
       'EQUIPE_GERENCIAR',
       'EQUIPE_VISUALIZAR',
       'CONFIGURACOES_GERENCIAR',
@@ -97,7 +101,7 @@ describe('catálogo oferecido ao dono', () => {
     ]) {
       expect(INDIVIDUAL_OFFER as readonly string[]).not.toContain(fora);
     }
-    expect(NOT_YET_AVAILABLE.map((n) => n.key)).toEqual(['AUTORIZACOES', 'CAIXA', 'EQUIPE', 'ADMINISTRACAO', 'UNIFICAR_CLIENTES']);
+    expect(NOT_YET_AVAILABLE.map((n) => n.key)).toEqual(['CAIXA', 'EQUIPE', 'ADMINISTRACAO', 'UNIFICAR_CLIENTES']);
   });
 
   it('cada item tem rótulo e explicação do alcance', () => {
@@ -123,6 +127,17 @@ describe('catálogo oferecido ao dono', () => {
       ['AGENDA_VISUALIZAR', 'CONSUMIDORES_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR', 'SERVICOS_VISUALIZAR'].sort(),
     );
   });
+
+  it('autorizar exige a ação permitida diretamente; o cancelamento autorizado, também a consulta geral', () => {
+    expect(OFFER_REQUIRES.VENDAS_ALTERAR_PRECO_AUTORIZAR).toEqual(['VENDAS_ALTERAR_PRECO', 'VENDAS_REGISTRAR']);
+    expect(OFFER_REQUIRES.VENDAS_CANCELAR_AUTORIZAR).toEqual(['VENDAS_CANCELAR', 'VENDAS_VISUALIZAR']);
+    expect(OFFER_REQUIRES.VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR).toEqual(['VENDAS_ESTORNAR_RECEBIMENTO', 'VENDAS_VISUALIZAR']);
+    expect([...OFFER_REQUIRES.RECEBIMENTOS_ESTORNAR_AUTORIZAR].sort()).toEqual(
+      ['AGENDA_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR', 'RECEBIMENTOS_ESTORNAR', 'RECEBIMENTOS_VISUALIZAR'].sort(),
+    );
+    expect(individualMeta('VENDAS_CANCELAR_AUTORIZAR').area).toBe('VENDAS');
+    expect(individualMeta('RECEBIMENTOS_ESTORNAR_AUTORIZAR').area).toBe('RECEBIMENTOS');
+  });
 });
 
 describe('o que ESTE dono pode conceder', () => {
@@ -145,11 +160,17 @@ describe('o que ESTE dono pode conceder', () => {
       'VENDAS_VISUALIZAR:ADICIONAL',
       'VENDAS_CANCELAR:ADICIONAL',
       'VENDAS_ESTORNAR_RECEBIMENTO:ADICIONAL',
+      'VENDAS_ALTERAR_PRECO_AUTORIZAR:ADICIONAL',
+      'VENDAS_CANCELAR_AUTORIZAR:ADICIONAL',
+      'VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR:ADICIONAL',
     ]);
   });
 
   it('a restrição do dono vale: ele não concede o que não pode fazer', () => {
-    expect(indisponiveis(individualAvailability(DONO, d('VENDAS_CANCELAR'), TODOS))).toEqual(['VENDAS_CANCELAR:DONO_SEM_PERMISSAO']);
+    expect(indisponiveis(individualAvailability(DONO, d('VENDAS_CANCELAR'), TODOS))).toEqual([
+      'VENDAS_CANCELAR:DONO_SEM_PERMISSAO',
+      'VENDAS_CANCELAR_AUTORIZAR:DONO_SEM_PERMISSAO',
+    ]);
     expect(indisponiveis(individualAvailability(DONO, d('ESTOQUE_GERENCIAR'), TODOS))).toEqual([
       'ESTOQUE_PRODUTOS:DONO_SEM_PERMISSAO',
       'ESTOQUE_MOVIMENTAR:DONO_SEM_PERMISSAO',
@@ -162,6 +183,12 @@ describe('o que ESTE dono pode conceder', () => {
       'VENDAS_VISUALIZAR:DONO_SEM_PERMISSAO',
       'VENDAS_CANCELAR:DONO_SEM_PERMISSAO',
       'VENDAS_ESTORNAR_RECEBIMENTO:DONO_SEM_PERMISSAO',
+      'VENDAS_CANCELAR_AUTORIZAR:DONO_SEM_PERMISSAO',
+      'VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR:DONO_SEM_PERMISSAO',
+    ]);
+    // Restrição só no autorizar: o dono ainda cancela, mas não concede autorizar.
+    expect(indisponiveis(individualAvailability(DONO, d('VENDAS_CANCELAR_AUTORIZAR'), TODOS))).toEqual([
+      'VENDAS_CANCELAR_AUTORIZAR:DONO_SEM_PERMISSAO',
     ]);
   });
 
@@ -175,6 +202,67 @@ describe('o que ESTE dono pode conceder', () => {
         expect([...m.values()].every((motivo) => motivo === 'DONO_SEM_PERMISSAO')).toBe(true);
       }
     }
+  });
+});
+
+describe('somente com autorização (etapa 4)', () => {
+  const tudo = individualAvailability(DONO, [], TODOS);
+  const conferir = (conjunto: OfferedPermission[], lista: string[], entram = lista) =>
+    codigo(() =>
+      validarConcessoesIndividuais(tudo, { withProfessional: false }, conjunto, conjunto, {
+        lista: lista as never,
+        entram: entram as never,
+      }),
+    );
+
+  it('aceita a ação com as dependências permitidas diretamente', () => {
+    expect(conferir([], ['VENDAS_CANCELAR'])).toBeUndefined();
+    expect(conferir(['VENDAS_VISUALIZAR'], ['VENDAS_ESTORNAR_RECEBIMENTO'])).toBeUndefined();
+    expect(conferir(['VENDAS_REGISTRAR'], ['VENDAS_ALTERAR_PRECO'])).toBeUndefined();
+    expect(conferir(['RECEBIMENTOS_VISUALIZAR', 'AGENDA_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR'], ['RECEBIMENTOS_ESTORNAR'])).toBeUndefined();
+  });
+
+  it('dependência faltando, ação fora das quatro, repetida ou nos dois níveis: recusa', () => {
+    expect(conferir([], ['VENDAS_ESTORNAR_RECEBIMENTO'])).toBe('PERMISSOES_INCOMPLETAS');
+    expect(conferir([], ['VENDAS_ALTERAR_PRECO'])).toBe('PERMISSOES_INCOMPLETAS');
+    expect(conferir([], ['VENDAS_REGISTRAR'])).toBe('PERMISSAO_NAO_SE_APLICA');
+    expect(conferir([], ['VENDAS_CANCELAR', 'VENDAS_CANCELAR'])).toBe('PERMISSAO_NAO_SE_APLICA');
+    expect(conferir(['VENDAS_CANCELAR'], ['VENDAS_CANCELAR'])).toBe('PERMISSAO_NAO_SE_APLICA');
+  });
+
+  it('autorizar exige a ação permitida diretamente: com ela só em autorização, recusa', () => {
+    expect(conferir(['VENDAS_VISUALIZAR', 'VENDAS_CANCELAR_AUTORIZAR'], ['VENDAS_CANCELAR'])).toBe('PERMISSOES_INCOMPLETAS');
+    expect(
+      codigo(() => validarConcessoesIndividuais(tudo, { withProfessional: false }, ['VENDAS_VISUALIZAR', 'VENDAS_CANCELAR_AUTORIZAR'])),
+    ).toBe('PERMISSOES_INCOMPLETAS');
+  });
+
+  it('o que entra em autorização precisa estar disponível para o dono; o que já estava pode ficar', () => {
+    const semCancelar = individualAvailability(DONO, d('VENDAS_CANCELAR'), TODOS);
+    const tentar = (entram: string[]) =>
+      codigo(() =>
+        validarConcessoesIndividuais(semCancelar, { withProfessional: false }, [], [], { lista: ['VENDAS_CANCELAR'], entram: entram as never }),
+      );
+    expect(tentar(['VENDAS_CANCELAR'])).toBe('PERMISSAO_NAO_DISPONIVEL');
+    expect(tentar([])).toBeUndefined();
+    const semVendas = individualAvailability(DONO, [], new Set());
+    expect(
+      codigo(() =>
+        validarConcessoesIndividuais(semVendas, { withProfessional: false }, [], [], { lista: ['VENDAS_CANCELAR'], entram: ['VENDAS_CANCELAR'] }),
+      ),
+    ).toBe('RECURSO_NAO_CONTRATADO');
+  });
+
+  it('a tela lê as linhas APPROVAL das quatro ações, sem negadas', () => {
+    expect(
+      individualApprovalFromRows([
+        { permission: 'VENDAS_CANCELAR', mode: 'APPROVAL' },
+        { permission: 'VENDAS_ALTERAR_PRECO', mode: 'APPROVAL' },
+        { permission: 'VENDAS_ALTERAR_PRECO', mode: 'DENIED' },
+        { permission: 'VENDAS_REGISTRAR', mode: 'APPROVAL' },
+        { permission: 'VENDAS_VISUALIZAR', mode: 'GRANTED' },
+      ]),
+    ).toEqual(['VENDAS_CANCELAR']);
   });
 });
 
