@@ -19,7 +19,11 @@ import { ownCommissionsQuerySchema } from '../commissions/commissions.dto.js';
 import type { DashboardQueryDto } from '../dashboard/dashboard.dto.js';
 import { StaffAccountsService } from './staff-accounts.service.js';
 import { TeamService } from './team.service.js';
+import { IndividualAccessService } from './individual-access.service.js';
 import {
+  individualAccessChangeSchema,
+  individualAccountSchema,
+  individualConversionSchema,
   myAgendaQuerySchema,
   ownStatusActionSchema,
   staffAccessChangeSchema,
@@ -27,6 +31,9 @@ import {
   staffInviteSchema,
   staffPasswordSchema,
   staffPermissionsChangeSchema,
+  type IndividualAccessChangeDto,
+  type IndividualAccountDto,
+  type IndividualConversionDto,
   type MyAgendaQuery,
   type OwnStatusActionDto,
   type StaffAccessChangeDto,
@@ -48,6 +55,7 @@ export class TeamController {
     private readonly team: TeamService,
     private readonly invites: InvitesService,
     private readonly staffAccounts: StaffAccountsService,
+    private readonly individual: IndividualAccessService,
   ) {}
 
   @Get()
@@ -79,6 +87,46 @@ export class TeamController {
     @Body(new ZodValidationPipe(staffAccountSchema)) dto: StaffAccountDto,
   ) {
     return this.staffAccounts.create(req.auth.userId, req.auth.sessionId, tenantId, dto);
+  }
+
+  /** Acesso novo com permissões individuais: login interno, senha definitiva
+   * escolhida pelo dono, cargo livre, profissional opcional e as concessões
+   * conferidas no servidor. Exige senha do dono confirmada há pouco. */
+  @Post('individual-accounts')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  createIndividualAccount(
+    @Req() req: AuthenticatedRequest,
+    @Param('tenantId', id) tenantId: string,
+    @Body(new ZodValidationPipe(individualAccountSchema)) dto: IndividualAccountDto,
+  ) {
+    return this.individual.create(req.auth.userId, req.auth.sessionId, tenantId, dto);
+  }
+
+  /** Cargo, profissional e concessões de um acesso individual, com a versão
+   * que a tela leu (409 se mudou). */
+  @Put('members/:membershipId/individual-access')
+  @Header('Cache-Control', 'private, no-store')
+  changeIndividualAccess(
+    @Req() req: AuthenticatedRequest,
+    @Param('tenantId', id) tenantId: string,
+    @Param('membershipId', id) membershipId: string,
+    @Body(new ZodValidationPipe(individualAccessChangeSchema)) dto: IndividualAccessChangeDto,
+  ) {
+    return this.individual.update(req.auth.userId, req.auth.sessionId, tenantId, membershipId, dto);
+  }
+
+  /** Conversão confirmada pelo dono de um acesso do modelo anterior. */
+  @Post('members/:membershipId/individual-conversion')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  convertToIndividual(
+    @Req() req: AuthenticatedRequest,
+    @Param('tenantId', id) tenantId: string,
+    @Param('membershipId', id) membershipId: string,
+    @Body(new ZodValidationPipe(individualConversionSchema)) dto: IndividualConversionDto,
+  ) {
+    return this.individual.convert(req.auth.userId, req.auth.sessionId, tenantId, membershipId, dto);
   }
 
   @Post('members/:membershipId/temporary-password')

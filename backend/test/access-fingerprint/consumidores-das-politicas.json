@@ -65,13 +65,17 @@
   "common/access-evaluation.ts#trimsResponseFields"
  ],
  "auth/auth.service.ts": [
-  "auth/tenant-access.ts#isTenantUsableForSession"
+  "auth/tenant-access.ts#isTenantUsableForSession",
+  "common/access-evaluation.ts#accessSubject"
  ],
  "auth/session-areas.ts": [
   "accounts/tenant-effective-access.ts#tenantEffectiveAccess",
   "common/access-evaluation.ts#accessSubject",
   "common/access-evaluation.ts#requiresConfirmation",
   "team/staff-access.ts#canViewOwnAgenda"
+ ],
+ "auth/session-context.ts": [
+  "common/access-evaluation.ts#AccessModel"
  ],
  "availability/availability-access.ts": [
   "common/access-evaluation.ts#accessAllows",
@@ -216,6 +220,27 @@
  "stock/stock-products.service.ts": [
   "stock/stock-access.ts#StockOperation"
  ],
+ "team/individual-access.service.ts": [
+  "common/access-evaluation.ts#accessSubject",
+  "team/individual-team-access.ts#accessVersion",
+  "team/individual-team-access.ts#individualGrantedFromRows",
+  "team/individual-team-access.ts#legacyAccessAsIndividual",
+  "team/individual-team-access.ts#ordenarOferta",
+  "team/individual-team-access.ts#storedGrantsFor",
+  "team/individual-team-access.ts#validarConcessoesIndividuais"
+ ],
+ "team/individual-team-access.ts": [
+  "appointments/appointment-access.ts#canManageAppointmentStatus",
+  "appointments/appointment-access.ts#canViewAppointments",
+  "commissions/commission-access.ts#canViewCommissions",
+  "common/access-evaluation.ts#accessCan",
+  "common/access-evaluation.ts#accessCanOwn",
+  "common/access-evaluation.ts#accessHasOwnAgenda",
+  "common/access-evaluation.ts#effectiveAccess",
+  "sales/sales-access.ts#canReceiveOthersSales",
+  "stock/stock-access.ts#canOperateStock",
+  "team/staff-access.ts#canManageTeam"
+ ],
  "team/my-agenda.service.ts": [
   "commissions/commission-access.ts#canViewOwnCommissions",
   "common/access-evaluation.ts#accessSubject",
@@ -249,7 +274,12 @@
   "stock/stock-access.ts#canManageStock",
   "stock/stock-access.ts#canViewStock"
  ],
+ "team/staff-membership.ts": [
+  "team/staff-access.ts#OverrideRow",
+  "team/staff-access.ts#TeamRole"
+ ],
  "team/team-authorization.ts": [
+  "team/individual-team-access.ts#individualAvailability",
   "team/staff-access.ts#canManageTeam",
   "team/staff-access.ts#grantableManagerPermissions",
   "team/staff-access.ts#grantableStaffPermissions"
@@ -263,6 +293,10 @@
  "team/team.service.ts": [
   "common/access-evaluation.ts#accessGrantedPermissions",
   "common/access-evaluation.ts#accessSubject",
-  "common/access-evaluation.ts#effectiveAccess"
+  "common/access-evaluation.ts#effectiveAccess",
+  "team/individual-team-access.ts#accessVersion",
+  "team/individual-team-access.ts#individualGrantedFromRows",
+  "team/individual-team-access.ts#individualMeta",
+  "team/individual-team-access.ts#legacyAccessAsIndividual"
  ]
 }

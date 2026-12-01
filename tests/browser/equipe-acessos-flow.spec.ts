@@ -1,9 +1,11 @@
 // Equipe e acessos de ponta a ponta, pela tela, contra o backend real, o
 // PostgreSQL DESCARTÁVEL e a caixa de e-mail LOCAL (nada sai da máquina).
 //
-// 1. O dono cria o acesso da funcionária (perfil Profissional, ligada à
-//    profissional Ana) com login e a senha que ele escolhe, sem convite nem
-//    e-mail; ela entra com essa senha, sem troca obrigatória, na agenda DELA.
+// 1. A funcionária tem um acesso do MODELO ANTERIOR (perfil Profissional,
+//    ligada à profissional Ana, com login e a senha do dono), como os que já
+//    existem: a tela só cria acessos individuais, então o cenário nasce pela
+//    rota antiga da API. Ela entra com essa senha, sem troca obrigatória, na
+//    agenda DELA. A tela mostra o acesso com o perfil de antes.
 // 2. A funcionária vê só os próprios atendimentos (cliente, serviço,
 //    situação), com o menu reduzido; páginas do dono pelo endereço levam à
 //    agenda dela; a API recusa a agenda geral, a equipe e a reserva do colega
@@ -21,7 +23,7 @@
 // convite (limite de 10 por 15 minutos por IP) e 1 login.
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { API_DE_TESTE, conectarBancoDeTeste, criarContaDeTeste } from "./support/contas-de-teste";
+import { API_DE_TESTE, conectarBancoDeTeste, criarAcessoDoModeloAnterior, criarContaDeTeste } from "./support/contas-de-teste";
 
 const CAIXA = "http://127.0.0.1:3025";
 const SENHA_DONO = "senha-do-dono-da-equipe-1";
@@ -152,17 +154,21 @@ test("dono cria acesso, funcionária vê só a própria agenda, permissões e su
     await expect(page.getByTestId("vagas-equipe")).toHaveText("0 de 5 acessos utilizados");
     // O fluxo principal não convida por e-mail.
     await expect(main.getByRole("button", { name: /Convidar/ })).toHaveCount(0);
-    await page.getByTestId("profissional-sem-acesso").filter({ hasText: "Ana Lima" }).getByRole("button", { name: /Criar acesso/ }).click();
-    const formulario = page.getByTestId("criar-acesso");
-    await formulario.getByLabel("Login").fill(`ana@${marca}`);
-    await formulario.getByLabel("Senha", { exact: true }).fill(SENHA_FUNCIONARIA);
-    await formulario.getByLabel("Confirmar senha").fill(SENHA_FUNCIONARIA);
-    await capturar(page, "criar-acesso-profissional");
-    await formulario.getByRole("button", { name: "Criar acesso" }).click();
-    await confirmarSenhaSePedir(page, SENHA_DONO);
-    await page.getByTestId("acesso-criado").getByRole("button", { name: "Concluir" }).click();
+    await expect(page.getByTestId("profissional-sem-acesso").filter({ hasText: "Ana Lima" })).toBeVisible();
+    await criarAcessoDoModeloAnterior(page.request, tenantId, SENHA_DONO, {
+      role: "PROFISSIONAL",
+      professionalId: profissionais["Ana Lima"],
+      name: "Ana Lima",
+      username: `ana@${marca}`,
+      password: SENHA_FUNCIONARIA,
+      permissions: [],
+    });
+    await page.reload();
     const ana = page.getByTestId("acesso-equipe").filter({ hasText: "Ana Lima" });
     await expect(ana.getByTestId("situacao-acesso")).toHaveText("Acesso ativo");
+    await expect(ana.getByTestId("perfil-acesso")).toHaveText("Profissional");
+    await expect(page.getByTestId("profissional-sem-acesso").filter({ hasText: "Ana Lima" })).toHaveCount(0);
+    await capturar(page, "acesso-modelo-anterior");
     await expect(page.getByTestId("vagas-equipe")).toHaveText("1 de 5 acessos utilizados");
 
     const funcionaria = await novaPagina(browser);

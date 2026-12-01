@@ -7,6 +7,7 @@ import { idSchema, requestKeySchema } from '../accounts/accounts.dto.js';
 import { appointmentStatusActionSchema, rescheduleOptionsSchema } from '../appointments/appointment.dto.js';
 import { STAFF_PERMISSIONS, TEAM_ROLES } from './staff-access.js';
 import { MANAGER_PERMISSIONS } from '../common/manager-permissions.js';
+import { INDIVIDUAL_OFFER } from './individual-team-access.js';
 
 const nameSchema = z.string().trim().min(2).max(120);
 
@@ -108,3 +109,66 @@ export type MyAgendaQuery = z.infer<typeof myAgendaQuerySchema>;
 /** Mesmo controle otimista das ações de andamento do dono. */
 export const ownStatusActionSchema = appointmentStatusActionSchema;
 export type OwnStatusActionDto = z.infer<typeof ownStatusActionSchema>;
+
+// ---------------------------------------------------------------------------
+// Permissões individuais (docs/plans/permissoes-individuais.md, etapa 3,
+// bloco 3). Só códigos do catálogo oferecido; o servidor confere de novo o
+// que o dono pode conceder, as dependências, os adicionais e o profissional
+// ligado. Nenhum corpo escolhe papel ou modelo: o servidor grava o modelo
+// individual com o papel interno GERENTE, que não concede nada.
+
+const individualGrantsSchema = z
+  .array(z.enum(INDIVIDUAL_OFFER))
+  .max(INDIVIDUAL_OFFER.length)
+  .refine((lista) => new Set(lista).size === lista.length, { message: 'Permissão repetida.' });
+
+/** Cargo: texto livre, só para mostrar. Vazio vira "sem cargo". */
+const jobTitleSchema = z
+  .string()
+  .trim()
+  .max(40)
+  .nullable()
+  .transform((v) => (v ? v : null));
+
+/** Versão do acesso que a tela leu (`accessVersion` da visão da equipe). */
+const accessVersionSchema = z.string().regex(/^[0-9a-f]{24}$/);
+
+/** Acesso novo com permissões individuais: login interno e a senha escolhida
+ * pelo dono (definitiva), cargo livre, profissional opcional e as concessões
+ * marcadas. */
+export const individualAccountSchema = z
+  .object({
+    requestKey: requestKeySchema,
+    name: nameSchema,
+    username: usernameSchema,
+    password: passwordSchema,
+    jobTitle: jobTitleSchema,
+    professionalId: idSchema.nullable(),
+    granted: individualGrantsSchema,
+  })
+  .strict();
+export type IndividualAccountDto = z.infer<typeof individualAccountSchema>;
+
+/** Edição de um acesso já individual: cargo, profissional e o conjunto final
+ * de concessões. Trocar só o cargo não muda nenhuma concessão. */
+export const individualAccessChangeSchema = z
+  .object({
+    expectedVersion: accessVersionSchema,
+    jobTitle: jobTitleSchema,
+    professionalId: idSchema.nullable(),
+    granted: individualGrantsSchema,
+  })
+  .strict();
+export type IndividualAccessChangeDto = z.infer<typeof individualAccessChangeSchema>;
+
+/** Conversão de um acesso do modelo anterior: só com a confirmação explícita
+ * do dono, que viu o acesso de hoje e as diferenças. */
+export const individualConversionSchema = z
+  .object({
+    expectedVersion: accessVersionSchema,
+    jobTitle: jobTitleSchema,
+    granted: individualGrantsSchema,
+    confirmConversion: z.literal(true),
+  })
+  .strict();
+export type IndividualConversionDto = z.infer<typeof individualConversionSchema>;

@@ -9,16 +9,8 @@
 // profissional e definir nova senha pedem a senha do dono (useAcaoSensivel, a
 // mesma reautenticação da administração).
 import { useState } from "react";
-import {
-  AlertTriangle,
-  CircleCheck,
-  CirclePause,
-  CircleSlash,
-  Crown,
-  History,
-  type LucideIcon,
-} from "lucide-react";
-import { Badge, type CorBadge } from "@/components/ui/badge-base";
+import { CircleSlash } from "lucide-react";
+import { Badge } from "@/components/ui/badge-base";
 import { Botao } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
@@ -26,58 +18,18 @@ import { useAcaoSensivel } from "@/components/administracao/reautenticacao";
 import { acaoAdministrativa, mensagemDoResultado, type ResultadoAcao } from "@/lib/administracao/api-contas";
 import {
   ROTULO_PERFIL,
-  ROTULO_SITUACAO,
   type AcessoNaLista,
   type PerfilDaEquipe,
   type PermissaoDaEquipe,
-  type SituacaoNaEquipe,
   type VisaoDaEquipe,
 } from "@/lib/equipe/contratos";
 import { catalogoDoPerfil, mesmasPermissoes, resumoDasPermissoes } from "@/lib/equipe/permissoes";
 import { EditorDePermissoes } from "./editor-de-permissoes";
 import { DefinirSenha } from "./definir-senha";
 import { EditarAcesso } from "./editar-acesso";
-
-export const ESTILO_SITUACAO: Record<SituacaoNaEquipe, { cor: CorBadge; icone: LucideIcon }> = {
-  OWNER: { cor: "destaque", icone: Crown },
-  ACTIVE: { cor: "sucesso", icone: CircleCheck },
-  SUSPENDED: { cor: "aviso", icone: CirclePause },
-  PROFESSIONAL_INACTIVE: { cor: "neutro", icone: CircleSlash },
-  PERMISSIONS_PENDING: { cor: "aviso", icone: AlertTriangle },
-  LEGACY_ROLE: { cor: "neutro", icone: History },
-  INVITED: { cor: "info", icone: History },
-  NO_ACCESS: { cor: "neutro", icone: CircleSlash },
-};
-
-export function SituacaoDoAcesso({ situacao }: { situacao: SituacaoNaEquipe }) {
-  const { cor, icone: Icone } = ESTILO_SITUACAO[situacao];
-  return (
-    <Badge cor={cor} data-testid="situacao-acesso">
-      <Icone size={14} aria-hidden="true" />
-      {ROTULO_SITUACAO[situacao]}
-    </Badge>
-  );
-}
-
-type Pergunta = "suspender" | "reativar" | "remover";
-
-const TEXTO_PERGUNTA: Record<Pergunta, { titulo: string; botao: string; perigo?: boolean }> = {
-  suspender: { titulo: "Suspender o acesso?", botao: "Suspender acesso" },
-  reativar: { titulo: "Reativar o acesso?", botao: "Reativar acesso" },
-  remover: { titulo: "Remover o acesso?", botao: "Remover acesso", perigo: true },
-};
-
-function explicacao(pergunta: Pergunta, acesso: AcessoNaLista): string {
-  const pessoa = acesso.user.name;
-  switch (pergunta) {
-    case "suspender":
-      return `${pessoa} deixa de acessar este estabelecimento já na próxima ação, mesmo com o aplicativo aberto. A conta, a senha e o acesso a outros estabelecimentos continuam. A vaga do plano fica livre; reativar depois depende de haver vaga.`;
-    case "reativar":
-      return `${pessoa} volta a acessar este estabelecimento com as permissões que tinha. Ocupa de novo uma vaga do plano.`;
-    case "remover":
-      return `O vínculo de ${pessoa} com este estabelecimento é apagado, com as permissões dele. A conta da pessoa, o acesso a outros estabelecimentos, o cadastro do profissional e as reservas continuam. Para dar acesso de novo, crie outro acesso.`;
-  }
-}
+import { SituacaoDoAcesso, TEXTO_PERGUNTA, explicacao, type Pergunta } from "./situacao-do-acesso";
+import { PainelIndividual } from "./acesso-individual";
+import { rotulosDe } from "@/lib/equipe/permissoes-individuais";
 
 export function AcessoEquipe({
   acesso,
@@ -99,6 +51,7 @@ export function AcessoEquipe({
   const [editando, setEditando] = useState(false);
   const [editandoAcesso, setEditandoAcesso] = useState(false);
   const [marcadas, setMarcadas] = useState<PermissaoDaEquipe[]>(acesso.grantedPermissions);
+  const [individual, setIndividual] = useState<"editar" | "converter" | null>(null);
   const base = `/tenants/${encodeURIComponent(visao.tenant.id)}/team`;
   const deEquipe = acesso.role === "PROFISSIONAL" || acesso.role === "GERENTE" || acesso.role === "RECEPCIONISTA";
   const perfil = (acesso.role === "GERENTE" || acesso.role === "RECEPCIONISTA" ? acesso.role : "PROFISSIONAL") as PerfilDaEquipe;
@@ -109,6 +62,13 @@ export function AcessoEquipe({
     visao.permissionLabels,
     acesso.grantedPermissions,
   );
+  // Permissões individuais: só com a API que as conhece (catálogo e versão).
+  const catalogoIndividual = visao.individualCatalog;
+  const ehIndividual = acesso.accessModel === "INDIVIDUAL";
+  const visaoIndividual = catalogoIndividual ? { ...visao, individualCatalog: catalogoIndividual } : null;
+  const podeIndividual = deEquipe && !!visaoIndividual && !!acesso.accessVersion;
+  const ocupadoNoIndividual = individual !== null;
+  const individuaisQueValem = catalogoIndividual && ehIndividual ? rotulosDe(catalogoIndividual, acesso.individualAccess ?? []) : [];
   const login = acesso.user.hasEmail === false ? `login ${acesso.user.email}` : acesso.user.email;
 
   function responder(r: ResultadoAcao<unknown>, sucesso: string) {
@@ -162,9 +122,20 @@ export function AcessoEquipe({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Badge cor="neutro" data-testid="perfil-acesso">
-            {ROTULO_PERFIL[acesso.role] ?? acesso.role}
-          </Badge>
+          {ehIndividual ? (
+            <>
+              <Badge cor="neutro" data-testid="cargo-acesso">
+                {acesso.jobTitle || "Sem cargo"}
+              </Badge>
+              <Badge cor="info" data-testid="modelo-individual">
+                Permissões individuais
+              </Badge>
+            </>
+          ) : (
+            <Badge cor="neutro" data-testid="perfil-acesso">
+              {ROTULO_PERFIL[acesso.role] ?? acesso.role}
+            </Badge>
+          )}
           <SituacaoDoAcesso situacao={acesso.situation} />
           {acesso.user.status === "SUSPENDED" && (
             <Badge cor="erro">
@@ -187,7 +158,17 @@ export function AcessoEquipe({
         <div className="min-w-0">
           <dt className="text-xs text-ink-soft">Permissões que valem agora</dt>
           <dd className="text-ink" data-testid="permissoes-efetivas">
-            {acesso.situation === "PERMISSIONS_PENDING" ? (
+            {ehIndividual ? (
+              individuaisQueValem.length === 0 ? (
+                "Nenhuma: só Perfil e segurança e Aparência."
+              ) : (
+                <ul className="list-disc space-y-0.5 pl-5">
+                  {individuaisQueValem.map((linha) => (
+                    <li key={linha}>{linha}</li>
+                  ))}
+                </ul>
+              )
+            ) : acesso.situation === "PERMISSIONS_PENDING" ? (
               "Nenhuma até você confirmar as permissões abaixo."
             ) : acesso.situation === "LEGACY_ROLE" ? (
               "Nenhuma: papel antigo sem área."
@@ -218,7 +199,7 @@ export function AcessoEquipe({
         </p>
       )}
 
-      {deEquipe && (editando || acesso.situation === "PERMISSIONS_PENDING") && (
+      {deEquipe && !ehIndividual && !ocupadoNoIndividual && (editando || acesso.situation === "PERMISSIONS_PENDING") && (
         <fieldset className="space-y-3" disabled={ocupado}>
           <legend className="sr-only">Permissões de {acesso.user.name}</legend>
           <EditorDePermissoes
@@ -255,7 +236,22 @@ export function AcessoEquipe({
         </fieldset>
       )}
 
-      {deEquipe && editandoAcesso && (
+      {podeIndividual && visaoIndividual && individual && (
+        <PainelIndividual
+          modo={individual}
+          visao={visaoIndividual}
+          acesso={acesso}
+          profissionaisLivres={profissionaisLivres}
+          aoFechar={() => setIndividual(null)}
+          aoConcluir={(texto) => {
+            setIndividual(null);
+            notificar(texto, "sucesso");
+            aoMudar();
+          }}
+        />
+      )}
+
+      {deEquipe && !ehIndividual && editandoAcesso && (
         <EditarAcesso
           visao={visao}
           acesso={acesso}
@@ -271,12 +267,22 @@ export function AcessoEquipe({
 
       {deEquipe && (
         <div className="flex flex-wrap gap-2">
-          {!editando && !editandoAcesso && acesso.situation !== "PERMISSIONS_PENDING" && (
+          {ehIndividual && podeIndividual && !ocupadoNoIndividual && (
+            <Botao type="button" variante="secundaria" className="min-h-11" onClick={() => setIndividual("editar")}>
+              Editar acesso
+            </Botao>
+          )}
+          {!ehIndividual && podeIndividual && !editando && !editandoAcesso && !ocupadoNoIndividual && (
+            <Botao type="button" variante="secundaria" className="min-h-11" onClick={() => setIndividual("converter")}>
+              Passar para permissões individuais
+            </Botao>
+          )}
+          {!ehIndividual && !ocupadoNoIndividual && !editando && !editandoAcesso && acesso.situation !== "PERMISSIONS_PENDING" && (
             <Botao type="button" variante="secundaria" className="min-h-11" onClick={() => setEditando(true)}>
               Editar permissões
             </Botao>
           )}
-          {!editando && !editandoAcesso && (
+          {!ehIndividual && !ocupadoNoIndividual && !editando && !editandoAcesso && (
             <Botao type="button" variante="secundaria" className="min-h-11" onClick={() => setEditandoAcesso(true)}>
               Editar perfil e profissional
             </Botao>

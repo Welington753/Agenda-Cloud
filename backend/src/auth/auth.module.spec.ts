@@ -42,6 +42,8 @@ const FAKE_TENANT_CONTEXT = {
   tenantName: 'Studio Bela',
   tenantSlug: 'studio-bela',
   tenantCategory: 'OTHER',
+
+  accessModel: 'LEGADO',
   role: 'DONO',
   unit: { id: 'unit_1', name: 'Studio Bela', isPrimary: true },
   planCode: 'equipe',

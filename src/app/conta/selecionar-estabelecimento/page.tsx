@@ -12,7 +12,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Store } from "lucide-react";
 import { useRealAuth } from "@/lib/auth/real-auth-context";
-import { ROTULO_PAPEL_ESTABELECIMENTO_REAL } from "@/lib/auth/role-labels";
+import { rotuloDoVinculo } from "@/lib/auth/role-labels";
 import { ROTA_PADRAO_POS_LOGIN } from "@/lib/auth/safe-redirect";
 import { Cartao, CartaoCorpo } from "@/components/ui/card";
 
@@ -53,7 +53,7 @@ export default function SelecionarEstabelecimentoPage() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-ink">{contexto.tenantName}</p>
                     <p className="text-xs text-ink-soft">
-                      {ROTULO_PAPEL_ESTABELECIMENTO_REAL[contexto.role]} · Plano {contexto.planName}
+                      {rotuloDoVinculo(contexto)} · Plano {contexto.planName}
                     </p>
                   </div>
                 </CartaoCorpo>

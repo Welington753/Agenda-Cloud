@@ -523,6 +523,26 @@ jobs:
           PLAYWRIGHT_OUTPUT_DIR: test-results/gerente
         run: bash .github/scripts/playwright-na-imagem.sh npm run test:browser:gerente
 
+      # Invocação SEPARADA (1 aceite de convite e 1 login): acesso com
+      # permissões individuais criado pelo dono (cargo livre, matriz com busca,
+      # dependências e sugestões), a funcionária vendo e fazendo só o concedido
+      # (tela, URL e API), retirada valendo na sessão aberta, versão esperada
+      # recusando a tela desatualizada e conversão confirmada de um acesso do
+      # modelo anterior.
+      - name: Run real individual permission flows (owner team screen)
+        id: browser_equipe_individual
+        env:
+          NODE_ENV: development
+          IGNORE_DOTENV_FILE: "true"
+          DATABASE_URL: "postgresql://disposable_user:disposable_pass@127.0.0.1:55433/disposable_db"
+          DIRECT_URL: "postgresql://disposable_user:disposable_pass@127.0.0.1:55433/disposable_db"
+          FRONTEND_URL: "http://localhost:3000"
+          NEXT_PUBLIC_API_URL: "http://localhost:3001"
+          NODE_EXTRA_CA_CERTS: /tmp/frontend-auth-e2e-certs/server.crt
+          CI: "true"
+          PLAYWRIGHT_OUTPUT_DIR: test-results/equipe-individual
+        run: bash .github/scripts/playwright-na-imagem.sh npm run test:browser:equipe-individual
+
       # Invocação SEPARADA (1 aceite de convite e 2 logins): calendário
       # individual do funcionário — dois profissionais com reservas no mesmo
       # dia, cada um só com os próprios em Mês, Semana e Dia (eventos,
@@ -1194,6 +1214,7 @@ jobs:
             steps.browser_equipe.outcome == 'failure' ||
             steps.browser_acesso_usuario.outcome == 'failure' ||
             steps.browser_gerente.outcome == 'failure' ||
+            steps.browser_equipe_individual.outcome == 'failure' ||
             steps.browser_calendario_funcionario.outcome == 'failure' ||
             steps.browser_whatsapp.outcome == 'failure' ||
             steps.browser_agendamento_publico.outcome == 'failure' ||

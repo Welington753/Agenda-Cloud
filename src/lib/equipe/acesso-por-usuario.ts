@@ -39,29 +39,6 @@ export function erroDoUsuario(valor: string): string | null {
   return null;
 }
 
-export interface AcessoCriado {
-  created: boolean;
-  membershipId: string;
-  userId: string;
-  username: string;
-  role?: string;
-  /** Senha temporária: só na criação pelo corpo da tela anterior. Com a
-   * senha escolhida pelo dono, e na repetição do formulário, `null`. */
-  temporaryPassword: string | null;
-}
-
-export function ehAcessoCriado(v: unknown): v is AcessoCriado {
-  if (typeof v !== "object" || v === null) return false;
-  const a = v as Record<string, unknown>;
-  return (
-    typeof a.created === "boolean" &&
-    typeof a.membershipId === "string" &&
-    typeof a.userId === "string" &&
-    typeof a.username === "string" &&
-    (a.temporaryPassword === null || typeof a.temporaryPassword === "string")
-  );
-}
-
 /** Resposta de "Definir nova senha": nunca traz a senha. */
 export function ehSenhaDefinida(v: unknown): v is { membershipId: string; username: string } {
   if (typeof v !== "object" || v === null) return false;

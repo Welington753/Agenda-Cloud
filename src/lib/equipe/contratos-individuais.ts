@@ -1,0 +1,98 @@
+// Contratos das PERMISSÕES INDIVIDUAIS em "Equipe e acessos" (espelha
+// backend/src/team/individual-team-access.ts). Validação de forma em cada
+// resposta, como em contratos.ts.
+import type { PermissaoFuncionario, PermissaoGerente } from "./contratos";
+
+/** Permissões individuais que a tela do dono concede (espelha
+ * `INDIVIDUAL_OFFER` em backend/src/team/individual-team-access.ts). */
+export type PermissaoIndividual =
+  | "ATENDIMENTO_PROPRIO_VER"
+  | PermissaoFuncionario
+  | Exclude<PermissaoGerente, "ESTOQUE_GERENCIAR">
+  | `ESTOQUE_${"PRODUTOS" | "MOVIMENTAR" | "ESTORNAR" | "CONFERIR"}`
+  | "VENDAS_RECEBER_OUTRAS";
+
+/** Por que o dono não pode conceder um item agora. */
+export type MotivoIndisponivel = "ADICIONAL" | "DONO_SEM_PERMISSAO";
+
+/** Um item do catálogo individual, calculado pelo servidor para ESTE dono. */
+export interface ItemDoCatalogoIndividual {
+  permission: PermissaoIndividual;
+  area: string;
+  areaLabel: string;
+  label: string;
+  /** O alcance, em linguagem do dono. */
+  detail: string;
+  /** Dependências técnicas (fechadas): entram junto. */
+  requires: PermissaoIndividual[];
+  /** Conveniência: a tela sugere, o dono decide. */
+  suggests: PermissaoIndividual[];
+  /** Só com um profissional da Agenda ligado ao acesso. */
+  needsProfessional: boolean;
+  grantable: boolean;
+  unavailableReason: MotivoIndisponivel | null;
+}
+
+/** O que a tela ainda não concede, com o motivo. */
+export interface ItemIndisponivelNaVersao {
+  key: string;
+  label: string;
+  reason: string;
+}
+
+const objeto = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+const texto = (v: unknown): v is string => typeof v === "string";
+const lista = (v: unknown): v is unknown[] => Array.isArray(v);
+
+export function ehItemIndividual(v: unknown): v is ItemDoCatalogoIndividual {
+  return (
+    objeto(v) &&
+    [v.permission, v.area, v.areaLabel, v.label, v.detail].every(texto) &&
+    lista(v.requires) &&
+    v.requires.every(texto) &&
+    lista(v.suggests) &&
+    v.suggests.every(texto) &&
+    typeof v.needsProfessional === "boolean" &&
+    typeof v.grantable === "boolean" &&
+    (v.unavailableReason === null || v.unavailableReason === "ADICIONAL" || v.unavailableReason === "DONO_SEM_PERMISSAO")
+  );
+}
+
+export function ehItemIndisponivel(v: unknown): v is ItemIndisponivelNaVersao {
+  return objeto(v) && texto(v.key) && texto(v.label) && texto(v.reason);
+}
+
+/** Campos do acesso (ausentes numa API anterior). */
+export interface CamposIndividuaisDoAcesso {
+  accessModel?: "LEGADO" | "INDIVIDUAL";
+  /** Cargo: só texto, não concede nada. */
+  jobTitle?: string | null;
+  /** Versão que a edição e a conversão mandam de volta (409 se mudou). */
+  accessVersion?: string;
+  /** No individual, o que está concedido; no modelo anterior, o que vale hoje
+   * escrito no catálogo novo (a proposta da conversão). */
+  individualAccess?: PermissaoIndividual[];
+}
+
+/** Campos da visão da equipe (ausentes numa API anterior: a tela usa só o
+ * fluxo por perfil). */
+export interface CamposIndividuaisDaVisao {
+  individualCatalog?: ItemDoCatalogoIndividual[];
+  notYetAvailable?: ItemIndisponivelNaVersao[];
+}
+
+export function ehCamposIndividuaisDoAcesso(a: Record<string, unknown>): boolean {
+  return (
+    (a.accessModel === undefined || a.accessModel === "LEGADO" || a.accessModel === "INDIVIDUAL") &&
+    (a.jobTitle === undefined || a.jobTitle === null || texto(a.jobTitle)) &&
+    (a.accessVersion === undefined || texto(a.accessVersion)) &&
+    (a.individualAccess === undefined || (lista(a.individualAccess) && a.individualAccess.every(texto)))
+  );
+}
+
+export function ehCamposIndividuaisDaVisao(v: Record<string, unknown>): boolean {
+  return (
+    (v.individualCatalog === undefined || (lista(v.individualCatalog) && v.individualCatalog.every(ehItemIndividual))) &&
+    (v.notYetAvailable === undefined || (lista(v.notYetAvailable) && v.notYetAvailable.every(ehItemIndisponivel)))
+  );
+}

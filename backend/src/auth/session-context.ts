@@ -16,6 +16,7 @@ import type { BusinessCategory } from '../entities/enums/business-category.enum.
 import { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
 import type { TenantStatus } from '../entities/enums/tenant-status.enum.js';
 import type { AccessPeriodKind, AccessSituation, AccessState } from '../commercial/access-periods.js';
+import type { AccessModel } from '../common/access-evaluation.js';
 
 /** Validade do acesso como a sessão mostra. Só o DONO recebe a situação
  * comercial (tipo, até quando, o que venceu): é ele quem regulariza. Os
@@ -46,6 +47,11 @@ export interface TenantContext {
    * atende ("Barbeiros" na barbearia); nenhuma regra decide por ele. */
   tenantCategory: BusinessCategory;
   role: EstablishmentRole;
+  /** Modelo de acesso do vínculo. Só para a tela não chamar de "Gerente" quem
+   * tem permissões individuais (papel interno GERENTE, seção 2.1 do plano de
+   * permissões individuais): o menu continua vindo de `areas`, e nenhuma
+   * regra decide por este campo. O cargo não vem na sessão. */
+  accessModel: AccessModel;
   unit: { id: string; name: string; isPrimary: boolean } | null;
   planCode: string;
   planName: string;

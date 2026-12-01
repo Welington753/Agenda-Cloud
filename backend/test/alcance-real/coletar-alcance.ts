@@ -80,10 +80,36 @@ function estavel(valor: unknown): string {
 
 const sha = (valor: unknown) => createHash('sha256').update(estavel(valor)).digest('hex');
 
-async function responder(chamada: () => Promise<unknown>, resumir: (r: any) => unknown): Promise<Resposta> {
+/** Campos que só as permissões individuais acrescentaram à visão da Equipe. */
+const CAMPOS_INDIVIDUAIS_DO_ACESSO = ['accessModel', 'jobTitle', 'accessVersion', 'individualAccess'] as const;
+const CAMPOS_INDIVIDUAIS_DA_VISAO = ['individualCatalog', 'notYetAvailable'] as const;
+
+function separarVisaoDaEquipe(corpo: any): { visao: unknown; individual: unknown } {
+  const semIndividuais = (a: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(a).filter(([k]) => !(CAMPOS_INDIVIDUAIS_DO_ACESSO as readonly string[]).includes(k)));
+  const visao = Object.fromEntries(
+    Object.entries(corpo as Record<string, unknown>).filter(([k]) => !(CAMPOS_INDIVIDUAIS_DA_VISAO as readonly string[]).includes(k)),
+  ) as Record<string, any>;
+  visao.accesses = (corpo.accesses ?? []).map(semIndividuais);
+  visao.members = (corpo.members ?? []).map((m: any) => (m.access ? { ...m, access: semIndividuais(m.access) } : m));
+  const individual = {
+    catalogo: corpo.individualCatalog ?? null,
+    indisponiveis: corpo.notYetAvailable ?? null,
+    acessos: (corpo.accesses ?? [])
+      .map((a: any) => [a.membershipId, a.accessModel ?? null, a.jobTitle ?? null, [...(a.individualAccess ?? [])]])
+      .sort(),
+  };
+  return { visao, individual };
+}
+
+async function responder(
+  chamada: () => Promise<unknown>,
+  resumir: (r: any) => unknown,
+  paraHash: (r: any) => unknown = (r) => r,
+): Promise<Resposta> {
   try {
     const r = await chamada();
-    return { ok: true, sha256: sha(r), resumo: resumir(r) };
+    return { ok: true, sha256: sha(paraHash(r)), resumo: resumir(r) };
   } catch (error) {
     const e = error as { getStatus?: () => number; getResponse?: () => unknown; name?: string };
     const corpo = e.getResponse?.();
@@ -237,13 +263,32 @@ export async function coletarAlcance(db: DataSource, opcoes: OpcoesDaColeta): Pr
         (x) => ids(x.payments),
       );
     }
-    r['equipe.visao'] = await responder(() => servicos.team.overview(u, t, opcoes.agora), (x) => ({
-      acessos: (x.accesses ?? [])
-        .map((a: any) => [a.membershipId, a.role, a.situation, [...(a.grantedPermissions ?? [])].sort()])
-        .sort(),
-      concedivel: [...(x.grantablePermissions ?? [])].map((p: { permission: string }) => p.permission).sort(),
-      vagas: x.seats ?? null,
-    }));
+    // A visão da Equipe em duas chaves (etapa 3, bloco 3):
+    // - `equipe.visao`: o corpo SEM os campos das permissões individuais, para
+    //   continuar comparável, byte a byte, com a coleta do código do piloto;
+    // - `equipe.individual`: modelo, cargo e o acesso no catálogo novo de cada
+    //   vínculo (no LEGADO, a proposta da conversão, que linhas APPROVAL e dos
+    //   valores novos não podem mudar). Fica de fora só `accessVersion`, o
+    //   marcador de concorrência que muda com QUALQUER linha gravada, por
+    //   definição; as linhas em si são conferidas byte a byte pelas migrations.
+    const visao = await responder(
+      async () => separarVisaoDaEquipe(await servicos.team.overview(u, t, opcoes.agora)),
+      (x) => ({
+        acessos: (x.visao.accesses ?? [])
+          .map((a: any) => [a.membershipId, a.role, a.situation, [...(a.grantedPermissions ?? [])].sort()])
+          .sort(),
+        concedivel: [...(x.visao.grantablePermissions ?? [])].map((p: { permission: string }) => p.permission).sort(),
+        vagas: x.visao.seats ?? null,
+      }),
+      (x) => x.visao,
+    );
+    r['equipe.visao'] = visao;
+    if (visao.ok) {
+      r['equipe.individual'] = await responder(
+        async () => separarVisaoDaEquipe(await servicos.team.overview(u, t, opcoes.agora)).individual,
+        (x) => x.acessos,
+      );
+    }
     saida.push({ membershipId: v.id, tenantId: t, role: v.role, status: v.status, professionalId: v.professional_id, respostas: r });
   }
   return {

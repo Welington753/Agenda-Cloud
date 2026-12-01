@@ -1,0 +1,353 @@
+// Catálogo, disponibilidade, conferência e conversão das permissões
+// individuais na tela do dono. Os esperados são listas escritas à mão a
+// partir do plano (docs/plans/permissoes-individuais.md, seções 2.2, 2.3,
+// 5.2 e 5.3), nunca recalculadas pelo código avaliado.
+import { describe, expect, it } from 'vitest';
+import { ConflictException } from '@nestjs/common';
+import { FeatureKey } from '../entities/enums/feature-key.enum.js';
+import { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
+import { effectiveOverrides, type PermissionOverrideLike } from '../common/tenant-authorization.js';
+import type { AccessSubject } from '../common/access-evaluation.js';
+import {
+  INDIVIDUAL_OFFER,
+  NOT_YET_AVAILABLE,
+  OFFER_REQUIRES,
+  accessVersion,
+  faltamNoConjunto,
+  individualAvailability,
+  individualGrantedFromRows,
+  individualMeta,
+  legacyAccessAsIndividual,
+  storedGrantsFor,
+  validarConcessoesIndividuais,
+  type OfferedPermission,
+} from './individual-team-access.js';
+
+const OFERTA_ESPERADA = [
+  'ATENDIMENTO_PROPRIO_VER',
+  'ATENDIMENTO_PROPRIO_INICIAR',
+  'ATENDIMENTO_PROPRIO_CONCLUIR',
+  'ATENDIMENTO_PROPRIO_FALTA',
+  'COMISSOES_PROPRIAS_VISUALIZAR',
+  'AGENDA_VISUALIZAR',
+  'AGENDA_GERENCIAR',
+  'AGENDAMENTO_CRIAR',
+  'AGENDAMENTO_EDITAR',
+  'AGENDAMENTO_CANCELAR',
+  'SOLICITACOES_VISUALIZAR',
+  'SOLICITACOES_TRATAR',
+  'CONSUMIDORES_VISUALIZAR',
+  'CONSUMIDORES_GERENCIAR',
+  'SERVICOS_VISUALIZAR',
+  'SERVICOS_GERENCIAR',
+  'PROFISSIONAIS_VISUALIZAR',
+  'PROFISSIONAIS_GERENCIAR',
+  'RECEBIMENTOS_VISUALIZAR',
+  'RECEBIMENTOS_REGISTRAR',
+  'RECEBIMENTOS_ESTORNAR',
+  'ESTOQUE_VISUALIZAR',
+  'ESTOQUE_PRODUTOS',
+  'ESTOQUE_MOVIMENTAR',
+  'ESTOQUE_ESTORNAR',
+  'ESTOQUE_CONFERIR',
+  'VENDAS_REGISTRAR',
+  'VENDAS_RECEBER',
+  'VENDAS_RECEBER_OUTRAS',
+  'VENDAS_ALTERAR_PRECO',
+  'VENDAS_VISUALIZAR',
+  'VENDAS_CANCELAR',
+  'VENDAS_ESTORNAR_RECEBIMENTO',
+];
+
+const DONO: AccessSubject = { role: EstablishmentRole.DONO, accessModel: 'LEGADO' };
+const TODOS = new Set([FeatureKey.ESTOQUE, FeatureKey.VENDAS, FeatureKey.COMISSOES]);
+const g = (...ps: string[]): PermissionOverrideLike[] => ps.map((permission) => ({ permission, mode: 'GRANTED' }) as PermissionOverrideLike);
+const d = (...ps: string[]): PermissionOverrideLike[] => ps.map((permission) => ({ permission, mode: 'DENIED' }) as PermissionOverrideLike);
+const indisponiveis = (m: ReadonlyMap<OfferedPermission, string | null>) =>
+  [...m].filter(([, motivo]) => motivo !== null).map(([p, motivo]) => `${p}:${motivo}`);
+
+function codigo(fn: () => void): string | undefined {
+  try {
+    fn();
+  } catch (e) {
+    if (e instanceof ConflictException) return (e.getResponse() as { code: string }).code;
+    throw e;
+  }
+  return undefined;
+}
+
+describe('catálogo oferecido ao dono', () => {
+  it('só o que está implementado de ponta a ponta, na ordem da tela', () => {
+    expect([...INDIVIDUAL_OFFER]).toEqual(OFERTA_ESPERADA);
+  });
+
+  it('nada de autorização pontual, caixa, gestão da equipe, áreas administrativas nem ESTOQUE_GERENCIAR', () => {
+    for (const fora of [
+      'ESTOQUE_GERENCIAR',
+      'VENDAS_ALTERAR_PRECO_AUTORIZAR',
+      'VENDAS_CANCELAR_AUTORIZAR',
+      'VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR',
+      'RECEBIMENTOS_ESTORNAR_AUTORIZAR',
+      'EQUIPE_GERENCIAR',
+      'EQUIPE_VISUALIZAR',
+      'CONFIGURACOES_GERENCIAR',
+      'COMISSOES_VISUALIZAR',
+      'COMISSOES_GERENCIAR',
+      'RELATORIOS_VISUALIZAR',
+    ]) {
+      expect(INDIVIDUAL_OFFER as readonly string[]).not.toContain(fora);
+    }
+    expect(NOT_YET_AVAILABLE.map((n) => n.key)).toEqual(['AUTORIZACOES', 'CAIXA', 'EQUIPE', 'ADMINISTRACAO', 'UNIFICAR_CLIENTES']);
+  });
+
+  it('cada item tem rótulo e explicação do alcance', () => {
+    for (const p of INDIVIDUAL_OFFER) {
+      const meta = individualMeta(p);
+      expect(meta.label.length).toBeGreaterThan(5);
+      expect(meta.detail.length).toBeGreaterThan(20);
+    }
+    expect(individualMeta('VENDAS_RECEBER').label).toBe('Receber as próprias vendas');
+    expect(individualMeta('VENDAS_RECEBER').suggests).toEqual(['VENDAS_REGISTRAR']);
+    expect(individualMeta('ESTOQUE_MOVIMENTAR').area).toBe('ESTOQUE');
+    expect(individualMeta('ATENDIMENTO_PROPRIO_FALTA').area).toBe('AGENDA_PROPRIA');
+  });
+
+  it('dependências técnicas: as ações próprias exigem a agenda própria; receber de outras pessoas, receber', () => {
+    expect(OFFER_REQUIRES.ATENDIMENTO_PROPRIO_INICIAR).toEqual(['ATENDIMENTO_PROPRIO_VER']);
+    expect(OFFER_REQUIRES.COMISSOES_PROPRIAS_VISUALIZAR).toEqual(['ATENDIMENTO_PROPRIO_VER']);
+    expect(OFFER_REQUIRES.VENDAS_RECEBER_OUTRAS).toEqual(['VENDAS_RECEBER']);
+    expect(OFFER_REQUIRES.VENDAS_RECEBER).toEqual([]);
+    expect(OFFER_REQUIRES.VENDAS_CANCELAR).toEqual([]);
+    expect(OFFER_REQUIRES.ESTOQUE_CONFERIR).toEqual(['ESTOQUE_VISUALIZAR']);
+    expect([...OFFER_REQUIRES.AGENDAMENTO_CRIAR].sort()).toEqual(
+      ['AGENDA_VISUALIZAR', 'CONSUMIDORES_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR', 'SERVICOS_VISUALIZAR'].sort(),
+    );
+  });
+});
+
+describe('o que ESTE dono pode conceder', () => {
+  it('dono sem restrição e com tudo contratado: tudo', () => {
+    expect(indisponiveis(individualAvailability(DONO, [], TODOS))).toEqual([]);
+  });
+
+  it('sem os adicionais: estoque, vendas e as próprias comissões ficam indisponíveis pelo adicional', () => {
+    expect(indisponiveis(individualAvailability(DONO, [], new Set()))).toEqual([
+      'COMISSOES_PROPRIAS_VISUALIZAR:ADICIONAL',
+      'ESTOQUE_VISUALIZAR:ADICIONAL',
+      'ESTOQUE_PRODUTOS:ADICIONAL',
+      'ESTOQUE_MOVIMENTAR:ADICIONAL',
+      'ESTOQUE_ESTORNAR:ADICIONAL',
+      'ESTOQUE_CONFERIR:ADICIONAL',
+      'VENDAS_REGISTRAR:ADICIONAL',
+      'VENDAS_RECEBER:ADICIONAL',
+      'VENDAS_RECEBER_OUTRAS:ADICIONAL',
+      'VENDAS_ALTERAR_PRECO:ADICIONAL',
+      'VENDAS_VISUALIZAR:ADICIONAL',
+      'VENDAS_CANCELAR:ADICIONAL',
+      'VENDAS_ESTORNAR_RECEBIMENTO:ADICIONAL',
+    ]);
+  });
+
+  it('a restrição do dono vale: ele não concede o que não pode fazer', () => {
+    expect(indisponiveis(individualAvailability(DONO, d('VENDAS_CANCELAR'), TODOS))).toEqual(['VENDAS_CANCELAR:DONO_SEM_PERMISSAO']);
+    expect(indisponiveis(individualAvailability(DONO, d('ESTOQUE_GERENCIAR'), TODOS))).toEqual([
+      'ESTOQUE_PRODUTOS:DONO_SEM_PERMISSAO',
+      'ESTOQUE_MOVIMENTAR:DONO_SEM_PERMISSAO',
+      'ESTOQUE_ESTORNAR:DONO_SEM_PERMISSAO',
+      'ESTOQUE_CONFERIR:DONO_SEM_PERMISSAO',
+    ]);
+    // Receber de outras pessoas, no dono, é receber e a consulta geral.
+    expect(indisponiveis(individualAvailability(DONO, d('VENDAS_VISUALIZAR'), TODOS))).toEqual([
+      'VENDAS_RECEBER_OUTRAS:DONO_SEM_PERMISSAO',
+      'VENDAS_VISUALIZAR:DONO_SEM_PERMISSAO',
+      'VENDAS_CANCELAR:DONO_SEM_PERMISSAO',
+      'VENDAS_ESTORNAR_RECEBIMENTO:DONO_SEM_PERMISSAO',
+    ]);
+  });
+
+  it('sem a gestão da equipe, ou quem não é dono: nada', () => {
+    const semEquipe = individualAvailability(DONO, d('EQUIPE_GERENCIAR'), TODOS);
+    expect([...semEquipe.values()].every((m) => m === 'DONO_SEM_PERMISSAO')).toBe(true);
+    for (const role of [EstablishmentRole.GERENTE, EstablishmentRole.RECEPCIONISTA, EstablishmentRole.PROFISSIONAL]) {
+      for (const accessModel of ['LEGADO', 'INDIVIDUAL'] as const) {
+        const tudo = g(...OFERTA_ESPERADA, 'EQUIPE_GERENCIAR');
+        const m = individualAvailability({ role, accessModel }, tudo, TODOS);
+        expect([...m.values()].every((motivo) => motivo === 'DONO_SEM_PERMISSAO')).toBe(true);
+      }
+    }
+  });
+});
+
+describe('conferência do conjunto no servidor', () => {
+  const tudo = individualAvailability(DONO, [], TODOS);
+
+  it('aceita um conjunto fechado e disponível', () => {
+    expect(codigo(() => validarConcessoesIndividuais(tudo, { withProfessional: false }, ['VENDAS_REGISTRAR', 'VENDAS_RECEBER']))).toBeUndefined();
+  });
+
+  it('a própria agenda e o que depende dela só com profissional ligado', () => {
+    expect(codigo(() => validarConcessoesIndividuais(tudo, { withProfessional: false }, ['ATENDIMENTO_PROPRIO_VER']))).toBe(
+      'PERMISSAO_NAO_SE_APLICA',
+    );
+    expect(codigo(() => validarConcessoesIndividuais(tudo, { withProfessional: true }, ['ATENDIMENTO_PROPRIO_VER']))).toBeUndefined();
+  });
+
+  it('dependência técnica faltando: PERMISSOES_INCOMPLETAS, com o que falta', () => {
+    expect(codigo(() => validarConcessoesIndividuais(tudo, { withProfessional: false }, ['VENDAS_RECEBER_OUTRAS']))).toBe(
+      'PERMISSOES_INCOMPLETAS',
+    );
+    expect(codigo(() => validarConcessoesIndividuais(tudo, { withProfessional: true }, ['ATENDIMENTO_PROPRIO_INICIAR']))).toBe(
+      'PERMISSOES_INCOMPLETAS',
+    );
+    expect(faltamNoConjunto(['AGENDAMENTO_CRIAR'])).toEqual([
+      'AGENDA_VISUALIZAR',
+      'CONSUMIDORES_VISUALIZAR',
+      'SERVICOS_VISUALIZAR',
+      'PROFISSIONAIS_VISUALIZAR',
+    ]);
+    try {
+      validarConcessoesIndividuais(tudo, { withProfessional: false }, ['ESTOQUE_MOVIMENTAR']);
+    } catch (e) {
+      expect((e as ConflictException).getResponse()).toMatchObject({ message: expect.stringContaining('ver estoque') });
+    }
+  });
+
+  it('o que entra precisa estar disponível; o que já estava concedido pode ficar', () => {
+    const semVendas = individualAvailability(DONO, [], new Set([FeatureKey.ESTOQUE]));
+    expect(codigo(() => validarConcessoesIndividuais(semVendas, { withProfessional: false }, ['VENDAS_REGISTRAR']))).toBe(
+      'RECURSO_NAO_CONTRATADO',
+    );
+    expect(codigo(() => validarConcessoesIndividuais(semVendas, { withProfessional: false }, ['VENDAS_REGISTRAR'], []))).toBeUndefined();
+    const restrito = individualAvailability(DONO, d('VENDAS_CANCELAR'), TODOS);
+    expect(codigo(() => validarConcessoesIndividuais(restrito, { withProfessional: false }, ['VENDAS_CANCELAR']))).toBe(
+      'PERMISSAO_NAO_DISPONIVEL',
+    );
+  });
+
+  it('código fora do catálogo ou repetido nunca passa', () => {
+    expect(codigo(() => validarConcessoesIndividuais(tudo, { withProfessional: false }, ['ESTOQUE_GERENCIAR' as OfferedPermission]))).toBe(
+      'PERMISSAO_NAO_SE_APLICA',
+    );
+    expect(codigo(() => validarConcessoesIndividuais(tudo, { withProfessional: false }, ['VENDAS_REGISTRAR', 'VENDAS_REGISTRAR']))).toBe(
+      'PERMISSAO_NAO_SE_APLICA',
+    );
+  });
+});
+
+describe('proposta de conversão: o acesso que vale hoje, nunca as linhas ignoradas', () => {
+  const legado = (role: EstablishmentRole): AccessSubject => ({ role, accessModel: 'LEGADO' });
+  const proposta = (role: EstablishmentRole, linhas: PermissionOverrideLike[], confirmado: boolean, comProfissional: boolean) =>
+    legacyAccessAsIndividual(legado(role), effectiveOverrides(legado(role), confirmado, linhas) as PermissionOverrideLike[], {
+      permissionsConfirmed: confirmado,
+      withProfessional: comProfissional,
+    });
+
+  it('recepcionista: só as três de vendas; o estoque e a consulta geral gravados não entram', () => {
+    const linhas = g('VENDAS_REGISTRAR', 'VENDAS_RECEBER', 'ESTOQUE_VISUALIZAR', 'ESTOQUE_GERENCIAR', 'VENDAS_VISUALIZAR', 'AGENDA_VISUALIZAR');
+    expect(proposta(EstablishmentRole.RECEPCIONISTA, linhas, false, false)).toEqual(['VENDAS_REGISTRAR', 'VENDAS_RECEBER']);
+  });
+
+  it('gerente confirmado: operar o estoque vira as quatro operações; receber com a consulta geral vira receber de outras pessoas', () => {
+    const linhas = g('ESTOQUE_VISUALIZAR', 'ESTOQUE_GERENCIAR', 'VENDAS_REGISTRAR', 'VENDAS_RECEBER', 'VENDAS_VISUALIZAR');
+    expect(proposta(EstablishmentRole.GERENTE, linhas, true, false)).toEqual([
+      'ESTOQUE_VISUALIZAR',
+      'ESTOQUE_PRODUTOS',
+      'ESTOQUE_MOVIMENTAR',
+      'ESTOQUE_ESTORNAR',
+      'ESTOQUE_CONFERIR',
+      'VENDAS_REGISTRAR',
+      'VENDAS_RECEBER',
+      'VENDAS_RECEBER_OUTRAS',
+      'VENDAS_VISUALIZAR',
+    ]);
+  });
+
+  it('gerente sem confirmação: nada (os GRANTED gravados não valiam)', () => {
+    expect(proposta(EstablishmentRole.GERENTE, g('AGENDA_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR'), false, true)).toEqual([]);
+  });
+
+  it('gerente com DENIED numa dependência: a ação barrada não entra', () => {
+    const linhas = [...g('AGENDA_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR', 'AGENDA_GERENCIAR'), ...d('PROFISSIONAIS_VISUALIZAR')];
+    expect(proposta(EstablishmentRole.GERENTE, linhas, true, false)).toEqual([]);
+  });
+
+  it('profissional: a agenda própria automática vira a concessão; sem profissional ligado, nada próprio', () => {
+    const linhas = g('ATENDIMENTO_PROPRIO_INICIAR', 'AGENDA_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR');
+    expect(proposta(EstablishmentRole.PROFISSIONAL, linhas, false, true)).toEqual(['ATENDIMENTO_PROPRIO_VER', 'ATENDIMENTO_PROPRIO_INICIAR']);
+    expect(proposta(EstablishmentRole.PROFISSIONAL, linhas, false, false)).toEqual([]);
+  });
+
+  it('a proposta sempre fecha as dependências do modelo novo (lote de semente fixa)', () => {
+    let semente = 20261130;
+    const sorteio = () => {
+      semente = (semente * 1103515245 + 12345) % 2 ** 31;
+      return semente / 2 ** 31;
+    };
+    const universo = [...OFERTA_ESPERADA, 'ESTOQUE_GERENCIAR'];
+    for (let i = 0; i < 400; i++) {
+      const linhas = universo.flatMap((p) => {
+        const r = sorteio();
+        return r < 0.45 ? g(p) : r < 0.5 ? d(p) : [];
+      });
+      const role = [EstablishmentRole.GERENTE, EstablishmentRole.RECEPCIONISTA, EstablishmentRole.PROFISSIONAL][i % 3]!;
+      const p = proposta(role, linhas, sorteio() < 0.7, sorteio() < 0.5);
+      expect(faltamNoConjunto(p)).toEqual([]);
+    }
+  });
+
+  it('só para vínculo LEGADO', () => {
+    expect(() =>
+      legacyAccessAsIndividual({ role: EstablishmentRole.GERENTE, accessModel: 'INDIVIDUAL' }, [], {
+        permissionsConfirmed: true,
+        withProfessional: false,
+      }),
+    ).toThrow();
+  });
+});
+
+describe('linhas gravadas e versão', () => {
+  it('ESTOQUE_GERENCIAR só com as quatro operações (seção 5.3)', () => {
+    const quatro: OfferedPermission[] = ['ESTOQUE_VISUALIZAR', 'ESTOQUE_PRODUTOS', 'ESTOQUE_MOVIMENTAR', 'ESTOQUE_ESTORNAR', 'ESTOQUE_CONFERIR'];
+    expect(storedGrantsFor(quatro)).toEqual([...quatro, 'ESTOQUE_GERENCIAR']);
+    expect(storedGrantsFor(['ESTOQUE_VISUALIZAR', 'ESTOQUE_PRODUTOS', 'ESTOQUE_MOVIMENTAR', 'ESTOQUE_CONFERIR'])).not.toContain('ESTOQUE_GERENCIAR');
+  });
+
+  it('a tela mostra os GRANTED do catálogo, sem ESTOQUE_GERENCIAR nem negados', () => {
+    expect(
+      individualGrantedFromRows([
+        { permission: 'ESTOQUE_GERENCIAR', mode: 'GRANTED' },
+        { permission: 'VENDAS_RECEBER', mode: 'GRANTED' },
+        { permission: 'VENDAS_REGISTRAR', mode: 'GRANTED' },
+        { permission: 'VENDAS_CANCELAR', mode: 'DENIED' },
+        { permission: 'VENDAS_ALTERAR_PRECO', mode: 'APPROVAL' },
+      ]),
+    ).toEqual(['VENDAS_REGISTRAR', 'VENDAS_RECEBER']);
+  });
+
+  it('a versão muda com cargo, modelo, profissional, situação e linhas, e não com a ordem das linhas', () => {
+    const base = {
+      role: 'GERENTE',
+      accessModel: 'INDIVIDUAL',
+      jobTitle: 'Recepcionista',
+      professionalId: null,
+      status: 'ACTIVE',
+      permissionsConfirmed: true,
+      overrides: [
+        { permission: 'VENDAS_REGISTRAR', mode: 'GRANTED' },
+        { permission: 'VENDAS_RECEBER', mode: 'GRANTED' },
+      ],
+    };
+    const v = accessVersion(base);
+    expect(v).toMatch(/^[0-9a-f]{24}$/);
+    expect(accessVersion({ ...base, overrides: [...base.overrides].reverse() })).toBe(v);
+    for (const outro of [
+      { jobTitle: 'Caixa' },
+      { accessModel: 'LEGADO' },
+      { professionalId: 'p1' },
+      { status: 'SUSPENDED' },
+      { overrides: base.overrides.slice(1) },
+    ]) {
+      expect(accessVersion({ ...base, ...outro })).not.toBe(v);
+    }
+  });
+});
