@@ -5,6 +5,7 @@
 // casas da unidade; preços em centavos inteiros.
 import { z } from 'zod';
 import { idSchema, requestKeySchema } from '../accounts/accounts.dto.js';
+import { optionalApprovalSchema } from '../approvals/approval.dto.js';
 import { dateSchema } from '../appointments/appointment.dto.js';
 import { MAIOR_PERIODO_DO_PAINEL_EM_DIAS } from '../dashboard/dashboard.dto.js';
 import { PAYMENT_METHODS } from '../migrations/1793059200000-AppointmentPayments.js';
@@ -50,6 +51,11 @@ export const createSaleSchema = z
     /** Cliente escolhido por toque num resultado da busca; `null` = balcão. */
     consumerId: idSchema.nullable(),
     items: z.array(itemDaVenda).min(1).max(MAX_SALE_ITEMS),
+    /** Autorização pontual do preço diferente do sugerido, quando a pessoa
+     * tem `VENDAS_ALTERAR_PRECO` em "somente com autorização". Fica fora da
+     * impressão: o reenvio da mesma venda devolve a original sem conferir a
+     * senha de novo. */
+    approval: optionalApprovalSchema,
   })
   .strict()
   .superRefine((v, ctx) => {
@@ -71,7 +77,9 @@ export const createSaleSchema = z
   });
 export type CreateSaleDto = z.infer<typeof createSaleSchema>;
 
-export const cancelSaleSchema = z.object({ reason: motivo }).strict();
+/** `approval`: autorização pontual de outra pessoa, quando quem cancela tem
+ * a ação em "somente com autorização" (sem ela, a senha recente própria). */
+export const cancelSaleSchema = z.object({ reason: motivo, approval: optionalApprovalSchema }).strict();
 export type CancelSaleDto = z.infer<typeof cancelSaleSchema>;
 
 export const recordSalePaymentSchema = z
@@ -84,7 +92,7 @@ export const recordSalePaymentSchema = z
   .strict();
 export type RecordSalePaymentDto = z.infer<typeof recordSalePaymentSchema>;
 
-export const refundSalePaymentSchema = z.object({ reason: motivo }).strict();
+export const refundSalePaymentSchema = z.object({ reason: motivo, approval: optionalApprovalSchema }).strict();
 export type RefundSalePaymentDto = z.infer<typeof refundSalePaymentSchema>;
 
 /** Escopo das consultas: `mine` (o que a pessoa registrou) ou `all`

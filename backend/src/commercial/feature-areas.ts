@@ -8,7 +8,7 @@
 import { FeatureKey } from '../entities/enums/feature-key.enum.js';
 
 /** Áreas de nova venda: pedem os dois adicionais (VENDAS exige ESTOQUE). */
-export const NEW_SALE_AREAS: readonly string[] = ['VENDAS_NOVA', 'VENDAS_ALTERAR_PRECO'];
+export const NEW_SALE_AREAS: readonly string[] = ['VENDAS_NOVA', 'VENDAS_ALTERAR_PRECO', 'VENDAS_ALTERAR_PRECO_COM_AUTORIZACAO'];
 
 /** Manutenção das vendas já registradas: sem recurso, mas só aparecem com
  * VENDAS ligado ou com alguma venda no estabelecimento (session-areas.ts). */
@@ -19,6 +19,9 @@ export const SALES_MAINTENANCE_AREAS: readonly string[] = [
   'VENDAS_RECEBER_OUTRAS',
   'VENDAS_CANCELAR',
   'VENDAS_ESTORNAR_RECEBIMENTO',
+  // Autorização pontual (etapa 4): as mesmas manutenções, pedidas a outra pessoa.
+  'VENDAS_CANCELAR_COM_AUTORIZACAO',
+  'VENDAS_ESTORNAR_RECEBIMENTO_COM_AUTORIZACAO',
 ];
 
 /** Todos os recursos que a área exige (a nova venda pede dois). */

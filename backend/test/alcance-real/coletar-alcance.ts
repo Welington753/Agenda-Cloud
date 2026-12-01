@@ -81,7 +81,7 @@ function estavel(valor: unknown): string {
 const sha = (valor: unknown) => createHash('sha256').update(estavel(valor)).digest('hex');
 
 /** Campos que só as permissões individuais acrescentaram à visão da Equipe. */
-const CAMPOS_INDIVIDUAIS_DO_ACESSO = ['accessModel', 'jobTitle', 'accessVersion', 'individualAccess'] as const;
+const CAMPOS_INDIVIDUAIS_DO_ACESSO = ['accessModel', 'jobTitle', 'accessVersion', 'individualAccess', 'individualApproval'] as const;
 const CAMPOS_INDIVIDUAIS_DA_VISAO = ['individualCatalog', 'notYetAvailable'] as const;
 
 function separarVisaoDaEquipe(corpo: any): { visao: unknown; individual: unknown } {
@@ -96,7 +96,7 @@ function separarVisaoDaEquipe(corpo: any): { visao: unknown; individual: unknown
     catalogo: corpo.individualCatalog ?? null,
     indisponiveis: corpo.notYetAvailable ?? null,
     acessos: (corpo.accesses ?? [])
-      .map((a: any) => [a.membershipId, a.accessModel ?? null, a.jobTitle ?? null, [...(a.individualAccess ?? [])]])
+      .map((a: any) => [a.membershipId, a.accessModel ?? null, a.jobTitle ?? null, [...(a.individualAccess ?? [])], [...(a.individualApproval ?? [])]])
       .sort(),
   };
   return { visao, individual };

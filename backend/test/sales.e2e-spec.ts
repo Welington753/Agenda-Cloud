@@ -109,6 +109,30 @@ describe('rotas de vendas (e2e)', () => {
     await servidor().post('/tenants/t1/sales/s1/cancel').send({ reason: 'x' }).expect(400);
   });
 
+  it('autorização pontual: quem autoriza e a senha no corpo da própria operação, sem campo a mais', async () => {
+    const approval = { approverMembershipId: 'm_dono', password: 'senha-de-teste-123' };
+    await servidor().post('/tenants/t1/sales/s1/cancel').send({ reason: 'Cliente desistiu', approval }).expect(200);
+    expect(vendas.cancel).toHaveBeenCalledWith('user_1', 'session_1', 't1', 's1', { reason: 'Cliente desistiu', approval });
+    await servidor().post('/tenants/t1/sales/payments/pg1/refund').send({ reason: 'Pagamento duplicado', approval }).expect(200);
+    expect(recebimentos.refund).toHaveBeenCalledWith('user_1', 'session_1', 't1', 'pg1', { reason: 'Pagamento duplicado', approval });
+    await servidor().post('/tenants/t1/sales').send({ requestKey: CHAVE, consumerId: null, items: [ITEM], approval }).expect(200);
+    for (const ruim of [
+      { approverMembershipId: 'm_dono' },
+      { password: 'senha' },
+      { ...approval, tenantId: 't2' },
+      { ...approval, approvedUntil: '2030-01-01' },
+      { ...approval, password: '' },
+      { ...approval, approverMembershipId: 'id com espaço' },
+    ]) {
+      const r = await servidor().post('/tenants/t1/sales/s1/cancel').send({ reason: 'Cliente desistiu', approval: ruim }).expect(400);
+      // A recusa nunca ecoa a senha.
+      expect(JSON.stringify(r.body)).not.toContain('senha-de-teste-123');
+    }
+    vendas.cancel.mockRejectedValueOnce(new ForbiddenException({ code: 'AUTORIZACAO_INVALIDA', message: 'x' }));
+    const r = await servidor().post('/tenants/t1/sales/s1/cancel').send({ reason: 'Cliente desistiu', approval }).expect(403);
+    expect(r.body.code).toBe('AUTORIZACAO_INVALIDA');
+  });
+
   it('recebimento: sem valor no corpo; detalhe e compras na ficha', async () => {
     const corpo = { requestKey: CHAVE, method: 'PIX', receivedOn: '2026-11-25' };
     await servidor().post('/tenants/t1/sales/s1/payments').send(corpo).expect(200);

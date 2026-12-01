@@ -24,7 +24,20 @@ import type { EntityManager } from 'typeorm';
 import { loadActor } from '../accounts/actor.js';
 import { recordAudit } from '../accounts/audit.js';
 import { requireRecentReauth } from '../accounts/reauth.js';
+import type { ApprovalDto } from '../approvals/approval.dto.js';
+import {
+  autorizacaoInvalida,
+  autorizacaoNaoSeAplica,
+  autorizadoPor,
+  confirmarAutorizadorNaTransacao,
+  verificarAutorizador,
+  type ApprovalContext,
+  type VerifiedApprover,
+} from '../approvals/approval-verification.js';
 import { isUniqueViolation } from '../auth/unique-violation.js';
+import type { AccessSubject } from '../common/access-evaluation.js';
+import { actionMode, needsApproval } from '../common/approval-access.js';
+import type { PermissionOverrideLike } from '../common/tenant-authorization.js';
 import { dataLocalDe } from '../availability/time-zone.js';
 import { linhasDe } from '../common/linhas-de.js';
 import { generateId } from '../entities/common/generate-id.js';
@@ -52,6 +65,20 @@ import {
 
 /** Teto da lista de recebimentos (o resumo é do período inteiro). */
 export const LIMITE_DA_LISTA_DE_RECEBIMENTOS = 200;
+
+/** Entra no caminho com autorização: quem estorna diretamente (para ouvir
+ * que a autorização não se aplica) ou em "somente com autorização". */
+const podeEstornarComAutorizacao = (s: AccessSubject, o: readonly PermissionOverrideLike[]) =>
+  canRefundSalePayments(s, o) || needsApproval(s, o, 'VENDAS_ESTORNAR_RECEBIMENTO', canRefundSalePayments);
+
+function contextoDoEstorno(tenantId: string, executorMembershipId: string, executorUserId: string): ApprovalContext {
+  return {
+    tenantId,
+    executor: { userId: executorUserId, membershipId: executorMembershipId },
+    action: 'VENDAS_ESTORNAR_RECEBIMENTO',
+    policyFor: () => canRefundSalePayments,
+  };
+}
 
 const jaRecebida = () => conflito('JA_RECEBIDA', 'Esta venda já tem um recebimento registrado.');
 
@@ -163,10 +190,18 @@ export class SalePaymentsService {
     dto: RefundSalePaymentDto,
     now = new Date(),
   ): Promise<{ created: boolean; payment: SalePaymentView }> {
+    const comAutorizacao = dto.approval !== undefined;
+    // Com autorização: quem autoriza e a senha são conferidos antes de
+    // qualquer trava. `null`: o recebimento já está estornado, e a repetição
+    // devolve o registro sem conferir senha.
+    const aprovado = dto.approval ? await this.autorizacaoDoEstorno(userId, tenantId, paymentId, dto.approval, now) : null;
     const r = await this.dataSource.transaction(async (tx) => {
-      await requireRecentReauth(tx, sessionId, now);
-      const a = await autorizarVendas(tx, userId, tenantId, canRefundSalePayments, SALES_MAINTENANCE_FEATURES);
+      // Sem autorização, o caminho de sempre: senha recente da própria pessoa
+      // e a ação permitida diretamente.
+      if (!comAutorizacao) await requireRecentReauth(tx, sessionId, now);
+      const a = await autorizarVendas(tx, userId, tenantId, comAutorizacao ? podeEstornarComAutorizacao : canRefundSalePayments, SALES_MAINTENANCE_FEATURES);
       const t = a.tenantId;
+      const modo = actionMode(a.subject, a.overrides ?? [], 'VENDAS_ESTORNAR_RECEBIMENTO', canRefundSalePayments);
       // A venda antes do recebimento, a mesma ordem do registro e do
       // cancelamento.
       await tx.query(
@@ -188,11 +223,17 @@ export class SalePaymentsService {
         if (mesmoMotivo(linha.refund_reason, dto.reason)) return { t, created: false };
         throw conflito('JA_ESTORNADO', 'Este recebimento já foi estornado.');
       }
+      if (comAutorizacao) {
+        if (modo !== 'COM_AUTORIZACAO') throw autorizacaoNaoSeAplica();
+        if (!aprovado) throw autorizacaoInvalida();
+        await confirmarAutorizadorNaTransacao(tx, contextoDoEstorno(t, a.membershipId, userId), aprovado);
+      }
       const hoje = dataLocalDe(now, linha.timezone);
       await tx.query(
-        `UPDATE sale_payments SET refunded_at = $3, refunded_on = $4::date, refund_reason = $5, refunded_by_user_id = $6
+        `UPDATE sale_payments SET refunded_at = $3, refunded_on = $4::date, refund_reason = $5, refunded_by_user_id = $6,
+                refund_approved_by_user_id = $7
           WHERE tenant_id = $1 AND id = $2`,
-        [t, paymentId, now, hoje < linha.received_on ? linha.received_on : hoje, dto.reason, userId],
+        [t, paymentId, now, hoje < linha.received_on ? linha.received_on : hoje, dto.reason, userId, aprovado?.userId ?? null],
       );
       await recordAudit(
         tx,
@@ -201,13 +242,41 @@ export class SalePaymentsService {
           actor: await loadActor(tx, userId),
           tenantId: t,
           summary: `Recebimento de venda de ${(numero(linha.amount_cents) / 100).toFixed(2)} estornado.`,
-          newData: { paymentId, saleId: linha.sale_id, reason: dto.reason },
+          newData: {
+            paymentId,
+            saleId: linha.sale_id,
+            reason: dto.reason,
+            ...(aprovado ? { approvedBy: autorizadoPor(aprovado) } : {}),
+          },
         },
         now,
       );
       return { t, created: true };
     });
     return { created: r.created, payment: await pagamentoPorId(this.dataSource.manager, r.t, paymentId) };
+  }
+
+  /** Passo 1 da autorização do estorno, fora da transação: a pessoa tem a
+   * ação em "somente com autorização" e quem autoriza é válido. Recebimento
+   * já estornado: `null` (a repetição não confere senha). */
+  private async autorizacaoDoEstorno(
+    userId: string,
+    tenantId: string,
+    paymentId: string,
+    approval: ApprovalDto,
+    now: Date,
+  ): Promise<VerifiedApprover | null> {
+    const manager = this.dataSource.manager;
+    const a = await autorizarVendas(manager, userId, tenantId, podeEstornarComAutorizacao, SALES_MAINTENANCE_FEATURES);
+    const [linha] = linhasDe<{ refunded: boolean }>(
+      await manager.query(`SELECT refunded_at IS NOT NULL AS refunded FROM sale_payments WHERE tenant_id = $1 AND id = $2`, [a.tenantId, paymentId]),
+    );
+    if (!linha) throw new NotFoundException('Recebimento não encontrado.');
+    if (linha.refunded) return null;
+    if (actionMode(a.subject, a.overrides ?? [], 'VENDAS_ESTORNAR_RECEBIMENTO', canRefundSalePayments) !== 'COM_AUTORIZACAO') {
+      throw autorizacaoNaoSeAplica();
+    }
+    return verificarAutorizador(manager, contextoDoEstorno(a.tenantId, a.membershipId, userId), approval, now);
   }
 
   /** Recebimentos de vendas do período (pela data do recebimento ou do

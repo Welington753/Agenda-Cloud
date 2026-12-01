@@ -261,7 +261,9 @@ describe('equipe e agenda do funcionário — HTTP', () => {
       { ...criar, role: 'GERENTE' },
       { ...criar, accessModel: 'INDIVIDUAL' },
       { ...criar, granted: ['ESTOQUE_GERENCIAR'] },
-      { ...criar, granted: ['VENDAS_CANCELAR_AUTORIZAR'] },
+      // Etapa 4: só as quatro ações aceitam "somente com autorização" (o
+      // limite de recusas da criação é 10 por janela: um caso só aqui).
+      { ...criar, approval: ['VENDAS_REGISTRAR'] },
       { ...criar, granted: ['EQUIPE_GERENCIAR'] },
       { ...criar, granted: ['VENDAS_REGISTRAR', 'VENDAS_REGISTRAR'] },
       { ...criar, tenantId: 't2' },
@@ -284,6 +286,9 @@ describe('equipe e agenda do funcionário — HTTP', () => {
       { ...editar, role: 'RECEPCIONISTA' },
       { ...editar, accessModel: 'LEGADO' },
       { ...editar, granted: ['APPROVAL'] },
+      { ...editar, approval: ['ESTOQUE_MOVIMENTAR'] },
+      { ...editar, approval: ['VENDAS_CANCELAR', 'VENDAS_CANCELAR'] },
+      { ...editar, approval: 'VENDAS_CANCELAR' },
     ]) {
       await request(app.getHttpServer()).put('/tenants/t1/team/members/m1/individual-access').send(corpo).expect(400);
     }
@@ -301,6 +306,8 @@ describe('equipe e agenda do funcionário — HTTP', () => {
       { ...converter, confirmConversion: false },
       { ...converter, professionalId: 'p1' },
       { ...converter, role: 'GERENTE' },
+      // A conversão nunca grava "somente com autorização": parte do acesso de hoje.
+      { ...converter, approval: ['VENDAS_CANCELAR'] },
     ]) {
       await request(app.getHttpServer()).post('/tenants/t1/team/members/m1/individual-conversion').send(corpo).expect(400);
     }

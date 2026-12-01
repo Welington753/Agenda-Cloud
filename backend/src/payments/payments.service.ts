@@ -22,9 +22,21 @@ import type { EntityManager } from 'typeorm';
 import { loadActor } from '../accounts/actor.js';
 import { recordAudit } from '../accounts/audit.js';
 import { requireRecentReauth } from '../accounts/reauth.js';
+import type { ApprovalDto } from '../approvals/approval.dto.js';
+import {
+  autorizacaoInvalida,
+  autorizacaoNaoSeAplica,
+  autorizadoPor,
+  confirmarAutorizadorNaTransacao,
+  verificarAutorizador,
+  type ApprovalContext,
+  type VerifiedApprover,
+} from '../approvals/approval-verification.js';
 import { isUniqueViolation } from '../auth/unique-violation.js';
+import type { AccessSubject } from '../common/access-evaluation.js';
+import { actionMode, needsApproval } from '../common/approval-access.js';
 import { dataLocalDe } from '../availability/time-zone.js';
-import { resolveAuthorizedTenant } from '../common/tenant-authorization.js';
+import { resolveAuthorizedTenant, type PermissionOverrideLike } from '../common/tenant-authorization.js';
 import { mesDaData } from '../dashboard/dashboard-period.js';
 import { generateId } from '../entities/common/generate-id.js';
 import { linhasDe } from '../common/linhas-de.js';
@@ -42,6 +54,20 @@ import { ITENS_DA_RESERVA_SQL } from '../appointments/appointment-items-sql.js';
 
 const conflito = (code: string, message: string) => new ConflictException({ code, message });
 
+/** Entra no caminho com autorização: quem estorna diretamente (para ouvir
+ * que a autorização não se aplica) ou em "somente com autorização". */
+const podeEstornarComAutorizacao = (s: AccessSubject, o: readonly PermissionOverrideLike[]) =>
+  canRefundPayments(s, o) || needsApproval(s, o, 'RECEBIMENTOS_ESTORNAR', canRefundPayments);
+
+function contextoDoEstorno(tenantId: string, executorMembershipId: string, executorUserId: string): ApprovalContext {
+  return {
+    tenantId,
+    executor: { userId: executorUserId, membershipId: executorMembershipId },
+    action: 'RECEBIMENTOS_ESTORNAR',
+    policyFor: () => canRefundPayments,
+  };
+}
+
 /** Teto das listas da tela (o resumo é contado à parte, sobre o período todo). */
 export const LIMITE_DA_LISTA = 200;
 
@@ -58,7 +84,14 @@ export interface PaymentView {
   recordedAt: string;
   recordedBy: { id: string; name: string };
   notes: string | null;
-  refund: { refundedOn: string; refundedAt: string; reason: string; refundedBy: { id: string; name: string } } | null;
+  /** `approvedBy` só aparece no estorno feito com autorização pontual (etapa 4). */
+  refund: {
+    refundedOn: string;
+    refundedAt: string;
+    reason: string;
+    refundedBy: { id: string; name: string };
+    approvedBy?: { id: string; name: string };
+  } | null;
   appointment: { localDate: string; localStart: string; status: string; consumerName: string; serviceName: string; professionalName: string };
 }
 
@@ -77,6 +110,8 @@ interface PaymentRow {
   refund_reason: string | null;
   refunded_by_user_id: string | null;
   refunded_by_name: string | null;
+  refund_approved_by_user_id: string | null;
+  refund_approved_by_name: string | null;
   start_at: Date;
   status: string;
   consumer_name: string;
@@ -89,12 +124,14 @@ const SELECT_PAGAMENTO = `
          to_char(pg.received_on, 'YYYY-MM-DD') AS received_on, pg.recorded_at, pg.recorded_by_user_id,
          ru.name AS recorded_by_name, pg.notes, pg.refunded_at, to_char(pg.refunded_on, 'YYYY-MM-DD') AS refunded_on,
          pg.refund_reason, pg.refunded_by_user_id, fu.name AS refunded_by_name,
+         pg.refund_approved_by_user_id, au.name AS refund_approved_by_name,
          a.start_at, a.status::text AS status, a.consumer_name_snapshot AS consumer_name,
          i.service_name, p.name AS professional_name
     FROM appointment_payments pg
     JOIN appointments a ON a.tenant_id = pg.tenant_id AND a.id = pg.appointment_id
     JOIN users ru ON ru.id = pg.recorded_by_user_id
     LEFT JOIN users fu ON fu.id = pg.refunded_by_user_id
+    LEFT JOIN users au ON au.id = pg.refund_approved_by_user_id
     LEFT JOIN professionals p ON p.tenant_id = a.tenant_id AND p.id = a.professional_id
     ${ITENS_DA_RESERVA_SQL}`;
 
@@ -116,6 +153,9 @@ function toView(linha: PaymentRow, timezone: string): PaymentView {
             refundedAt: new Date(linha.refunded_at).toISOString(),
             reason: linha.refund_reason,
             refundedBy: { id: linha.refunded_by_user_id, name: linha.refunded_by_name ?? '' },
+            ...(linha.refund_approved_by_user_id
+              ? { approvedBy: { id: linha.refund_approved_by_user_id, name: linha.refund_approved_by_name ?? '' } }
+              : {}),
           }
         : null,
     appointment: {
@@ -204,10 +244,17 @@ export class PaymentsService {
   }
 
   async refund(userId: string, sessionId: string, tenantId: string, paymentId: string, dto: RefundPaymentDto, now = new Date()): Promise<PaymentView> {
+    const comAutorizacao = dto.approval !== undefined;
+    // Com autorização: quem autoriza e a senha são conferidos antes de
+    // qualquer trava (approval-verification.ts). `null`: o recebimento já
+    // está estornado, e a repetição responde como sempre, sem conferir senha.
+    const aprovado = dto.approval ? await this.autorizacaoDoEstorno(userId, tenantId, paymentId, dto.approval, now) : null;
     const tenant = await this.dataSource.transaction(async (manager) => {
-      await requireRecentReauth(manager, sessionId, now);
+      // Sem autorização, o caminho de sempre: senha recente da própria pessoa
+      // e a ação permitida diretamente.
+      if (!comAutorizacao) await requireRecentReauth(manager, sessionId, now);
       const autorizado = await resolveAuthorizedTenant(manager, userId, tenantId, {
-        permitido: canRefundPayments,
+        permitido: comAutorizacao ? podeEstornarComAutorizacao : canRefundPayments,
         mensagemProibido: PAYMENT_REFUND_FORBIDDEN_MESSAGE,
         recurso: FeatureKey.PAGAMENTOS,
       });
@@ -231,12 +278,20 @@ export class PaymentsService {
       );
       if (!linha) throw new NotFoundException('Recebimento não encontrado.');
       if (linha.refunded_at) throw conflito('JA_ESTORNADO', 'Este recebimento já foi estornado.');
+      if (comAutorizacao) {
+        if (actionMode(autorizado.subject, autorizado.overrides ?? [], 'RECEBIMENTOS_ESTORNAR', canRefundPayments) !== 'COM_AUTORIZACAO') {
+          throw autorizacaoNaoSeAplica();
+        }
+        if (!aprovado) throw autorizacaoInvalida();
+        await confirmarAutorizadorNaTransacao(manager, contextoDoEstorno(autorizado.tenantId, autorizado.membershipId, userId), aprovado);
+      }
       const hoje = dataLocalDe(now, linha.timezone);
       await manager.query(
         `UPDATE appointment_payments
-            SET refunded_at = $3, refunded_on = $4::date, refund_reason = $5, refunded_by_user_id = $6
+            SET refunded_at = $3, refunded_on = $4::date, refund_reason = $5, refunded_by_user_id = $6,
+                refund_approved_by_user_id = $7
           WHERE tenant_id = $1 AND id = $2`,
-        [autorizado.tenantId, paymentId, now, hoje < linha.received_on ? linha.received_on : hoje, dto.reason, userId],
+        [autorizado.tenantId, paymentId, now, hoje < linha.received_on ? linha.received_on : hoje, dto.reason, userId, aprovado?.userId ?? null],
       );
       const actor = await loadActor(manager, userId);
       await recordAudit(
@@ -246,13 +301,43 @@ export class PaymentsService {
           actor,
           tenantId: autorizado.tenantId,
           summary: `Recebimento de ${(Number(linha.amount_cents) / 100).toFixed(2)} estornado.`,
-          newData: { paymentId, reason: dto.reason },
+          newData: { paymentId, reason: dto.reason, ...(aprovado ? { approvedBy: autorizadoPor(aprovado) } : {}) },
         },
         now,
       );
       return autorizado.tenantId;
     });
     return (await this.porId(this.dataSource.manager, tenant, paymentId))!;
+  }
+
+  /** Passo 1 da autorização do estorno, fora da transação: a pessoa tem a
+   * ação em "somente com autorização" e quem autoriza é válido. Recebimento
+   * já estornado: `null` (a transação responde `JA_ESTORNADO`, como sempre). */
+  private async autorizacaoDoEstorno(
+    userId: string,
+    tenantId: string,
+    paymentId: string,
+    approval: ApprovalDto,
+    now: Date,
+  ): Promise<VerifiedApprover | null> {
+    const manager = this.dataSource.manager;
+    const a = await resolveAuthorizedTenant(manager, userId, tenantId, {
+      permitido: podeEstornarComAutorizacao,
+      mensagemProibido: PAYMENT_REFUND_FORBIDDEN_MESSAGE,
+      recurso: FeatureKey.PAGAMENTOS,
+    });
+    const [linha] = linhasDe<{ refunded: boolean }>(
+      await manager.query(`SELECT refunded_at IS NOT NULL AS refunded FROM appointment_payments WHERE tenant_id = $1 AND id = $2`, [
+        a.tenantId,
+        paymentId,
+      ]),
+    );
+    if (!linha) throw new NotFoundException('Recebimento não encontrado.');
+    if (linha.refunded) return null;
+    if (actionMode(a.subject, a.overrides ?? [], 'RECEBIMENTOS_ESTORNAR', canRefundPayments) !== 'COM_AUTORIZACAO') {
+      throw autorizacaoNaoSeAplica();
+    }
+    return verificarAutorizador(manager, contextoDoEstorno(a.tenantId, a.membershipId, userId), approval, now);
   }
 
   /** Recebimentos do período (pela data do recebimento) e os atendimentos que

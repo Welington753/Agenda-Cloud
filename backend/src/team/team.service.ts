@@ -85,6 +85,8 @@ import {
   NOT_YET_AVAILABLE,
   OFFER_REQUIRES,
   accessVersion,
+  APPROVAL_OFFER,
+  individualApprovalFromRows,
   individualGrantedFromRows,
   individualMeta,
   legacyAccessAsIndividual,
@@ -281,6 +283,8 @@ export class TeamService {
                   effectiveOverrides(accessSubject(v.role, v.access_model), v.permissions_confirmed, v.overrides) as unknown as PermissionOverrideLike[],
                   { permissionsConfirmed: v.permissions_confirmed, withProfessional: !!v.professional_id },
                 ),
+          /** Ações em "somente com autorização" (etapa 4): só no INDIVIDUAL. */
+          individualApproval: deEquipe && v.access_model === 'INDIVIDUAL' ? individualApprovalFromRows(v.overrides) : [],
         };
       };
       const situacaoDe = (v: (typeof vinculos)[number], profissionalAtivo: boolean | null) => {
@@ -332,6 +336,8 @@ export class TeamService {
             requires: OFFER_REQUIRES[p],
             suggests: meta.suggests ?? [],
             needsProfessional: NEEDS_PROFESSIONAL.includes(p),
+            /** Aceita "somente com autorização" (etapa 4). */
+            approvable: (APPROVAL_OFFER as readonly string[]).includes(p),
             grantable: motivo === null,
             unavailableReason: motivo,
           };

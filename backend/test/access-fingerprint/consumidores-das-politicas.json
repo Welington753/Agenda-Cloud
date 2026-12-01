@@ -64,6 +64,24 @@
   "appointments/appointment-access.ts#canViewBookingRequests",
   "common/access-evaluation.ts#trimsResponseFields"
  ],
+ "approvals/approval-rules.ts": [
+  "common/access-evaluation.ts#AccessSubject",
+  "common/approval-access.ts#needsApproval",
+  "payments/payment-access.ts#canRefundPayments",
+  "sales/sales-access.ts#canCancelSale",
+  "sales/sales-access.ts#canCancelSales",
+  "sales/sales-access.ts#canOverrideSalePrice",
+  "sales/sales-access.ts#canRefundSalePayments"
+ ],
+ "approvals/approval-verification.ts": [
+  "common/access-evaluation.ts#accessSubject",
+  "common/approval-access.ts#canAuthorize"
+ ],
+ "approvals/approvals.service.ts": [
+  "common/access-evaluation.ts#accessSubject",
+  "common/approval-access.ts#canAuthorize",
+  "common/approval-access.ts#needsApproval"
+ ],
  "auth/auth.service.ts": [
   "auth/tenant-access.ts#isTenantUsableForSession",
   "common/access-evaluation.ts#accessSubject"
@@ -95,6 +113,9 @@
  "commissions/commissions.service.ts": [
   "commissions/commission-access.ts#canManageCommissionRules",
   "commissions/commission-access.ts#canViewCommissions"
+ ],
+ "common/approval-access.ts": [
+  "common/access-evaluation.ts#AccessSubject"
  ],
  "common/tenant-authorization.ts": [
   "auth/tenant-access.ts#isTenantUsableForSession",
@@ -129,6 +150,9 @@
   "common/access-evaluation.ts#effectiveAccess"
  ],
  "payments/payments.service.ts": [
+  "common/access-evaluation.ts#AccessSubject",
+  "common/approval-access.ts#actionMode",
+  "common/approval-access.ts#needsApproval",
   "payments/payment-access.ts#canRecordPayments",
   "payments/payment-access.ts#canRefundPayments",
   "payments/payment-access.ts#canViewPayments"
@@ -171,6 +195,9 @@
   "appointments/appointment-access.ts#canReceiveBookingAlerts"
  ],
  "sales/sale-payments.service.ts": [
+  "common/access-evaluation.ts#AccessSubject",
+  "common/approval-access.ts#actionMode",
+  "common/approval-access.ts#needsApproval",
   "sales/sales-access.ts#canListOwnSalePayments",
   "sales/sales-access.ts#canReceiveSale",
   "sales/sales-access.ts#canReceiveSales",
@@ -186,6 +213,8 @@
  ],
  "sales/sales.service.ts": [
   "common/access-evaluation.ts#AccessSubject",
+  "common/approval-access.ts#actionMode",
+  "common/approval-access.ts#needsApproval",
   "consumers/consumer-access.ts#canViewConsumers",
   "sales/sales-access.ts#canAccessSalesHistory",
   "sales/sales-access.ts#canCancelSale",
@@ -222,9 +251,12 @@
  ],
  "team/individual-access.service.ts": [
   "common/access-evaluation.ts#accessSubject",
+  "common/approval-access.ts#ApprovableAction",
   "team/individual-team-access.ts#accessVersion",
+  "team/individual-team-access.ts#individualApprovalFromRows",
   "team/individual-team-access.ts#individualGrantedFromRows",
   "team/individual-team-access.ts#legacyAccessAsIndividual",
+  "team/individual-team-access.ts#ordenarAutorizacoes",
   "team/individual-team-access.ts#ordenarOferta",
   "team/individual-team-access.ts#storedGrantsFor",
   "team/individual-team-access.ts#validarConcessoesIndividuais"
@@ -237,6 +269,9 @@
   "common/access-evaluation.ts#accessCanOwn",
   "common/access-evaluation.ts#accessHasOwnAgenda",
   "common/access-evaluation.ts#effectiveAccess",
+  "common/approval-access.ts#canAuthorize",
+  "common/approval-access.ts#isApprovableAction",
+  "common/approval-access.ts#isAuthorizePermission",
   "sales/sales-access.ts#canReceiveOthersSales",
   "stock/stock-access.ts#canOperateStock",
   "team/staff-access.ts#canManageTeam"
@@ -295,6 +330,7 @@
   "common/access-evaluation.ts#accessSubject",
   "common/access-evaluation.ts#effectiveAccess",
   "team/individual-team-access.ts#accessVersion",
+  "team/individual-team-access.ts#individualApprovalFromRows",
   "team/individual-team-access.ts#individualGrantedFromRows",
   "team/individual-team-access.ts#individualMeta",
   "team/individual-team-access.ts#legacyAccessAsIndividual"

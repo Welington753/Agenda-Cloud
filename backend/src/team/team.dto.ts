@@ -7,6 +7,7 @@ import { idSchema, requestKeySchema } from '../accounts/accounts.dto.js';
 import { appointmentStatusActionSchema, rescheduleOptionsSchema } from '../appointments/appointment.dto.js';
 import { STAFF_PERMISSIONS, TEAM_ROLES } from './staff-access.js';
 import { MANAGER_PERMISSIONS } from '../common/manager-permissions.js';
+import { APPROVABLE_ACTIONS } from '../common/approval-access.js';
 import { INDIVIDUAL_OFFER } from './individual-team-access.js';
 
 const nameSchema = z.string().trim().min(2).max(120);
@@ -122,6 +123,13 @@ const individualGrantsSchema = z
   .max(INDIVIDUAL_OFFER.length)
   .refine((lista) => new Set(lista).size === lista.length, { message: 'Permissão repetida.' });
 
+/** Ações em "somente com autorização" (etapa 4). Ausente: nenhuma. */
+const individualApprovalSchema = z
+  .array(z.enum(APPROVABLE_ACTIONS))
+  .max(APPROVABLE_ACTIONS.length)
+  .refine((lista) => new Set(lista).size === lista.length, { message: 'Ação repetida.' })
+  .optional();
+
 /** Cargo: texto livre, só para mostrar. Vazio vira "sem cargo". */
 const jobTitleSchema = z
   .string()
@@ -145,6 +153,7 @@ export const individualAccountSchema = z
     jobTitle: jobTitleSchema,
     professionalId: idSchema.nullable(),
     granted: individualGrantsSchema,
+    approval: individualApprovalSchema,
   })
   .strict();
 export type IndividualAccountDto = z.infer<typeof individualAccountSchema>;
@@ -157,6 +166,7 @@ export const individualAccessChangeSchema = z
     jobTitle: jobTitleSchema,
     professionalId: idSchema.nullable(),
     granted: individualGrantsSchema,
+    approval: individualApprovalSchema,
   })
   .strict();
 export type IndividualAccessChangeDto = z.infer<typeof individualAccessChangeSchema>;

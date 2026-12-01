@@ -48,9 +48,12 @@ import { accessSubject } from '../common/access-evaluation.js';
 import { linhasDe } from '../common/linhas-de.js';
 import { effectiveOverrides, type PermissionOverrideLike } from '../common/tenant-authorization.js';
 import { generateId } from '../entities/common/generate-id.js';
+import type { ApprovableAction } from '../common/approval-access.js';
 import {
   accessVersion,
+  individualApprovalFromRows,
   individualGrantedFromRows,
+  ordenarAutorizacoes,
   legacyAccessAsIndividual,
   ordenarOferta,
   storedGrantsFor,
@@ -125,7 +128,11 @@ export class IndividualAccessService {
         const vagas = await staffSeatUsage(manager, tenant.id, tenant.teamUserLimit, now);
         if (vagas.used >= vagas.limit) throw conflito('LIMITE_DO_PLANO', seatLimitMessage(vagas));
         const concedidas = ordenarOferta(dto.granted);
-        validarConcessoesIndividuais(gestor.individualAvailability, { withProfessional: !!profissional }, concedidas);
+        const comAutorizacao = ordenarAutorizacoes(dto.approval ?? []);
+        validarConcessoesIndividuais(gestor.individualAvailability, { withProfessional: !!profissional }, concedidas, concedidas, {
+          lista: comAutorizacao,
+          entram: comAutorizacao,
+        });
 
         const userId = generateId();
         const membershipId = generateId();
@@ -145,7 +152,7 @@ export class IndividualAccessService {
            VALUES ($1, $2, $3, $4::establishment_role, $5, 'ACTIVE', $6, $6, 'INDIVIDUAL', $7)`,
           [membershipId, userId, tenant.id, PAPEL_INTERNO, profissional?.id ?? null, now, dto.jobTitle],
         );
-        await this.gravarLinhas(manager, tenant.id, membershipId, [], concedidas);
+        await this.gravarLinhas(manager, tenant.id, membershipId, [], concedidas, comAutorizacao);
         await manager.query(
           `INSERT INTO staff_account_requests (actor_user_id, request_key, tenant_id, membership_id, user_id, created_at)
            VALUES ($1, $2, $3, $4, $5, $6)`,
@@ -168,6 +175,7 @@ export class IndividualAccessService {
               jobTitle: dto.jobTitle,
               professionalId: profissional?.id ?? null,
               granted: concedidas,
+              approval: comAutorizacao,
               mustChangePassword: false,
             },
           },
@@ -226,7 +234,15 @@ export class IndividualAccessService {
         const atuais = individualGrantedFromRows(vinculo.overrides);
         const novas = ordenarOferta(dto.granted);
         const entram = novas.filter((p) => !atuais.includes(p));
-        validarConcessoesIndividuais(gestor.individualAvailability, { withProfessional: !!dto.professionalId }, novas, entram);
+        // Autorização: entra o que não estava em autorização nem permitido
+        // (passar de permitida para "somente com autorização" só restringe).
+        const autorizacaoAtual = individualApprovalFromRows(vinculo.overrides);
+        const comAutorizacao = ordenarAutorizacoes(dto.approval ?? []);
+        const entramComAutorizacao = comAutorizacao.filter((a) => !autorizacaoAtual.includes(a) && !atuais.includes(a));
+        validarConcessoesIndividuais(gestor.individualAvailability, { withProfessional: !!dto.professionalId }, novas, entram, {
+          lista: comAutorizacao,
+          entram: entramComAutorizacao,
+        });
 
         const trocaCargo = dto.jobTitle !== vinculo.job_title;
         if (trocaCargo || trocaProfissional) {
@@ -237,8 +253,10 @@ export class IndividualAccessService {
             gestor.tenantId,
           ]);
         }
-        const { mudou } = await this.gravarLinhas(manager, gestor.tenantId, vinculo.id, vinculo.overrides, novas);
+        const { mudou } = await this.gravarLinhas(manager, gestor.tenantId, vinculo.id, vinculo.overrides, novas, comAutorizacao);
         const saem = atuais.filter((p) => !novas.includes(p));
+        const mudouAutorizacao =
+          comAutorizacao.length !== autorizacaoAtual.length || comAutorizacao.some((a) => !autorizacaoAtual.includes(a));
         if (trocaCargo || trocaProfissional || mudou) {
           const actor = await loadActor(manager, actorId);
           const partes = [
@@ -247,6 +265,7 @@ export class IndividualAccessService {
               ? `profissional ligado de ${vinculo.professional_name ?? 'nenhum'} para ${novoProfissional ?? 'nenhum'}`
               : null,
             entram.length || saem.length ? `${entram.length} permissão(ões) concedida(s) e ${saem.length} retirada(s)` : null,
+            mudouAutorizacao ? `ações somente com autorização: ${comAutorizacao.length ? comAutorizacao.join(', ') : 'nenhuma'}` : null,
           ].filter(Boolean);
           await recordAudit(
             manager,
@@ -256,13 +275,20 @@ export class IndividualAccessService {
               tenantId: gestor.tenantId,
               targetUserId: vinculo.user_id,
               summary: `Acesso individual de ${rotulo(vinculo)} alterado: ${partes.join('; ') || 'sem mudança de permissão'}.`,
-              previousData: { jobTitle: vinculo.job_title, professionalId: vinculo.professional_id, granted: atuais },
-              newData: { jobTitle: dto.jobTitle, professionalId: dto.professionalId, granted: novas, added: entram, removed: saem },
+              previousData: { jobTitle: vinculo.job_title, professionalId: vinculo.professional_id, granted: atuais, approval: autorizacaoAtual },
+              newData: {
+                jobTitle: dto.jobTitle,
+                professionalId: dto.professionalId,
+                granted: novas,
+                approval: comAutorizacao,
+                added: entram,
+                removed: saem,
+              },
             },
             now,
           );
         }
-        return { membershipId: vinculo.id, jobTitle: dto.jobTitle, professionalId: dto.professionalId, granted: novas };
+        return { membershipId: vinculo.id, jobTitle: dto.jobTitle, professionalId: dto.professionalId, granted: novas, approval: comAutorizacao };
       });
     } catch (error) {
       if (isUniqueViolation(error, 'uq_memberships_professional_id')) {
@@ -333,19 +359,26 @@ export class IndividualAccessService {
   }
 
   /** Deixa as linhas de ajuste do vínculo exatamente iguais a
-   * `storedGrantsFor(conjunto)`: apaga o resto (inclusive `DENIED` e os
-   * `GRANTED` que o papel antigo ignorava) e acrescenta o que falta. */
+   * `storedGrantsFor(conjunto)` em `GRANTED` e às ações escolhidas em
+   * `APPROVAL`: apaga o resto (inclusive `DENIED` e os `GRANTED` que o
+   * papel antigo ignorava) e acrescenta o que falta. Uma ação que muda de
+   * nível sai e entra de novo (a linha é única por permissão). */
   private async gravarLinhas(
     manager: EntityManager,
     tenantId: string,
     membershipId: string,
     gravadas: readonly { permission: string; mode: string }[],
     conjunto: readonly OfferedPermission[],
+    comAutorizacao: readonly ApprovableAction[] = [],
   ): Promise<{ mudou: boolean }> {
-    const alvo = storedGrantsFor(conjunto);
-    const ficam = new Set(gravadas.filter((o) => o.mode === 'GRANTED' && alvo.includes(o.permission)).map((o) => o.permission));
-    const sair = gravadas.filter((o) => !(o.mode === 'GRANTED' && alvo.includes(o.permission))).map((o) => o.permission);
-    const entrar = alvo.filter((p) => !ficam.has(p));
+    const alvo = new Map<string, string>([
+      ...storedGrantsFor(conjunto).map((p) => [p, 'GRANTED'] as const),
+      ...comAutorizacao.map((a) => [a, 'APPROVAL'] as const),
+    ]);
+    const fica = (o: { permission: string; mode: string }) => alvo.get(o.permission) === o.mode;
+    const ficam = new Set(gravadas.filter(fica).map((o) => o.permission));
+    const sair = gravadas.filter((o) => !fica(o)).map((o) => o.permission);
+    const entrar = [...alvo.keys()].filter((p) => !ficam.has(p));
     if (sair.length) {
       await manager.query(
         `DELETE FROM membership_permission_overrides
@@ -356,8 +389,8 @@ export class IndividualAccessService {
     for (const permission of entrar) {
       await manager.query(
         `INSERT INTO membership_permission_overrides (id, tenant_id, membership_id, permission, mode)
-         VALUES ($1, $2, $3, $4::permission, 'GRANTED')`,
-        [generateId(), tenantId, membershipId, permission],
+         VALUES ($1, $2, $3, $4::permission, $5::permission_mode)`,
+        [generateId(), tenantId, membershipId, permission, alvo.get(permission)],
       );
     }
     return { mudou: sair.length > 0 || entrar.length > 0 };
