@@ -218,7 +218,9 @@ describe.skipIf(!DIRECT_URL)('Lote 6B.2 — integração real com PostgreSQL des
       // criam tabela).
       // 63 com password_reset_requests (SelfServicePasswordReset).
       // 66 com sales, sale_items e sale_payments (SalesModule).
-      expect(Number(tables.rows[0]?.n)).toBe(66);
+      // 70 com cash_session_counters, cash_sessions, cash_movements e
+      // cash_session_totals (CashSessions).
+      expect(Number(tables.rows[0]?.n)).toBe(70);
       expect(migrations.rows.map((r) => r.name).sort()).toEqual([...TODAS_AS_MIGRATIONS].sort());
       expect(extensions.rows.map((r) => r.extname).sort()).toEqual(['btree_gist', 'citext']);
       expect(priceNullable.rows[0]?.is_nullable).toBe('YES');
