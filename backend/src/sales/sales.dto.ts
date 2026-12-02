@@ -146,12 +146,27 @@ export const salePaymentListQuerySchema = z
   .superRefine(conferirPeriodo);
 export type SalePaymentListQueryDto = z.infer<typeof salePaymentListQuerySchema>;
 
+/** Catálogo do Balcão (docs/plans/pdv-balcao.md, seção 3.1): busca pelo nome
+ * e, à parte ou junto, a categoria e a subcategoria cadastradas no estoque.
+ * `withoutSubcategory=true` lista os produtos da categoria sem subcategoria
+ * (nunca junto de `subcategoryId`). */
 export const saleCatalogQuerySchema = z
   .object({
     q: z.string().trim().max(80).optional(),
     cursor: z.string().max(200).optional(),
+    categoryId: idSchema.optional(),
+    subcategoryId: idSchema.optional(),
+    withoutSubcategory: z.enum(['true']).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((q, ctx) => {
+    if (q.subcategoryId && q.withoutSubcategory) {
+      ctx.addIssue({ code: 'custom', message: 'Escolha uma subcategoria ou "sem subcategoria", nunca as duas.', path: ['withoutSubcategory'] });
+    }
+    if ((q.subcategoryId || q.withoutSubcategory) && !q.categoryId) {
+      ctx.addIssue({ code: 'custom', message: 'A subcategoria vem junto da categoria.', path: ['categoryId'] });
+    }
+  });
 export type SaleCatalogQueryDto = z.infer<typeof saleCatalogQuerySchema>;
 
 /** Busca limitada de clientes para a venda: pelo menos 2 caracteres. */

@@ -29,6 +29,7 @@ import {
   ROTA_SERVICOS,
   ROTA_SOLICITACOES,
   ROTA_VENDAS,
+  ROTA_BALCAO,
   ROTA_MEU_CAIXA,
   emSecaoDoEstabelecimento,
 } from "./rotas";
@@ -131,8 +132,9 @@ const PAGINAS_DO_GERENTE: readonly { href: string; areas: readonly AreaDoEstabel
   { href: ROTA_AGENDA, areas: ["AGENDA_VER"] },
   { href: ROTA_MINHA_AGENDA, areas: ["AGENDA_PROPRIA_VER"] },
   { href: ROTA_CLIENTES, areas: ["CLIENTES_VER"] },
-  // Nova venda, as próprias operações ou a consulta geral: a página mostra
-  // só as abas das áreas concedidas.
+  // O Balcão (nova venda) e Vendas (as próprias operações ou a consulta
+  // geral; a página mostra só as abas das áreas concedidas).
+  { href: ROTA_BALCAO, areas: ["VENDAS_NOVA"] },
   { href: ROTA_VENDAS, areas: AREAS_DE_VENDAS },
   // O próprio caixa (etapa 5). Caixas é só do dono: o gerente que abre o
   // endereço vai para o começo dele.
@@ -150,6 +152,7 @@ const ORDEM_DE_INICIO_DO_GERENTE = [
   ROTA_SOLICITACOES,
   ROTA_MINHA_AGENDA,
   ROTA_CLIENTES,
+  ROTA_BALCAO,
   ROTA_VENDAS,
   ROTA_MEU_CAIXA,
   ROTA_RECEBIMENTOS,
@@ -178,6 +181,7 @@ export function inicioDoPerfil(
       if (pagina.areas.some((area) => temArea(contexto, area))) return href;
     }
   }
+  if (perfil === "recepcionista" && temArea(contexto, "VENDAS_NOVA")) return ROTA_BALCAO;
   if (perfil === "recepcionista" && temAlgumaAreaDeVendas(contexto)) return ROTA_VENDAS;
   return ROTA_CONFIGURACOES;
 }
@@ -226,7 +230,8 @@ export function redirecionamentoDoPerfil(
     return inicio === caminho ? null : inicio;
   }
   if (perfil === "recepcionista") {
-    // Só Vendas (com alguma área concedida) e as configurações pessoais.
+    // Só o Balcão e Vendas (com a área de cada um) e as configurações pessoais.
+    if (dentro(caminho, ROTA_BALCAO) && temArea(contexto, "VENDAS_NOVA")) return null;
     if (dentro(caminho, ROTA_VENDAS) && temAlgumaAreaDeVendas(contexto)) return null;
     const inicio = inicioDoPerfil("recepcionista", contexto);
     return inicio === caminho ? null : inicio;

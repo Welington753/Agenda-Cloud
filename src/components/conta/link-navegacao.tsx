@@ -3,7 +3,9 @@
 // classes de item ativo e inativo.
 import Link from "next/link";
 import {
+  Archive,
   ArrowLeftRight,
+  Banknote,
   CalendarCheck,
   CalendarDays,
   ClipboardCheck,
@@ -17,6 +19,7 @@ import {
   Package,
   Settings,
   ShoppingBag,
+  ShoppingCart,
   Users,
   Wallet,
   type LucideIcon,
@@ -40,6 +43,9 @@ import {
   ROTA_SERVICOS,
   ROTA_SOLICITACOES,
   ROTA_VENDAS,
+  ROTA_BALCAO,
+  ROTA_MEU_CAIXA,
+  ROTA_CAIXAS,
 } from "@/lib/conta/rotas";
 
 export const ICONE_POR_HREF: Record<string, LucideIcon> = {
@@ -59,6 +65,9 @@ export const ICONE_POR_HREF: Record<string, LucideIcon> = {
   [ROTA_SOLICITACOES]: Inbox,
   [ROTA_RECEBIMENTOS]: Wallet,
   [ROTA_VENDAS]: ShoppingBag,
+  [ROTA_BALCAO]: ShoppingCart,
+  [ROTA_MEU_CAIXA]: Banknote,
+  [ROTA_CAIXAS]: Archive,
 };
 
 /** `<li>` de cada área. No celular, uma coluna da faixa que rola na

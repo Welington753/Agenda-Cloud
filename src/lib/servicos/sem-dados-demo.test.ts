@@ -25,6 +25,7 @@ const DIRETORIOS_ALVO = [
   "src/components/auth",
   "src/components/administracao",
   "src/components/estoque",
+  "src/components/balcao",
   "src/components/caixa",
   "src/lib/api",
   "src/lib/conta",
@@ -37,6 +38,7 @@ const DIRETORIOS_ALVO = [
   "src/lib/administracao",
   "src/lib/estoque",
   "src/lib/vendas",
+  "src/lib/balcao",
   "src/lib/caixa",
 ];
 

@@ -233,15 +233,17 @@ describe("grupo PDV e caixa (etapa 5)", () => {
   const resumo = (itens: Parameters<typeof gruposDaNavegacao>[0]) =>
     gruposDaNavegacao(itens).map((g) => [g.titulo, g.itens.map((i) => i.rotulo)]);
 
-  it("dono com o controle de caixa ativo: Vendas, Meu caixa e Caixas no grupo PDV", () => {
+  it("dono com o controle de caixa ativo: Meu caixa, Balcão, Vendas e Caixas no grupo PDV, na ordem do protótipo", () => {
     const itens = itensDoDono({ ...DONO_COM_COMISSOES, areas: [...DONO_COM_COMISSOES.areas, "VENDAS_NOVA", "CAIXA_ATIVO", "CAIXA_MEU", "CAIXAS_VER"] });
-    expect(resumo(itens)).toContainEqual(["PDV", ["Vendas", "Meu caixa", "Caixas"]]);
+    expect(resumo(itens)).toContainEqual(["PDV", ["Meu caixa", "Balcão", "Vendas", "Caixas"]]);
+    expect(itens.find((i) => i.rotulo === "Balcão")?.href).toBe("/conta/balcao");
     expect(itens.filter((i) => ["Meu caixa", "Caixas"].includes(i.rotulo)).map((i) => i.href)).toEqual(["/conta/caixa", "/conta/caixas"]);
   });
 
   it("sem as áreas do caixa (controle desativado ou API anterior), nada de caixa", () => {
     const rotulos = itensDoDono({ ...DONO_COM_COMISSOES, areas: [...DONO_COM_COMISSOES.areas, "VENDAS_NOVA"] }).map((i) => i.rotulo);
     expect(rotulos).toContain("Vendas");
+    expect(rotulos).toContain("Balcão");
     expect(rotulos).not.toContain("Meu caixa");
     expect(rotulos).not.toContain("Caixas");
   });
@@ -252,6 +254,12 @@ describe("grupo PDV e caixa (etapa 5)", () => {
       perfil: "gerente",
       contexto: { role: "GERENTE", areas: ["VENDAS_NOVA", "CAIXA_ATIVO", "CAIXA_MEU", "CAIXAS_VER"] },
     });
-    expect(resumo(gerente)).toContainEqual(["PDV", ["Vendas", "Meu caixa"]]);
+    expect(resumo(gerente)).toContainEqual(["PDV", ["Meu caixa", "Balcão", "Vendas"]]);
+  });
+
+  it("Balcão só com a nova venda: sem VENDAS_NOVA (adicional retirado ou sem concessão), só Vendas", () => {
+    const soHistorico = itensDaNavegacao({ comEstabelecimento: true, perfil: "gerente", contexto: { role: "GERENTE", areas: ["VENDAS_HISTORICO"] } });
+    expect(soHistorico.map((i) => i.rotulo)).toEqual(["Vendas", "Configurações"]);
+    expect(itensDoDono({ ...DONO_COM_COMISSOES, areas: [...DONO_COM_COMISSOES.areas, "VENDAS_VER_TODAS"] }).map((i) => i.rotulo)).not.toContain("Balcão");
   });
 });

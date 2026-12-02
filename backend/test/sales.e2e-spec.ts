@@ -19,7 +19,7 @@ const ITEM = { productId: 'p1', quantityMilli: 2000, expectedUnit: 'UN', expecte
 
 describe('rotas de vendas (e2e)', () => {
   let app: INestApplication<App>;
-  const vendas = { catalog: vi.fn(), searchConsumers: vi.fn(), create: vi.fn(), list: vi.fn(), get: vi.fn(), cancel: vi.fn(), purchases: vi.fn(), receivable: vi.fn() };
+  const vendas = { catalog: vi.fn(), catalogCategories: vi.fn(), searchConsumers: vi.fn(), create: vi.fn(), list: vi.fn(), get: vi.fn(), cancel: vi.fn(), purchases: vi.fn(), receivable: vi.fn() };
   const recebimentos = { record: vi.fn(), refund: vi.fn(), list: vi.fn() };
 
   beforeEach(async () => {
@@ -58,6 +58,23 @@ describe('rotas de vendas (e2e)', () => {
     expect(vendas.searchConsumers).toHaveBeenCalledWith('user_1', 't1', 'Ana');
     await servidor().get('/tenants/t1/sales/payments?scope=all&from=2026-11-01&to=2026-11-30').expect(200);
     expect(recebimentos.list).toHaveBeenCalledWith('user_1', 't1', { scope: 'all', from: '2026-11-01', to: '2026-11-30' });
+    expect(vendas.get).not.toHaveBeenCalled();
+  });
+
+  it('Balcão: categorias do catálogo e filtros por categoria e subcategoria, estritos', async () => {
+    const r = await servidor().get('/tenants/t1/sales/catalog/categories').expect(200);
+    expect(r.headers['cache-control']).toBe('private, no-store');
+    expect(vendas.catalogCategories).toHaveBeenCalledWith('user_1', 't1');
+    await servidor().get('/tenants/t1/sales/catalog?categoryId=cat_1&subcategoryId=sub_1').expect(200);
+    expect(vendas.catalog).toHaveBeenLastCalledWith('user_1', 't1', { categoryId: 'cat_1', subcategoryId: 'sub_1' });
+    await servidor().get('/tenants/t1/sales/catalog?categoryId=cat_1&withoutSubcategory=true&q=pente').expect(200);
+    expect(vendas.catalog).toHaveBeenLastCalledWith('user_1', 't1', { categoryId: 'cat_1', withoutSubcategory: 'true', q: 'pente' });
+    // Subcategoria sem categoria, as duas escolhas juntas ou valor inventado: 400.
+    await servidor().get('/tenants/t1/sales/catalog?subcategoryId=sub_1').expect(400);
+    await servidor().get('/tenants/t1/sales/catalog?categoryId=cat_1&subcategoryId=sub_1&withoutSubcategory=true').expect(400);
+    await servidor().get('/tenants/t1/sales/catalog?categoryId=cat_1&withoutSubcategory=false').expect(400);
+    await servidor().get('/tenants/t1/sales/catalog?category=cat_1').expect(400);
+    expect(vendas.catalog).toHaveBeenCalledTimes(2);
     expect(vendas.get).not.toHaveBeenCalled();
   });
 

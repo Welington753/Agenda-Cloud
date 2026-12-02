@@ -132,7 +132,37 @@ export interface CatalogItemView {
   available: boolean;
   /** Só para quem tem `ESTOQUE_VISUALIZAR`. */
   balanceMilli?: number;
+  /** Onde o produto está no estoque (o caminho mostrado na busca). */
+  category: { id: string; name: string };
+  subcategory: { id: string; name: string } | null;
 }
+
+/** Categorias do Balcão: só as que têm produto visível no catálogo, com as
+ * subcategorias na mesma regra, em ordem alfabética. `withoutSubcategoryCount`
+ * conta os produtos da categoria sem subcategoria ("Sem subcategoria"). */
+export interface CatalogCategoryView {
+  id: string;
+  name: string;
+  productCount: number;
+  withoutSubcategoryCount: number;
+  subcategories: { id: string; name: string; productCount: number }[];
+}
+
+/** O que o catálogo do Balcão mostra, a mesma regra na lista e nas categorias:
+ * produto não arquivado, de venda ou ambos, com categoria e subcategoria não
+ * arquivadas. Todo produto tem categoria (`category_id NOT NULL`); sem
+ * subcategoria, aparece na categoria e em "Sem subcategoria". */
+const CATALOGO_VISIVEL: readonly string[] = [
+  'p.tenant_id = $1',
+  'p.archived_at IS NULL',
+  `p.purpose IN ('VENDA', 'AMBOS')`,
+  'c.archived_at IS NULL',
+  '(p.subcategory_id IS NULL OR sc.archived_at IS NULL)',
+];
+const CATALOGO_FROM = `
+  FROM stock_products p
+  JOIN stock_categories c ON c.tenant_id = p.tenant_id AND c.id = p.category_id
+  LEFT JOIN stock_subcategories sc ON sc.tenant_id = p.tenant_id AND sc.id = p.subcategory_id`;
 
 export interface SaleConsumerOption {
   id: string;
@@ -203,23 +233,30 @@ export class SalesService {
       params.push(v);
       return `$${params.length}`;
     };
-    const filtros = [
-      'p.tenant_id = $1',
-      'p.archived_at IS NULL',
-      `p.purpose IN ('VENDA', 'AMBOS')`,
-      'c.archived_at IS NULL',
-      '(p.subcategory_id IS NULL OR sc.archived_at IS NULL)',
-    ];
+    const filtros: string[] = [...CATALOGO_VISIVEL];
     if (query.q) filtros.push(`p.name ILIKE ${parametro(termoDeBusca(query.q))}`);
+    if (query.categoryId) filtros.push(`p.category_id = ${parametro(query.categoryId)}`);
+    if (query.subcategoryId) filtros.push(`p.subcategory_id = ${parametro(query.subcategoryId)}`);
+    if (query.withoutSubcategory) filtros.push('p.subcategory_id IS NULL');
     const cursor = decodificarCursor(query.cursor, 2);
     if (cursor) filtros.push(`(lower(p.name), p.id) > (${parametro(cursor[0])}, ${parametro(cursor[1])})`);
-    const linhas = linhasDe<{ id: string; name: string; sort_name: string; unit: StockUnit; sale_price_cents: string | null; balance_milli: string }>(
+    const linhas = linhasDe<{
+      id: string;
+      name: string;
+      sort_name: string;
+      unit: StockUnit;
+      sale_price_cents: string | null;
+      balance_milli: string;
+      category_id: string;
+      category_name: string;
+      subcategory_id: string | null;
+      subcategory_name: string | null;
+    }>(
       await manager.query(
         `SELECT p.id, p.name, lower(p.name) AS sort_name, p.unit, p.sale_price_cents::text AS sale_price_cents,
-                p.balance_milli::text AS balance_milli
-           FROM stock_products p
-           JOIN stock_categories c ON c.tenant_id = p.tenant_id AND c.id = p.category_id
-           LEFT JOIN stock_subcategories sc ON sc.tenant_id = p.tenant_id AND sc.id = p.subcategory_id
+                p.balance_milli::text AS balance_milli, c.id AS category_id, c.name AS category_name,
+                sc.id AS subcategory_id, sc.name AS subcategory_name
+          ${CATALOGO_FROM}
           WHERE ${filtros.join(' AND ')}
           ORDER BY lower(p.name), p.id
           LIMIT ${LIMITE_DA_PAGINA + 1}`,
@@ -238,11 +275,42 @@ export class SalesService {
           salePriceCents: l.sale_price_cents === null ? null : numero(l.sale_price_cents),
           available: saldo > 0,
           ...(veSaldo ? { balanceMilli: saldo } : {}),
+          category: { id: l.category_id, name: l.category_name },
+          subcategory: l.subcategory_id && l.subcategory_name ? { id: l.subcategory_id, name: l.subcategory_name } : null,
         };
       }),
       showsBalance: veSaldo,
       nextCursor: linhas.length > LIMITE_DA_PAGINA && ultimo ? codificarCursor([ultimo.sort_name, ultimo.id]) : null,
     };
+  }
+
+  /** Categorias e subcategorias do Balcão, com a mesma regra do catálogo e a
+   * mesma permissão: nunca um filtro vazio. */
+  async catalogCategories(userId: string, tenantId: string): Promise<{ categories: CatalogCategoryView[] }> {
+    const manager = this.dataSource.manager;
+    const a = await autorizarVendas(manager, userId, tenantId, canRegisterSales, SALES_NEW_SALE_FEATURES);
+    const linhas = linhasDe<{ category_id: string; category_name: string; subcategory_id: string | null; subcategory_name: string | null; n: number }>(
+      await manager.query(
+        `SELECT c.id AS category_id, c.name AS category_name, sc.id AS subcategory_id, sc.name AS subcategory_name, count(*)::int AS n
+          ${CATALOGO_FROM}
+          WHERE ${CATALOGO_VISIVEL.join(' AND ')}
+          GROUP BY c.id, c.name, sc.id, sc.name
+          ORDER BY lower(c.name), c.id, lower(sc.name) NULLS LAST, sc.id`,
+        [a.tenantId],
+      ),
+    );
+    const categorias: CatalogCategoryView[] = [];
+    for (const l of linhas) {
+      let c = categorias.at(-1);
+      if (!c || c.id !== l.category_id) {
+        c = { id: l.category_id, name: l.category_name, productCount: 0, withoutSubcategoryCount: 0, subcategories: [] };
+        categorias.push(c);
+      }
+      c.productCount += l.n;
+      if (l.subcategory_id && l.subcategory_name) c.subcategories.push({ id: l.subcategory_id, name: l.subcategory_name, productCount: l.n });
+      else c.withoutSubcategoryCount += l.n;
+    }
+    return { categories: categorias };
   }
 
   /** Busca limitada de clientes para a venda: por nome ou pelos quatro

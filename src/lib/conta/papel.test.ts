@@ -153,19 +153,25 @@ describe("estoque: acesso pelo endereço", () => {
 describe("vendas no menu e no começo", () => {
   const recepcionista = (areas: string[]) => ({ role: "RECEPCIONISTA" as const, areas });
 
-  it("recepcionista com vendas: começa em Vendas e só abre Vendas e as configurações pessoais", () => {
+  it("recepcionista com vendas: começa no Balcão e só abre o Balcão, Vendas e as configurações pessoais", () => {
     const r = recepcionista(["VENDAS_NOVA", "VENDAS_HISTORICO", "VENDAS_RECEBER"]);
-    expect(inicioDoPerfil("recepcionista", r)).toBe("/conta/vendas");
+    expect(inicioDoPerfil("recepcionista", r)).toBe("/conta/balcao");
     expect(itensDaNavegacao({ comEstabelecimento: true, perfil: "recepcionista", contexto: r }).map((i) => i.href)).toEqual([
+      "/conta/balcao",
       "/conta/vendas",
       "/conta/configuracoes",
     ]);
+    expect(redirecionamentoDoPerfil("recepcionista", "/conta/balcao", r)).toBeNull();
     expect(redirecionamentoDoPerfil("recepcionista", "/conta/vendas", r)).toBeNull();
     expect(redirecionamentoDoPerfil("recepcionista", "/conta/vendas/abc", r)).toBeNull();
     expect(redirecionamentoDoPerfil("recepcionista", "/conta/configuracoes/perfil", r)).toBeNull();
     for (const fechada of ["/conta/estoque/produtos", "/conta/clientes", "/conta/agendamentos", "/conta/recebimentos", "/conta/visao-geral"]) {
-      expect(redirecionamentoDoPerfil("recepcionista", fechada, r), fechada).toBe("/conta/vendas");
+      expect(redirecionamentoDoPerfil("recepcionista", fechada, r), fechada).toBe("/conta/balcao");
     }
+    // Sem a nova venda (adicional retirado), começa em Vendas e o Balcão fecha.
+    const semNova = recepcionista(["VENDAS_HISTORICO"]);
+    expect(inicioDoPerfil("recepcionista", semNova)).toBe("/conta/vendas");
+    expect(redirecionamentoDoPerfil("recepcionista", "/conta/balcao", semNova)).toBe("/conta/vendas");
   });
 
   it("recepcionista sem concessão: só Configurações", () => {
