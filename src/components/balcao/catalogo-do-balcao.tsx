@@ -19,7 +19,7 @@ import {
   ehCategoriasDoBalcao,
   type ProdutoDoBalcao,
 } from "@/lib/api/balcao-api";
-import { bloqueadoSemPreco } from "@/lib/balcao/carrinho";
+import { semPrecoDeVenda } from "@/lib/balcao/carrinho";
 import {
   caminhoDoProduto,
   caminhoNoCatalogo,
@@ -36,6 +36,15 @@ import { Contador } from "./contador";
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
+// Cartões sobre a área do catálogo (`paper-muted`): superfície `card`, borda
+// de controle e, no tema que tem sombra, a sombra suave. Só tokens: os temas
+// trocam a paleta, nunca a estrutura (lib/aparencia).
+const CARTAO = "rounded-[10px] border shadow-[var(--shadow-soft)] transition-colors";
+const COMUM = "border-border-control bg-card";
+/** Destaque discreto do que já está no carrinho: borda e fundo de acento. */
+const NO_CARRINHO =
+  "border-[color:var(--color-accent)] bg-[color:color-mix(in_srgb,var(--color-accent-soft)_45%,var(--color-card))] shadow-[inset_0_0_0_1px_var(--color-accent)]";
+
 export function CatalogoDoBalcao({
   tenantId,
   posicao,
@@ -44,7 +53,6 @@ export function CatalogoDoBalcao({
   aoBuscar,
   linhas,
   lugares,
-  podeEditarPreco,
   desativado,
   aoTocar,
   aoSomar,
@@ -57,7 +65,6 @@ export function CatalogoDoBalcao({
   aoBuscar: (texto: string) => void;
   linhas: readonly LinhaDoCarrinho[];
   lugares: readonly LugarNoCarrinho[];
-  podeEditarPreco: boolean;
   desativado: boolean;
   aoTocar: (p: ProdutoDoBalcao) => void;
   aoSomar: (productId: string, unidades: number) => void;
@@ -111,21 +118,23 @@ export function CatalogoDoBalcao({
       vista.blocos.length === 0 ? (
         <Vazio>Nenhum produto à venda. Os produtos vêm do Estoque, com finalidade Venda ou Ambos.</Vazio>
       ) : (
-        <ul className="grid gap-2 lg:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] lg:gap-2.5" data-testid="blocos-do-catalogo">
+        <ul className="grid gap-2.5 lg:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]" data-testid="blocos-do-catalogo">
           {vista.blocos.map((b) => (
             <li key={`${b.destino.categoriaId}:${b.destino.subcategoria}`}>
               <button
                 type="button"
                 onClick={() => aoMudarPosicao(b.destino)}
                 className={clsx(
-                  "flex min-h-14 w-full items-center gap-2 rounded-[10px] border border-border bg-card p-3 text-left hover:border-[color:var(--color-accent)] hover:bg-paper-muted lg:min-h-[92px] lg:flex-col lg:items-start",
-                  "focus-visible:outline-2 focus-visible:outline-focus",
+                  CARTAO,
+                  "flex min-h-14 w-full items-center gap-2 p-3 text-left lg:min-h-[92px] lg:flex-col lg:items-start",
+                  "hover:border-[color:var(--color-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
                   b.tracejado && "border-dashed",
+                  b.noCarrinho > 0 ? NO_CARRINHO : COMUM,
                 )}
                 data-testid="bloco-do-catalogo"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block font-semibold break-words text-ink" data-testid="nome-do-bloco">{b.nome}</span>
+                  <span className="block text-[15px] leading-snug font-semibold break-words text-ink" data-testid="nome-do-bloco">{b.nome}</span>
                   {b.detalhes.length > 0 && <span className="block text-xs break-words text-ink-soft">{b.detalhes.join(" · ")}</span>}
                 </span>
                 <span className="flex flex-wrap items-center gap-1.5 text-xs text-ink-soft lg:mt-auto">
@@ -145,14 +154,14 @@ export function CatalogoDoBalcao({
         <Vazio>{vista.tipo === "busca" ? `Nenhum produto com “${busca.trim()}”.` : "Nenhum produto disponível aqui."}</Vazio>
       ) : (
         <>
-          <ul className="grid gap-2 lg:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] lg:gap-2.5" data-testid="catalogo">
+          <ul className="grid gap-2.5 lg:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]" data-testid="catalogo">
             {dados.products.map((p) => (
               <ProdutoNoCatalogo
                 key={p.id}
                 produto={p}
                 comCaminho={vista.tipo === "busca"}
                 linha={linhas.find((l) => l.productId === p.id) ?? null}
-                bloqueado={bloqueadoSemPreco(p, podeEditarPreco)}
+                bloqueado={semPrecoDeVenda(p)}
                 desativado={desativado}
                 aoTocar={() => aoTocar(p)}
                 aoSomar={(n) => aoSomar(p.id, n)}
@@ -224,7 +233,7 @@ export function CatalogoDoBalcao({
       <div
         ref={grade}
         onScroll={(e) => rolagens.current.set(chave, e.currentTarget.scrollTop)}
-        className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:[overflow-anchor:none] lg:p-3"
+        className="rounded-[var(--radius-card)] bg-paper-muted p-2.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:rounded-t-none lg:p-3 lg:[overflow-anchor:none]"
         data-testid="grade-do-catalogo"
       >
         {corpo}
@@ -266,10 +275,14 @@ function ProdutoNoCatalogo({
   return (
     <li
       className={clsx(
-        "relative flex items-center gap-2 rounded-[10px] border bg-card p-3 lg:min-h-[92px] lg:flex-col lg:items-stretch lg:gap-1",
-        noCarrinho ? "border-[color:var(--color-accent)] shadow-[inset_0_0_0_1px_var(--color-accent)]" : "border-border",
+        CARTAO,
+        "relative flex items-center gap-3 p-3 lg:min-h-[112px] lg:flex-col lg:items-stretch lg:gap-1.5",
+        // Foco pelo teclado no botão do cartão também marca o cartão.
+        "hover:border-[color:var(--color-accent)] has-[button:focus-visible]:outline-2 has-[button:focus-visible]:outline-offset-2 has-[button:focus-visible]:outline-focus",
+        noCarrinho ? NO_CARRINHO : COMUM,
       )}
       data-testid="produto-venda"
+      data-no-carrinho={noCarrinho || undefined}
     >
       {noCarrinho && (
         <span aria-hidden="true" className="absolute -top-2 -right-2 hidden min-w-6 rounded-full bg-[color:var(--color-accent)] px-1.5 text-center text-xs leading-6 font-bold text-[color:var(--color-on-accent)] lg:block">
@@ -277,16 +290,15 @@ function ProdutoNoCatalogo({
         </span>
       )}
       <div className="min-w-0 flex-1">
-        {comCaminho && <p className="text-[11px] text-ink-soft">{caminhoDoProduto(p)}</p>}
-        <p className="line-clamp-3 font-semibold break-words text-ink">{p.name}</p>
-        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-sm">
-          {p.salePriceCents === null ? (
-            <span className="text-ink-soft">Sem preço sugerido</span>
-          ) : (
-            <span className="font-bold text-ink tabular-nums">
-              {formatarMoeda(p.salePriceCents)} <span className="font-normal text-ink-soft">/ {p.unit}</span>
-            </span>
-          )}
+        {comCaminho && <p className="mb-0.5 text-[11px] text-ink-soft">{caminhoDoProduto(p)}</p>}
+        <p className="line-clamp-3 text-[15px] leading-snug font-semibold break-words text-ink">{p.name}</p>
+        {p.salePriceCents !== null && (
+          <p className="mt-1 text-base leading-tight font-bold text-ink tabular-nums" data-testid="preco-do-produto">
+            {formatarMoeda(p.salePriceCents)} <span className="text-xs font-normal text-ink-soft">/ {p.unit}</span>
+          </p>
+        )}
+        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm">
+          {noCarrinho && <span className="text-xs font-semibold text-[color:var(--color-accent-hover)] lg:hidden">No carrinho</span>}
           {!p.available ? (
             <Badge cor="aviso">Sem saldo</Badge>
           ) : p.balanceMilli !== undefined ? (
@@ -295,7 +307,7 @@ function ProdutoNoCatalogo({
             // Quem não consulta o estoque vê só a indicação, nunca o número.
             <span className="text-xs text-ink-soft">Disponível</span>
           )}
-          {bloqueado && <Badge cor="neutro">Só quem altera preço</Badge>}
+          {bloqueado && <Badge cor="neutro">Sem preço de venda</Badge>}
         </p>
       </div>
       <div className="flex shrink-0 items-center justify-end lg:mt-auto">

@@ -27,7 +27,7 @@ import { dataLocalDe, horaLocalDe } from '../availability/time-zone.js';
 import { canViewConsumers, CONSUMERS_FORBIDDEN_MESSAGE } from './consumer-access.js';
 import type { ConsumerGroupsDto, ConsumerHistoryDto } from './consumer.dto.js';
 import { clienteUnificado } from './consumer-rules.js';
-import { CONSUMER_NOT_FOUND_MESSAGE, escaparLike, type ConsumerView } from './consumers.service.js';
+import { CONSUMER_NOT_FOUND_MESSAGE, condicaoDaBusca, type ConsumerView } from './consumers.service.js';
 
 export type RelacaoEntreCadastros = 'MESMO_TELEFONE' | 'NUMERO_PARECIDO' | 'MESMO_NOME';
 
@@ -92,8 +92,9 @@ export const LIMITE_DE_SUGESTOES = 20;
 interface LinhaAtiva {
   id: string;
   name: string;
-  whatsapp: string;
-  whatsapp_normalized: string;
+  whatsapp: string | null;
+  whatsapp_normalized: string | null;
+  tax_document: string | null;
   email: string | null;
   name_key: string;
   chave: string;
@@ -189,20 +190,10 @@ export class ConsumerProfileService {
     const manager = this.dataSource.manager;
 
     const parametros: unknown[] = [tenant];
-    let filtro = '';
-    if (query.q) {
-      parametros.push(`%${escaparLike(query.q)}%`);
-      const condicoes = [`name ILIKE $${parametros.length} ESCAPE '\\'`];
-      const digitos = query.q.replace(/\D/g, '');
-      if (digitos.length >= 4) {
-        parametros.push(`%${digitos}%`);
-        condicoes.push(`whatsapp_normalized LIKE $${parametros.length}`);
-      }
-      filtro = `HAVING bool_or(${condicoes.join(' OR ')})`;
-    }
+    const filtro = query.q ? `HAVING bool_or(${condicaoDaBusca(query.q, (valor) => `$${parametros.push(valor)}`)})` : '';
     const grupos = `
       WITH ativos AS (
-        SELECT id, name, whatsapp_normalized, name_key, coalesce(phone_match_key, 'c:' || id) AS chave
+        SELECT id, name, whatsapp_normalized, tax_document, name_key, coalesce(phone_match_key, 'c:' || id) AS chave
           FROM consumers
          WHERE tenant_id = $1 AND merged_into_consumer_id IS NULL
       ), grupos AS (
@@ -255,12 +246,12 @@ export class ConsumerProfileService {
     const linhas = linhasDe<LinhaAtiva>(
       await manager.query(
         `WITH ativos AS (
-           SELECT id, name, whatsapp, whatsapp_normalized, email, name_key,
+           SELECT id, name, whatsapp, whatsapp_normalized, email, tax_document, name_key,
                   coalesce(phone_match_key, 'c:' || id) AS chave
              FROM consumers
             WHERE tenant_id = $1 AND merged_into_consumer_id IS NULL
          )
-         SELECT a.id, a.name, a.whatsapp, a.whatsapp_normalized, a.email, a.name_key, a.chave,
+         SELECT a.id, a.name, a.whatsapp, a.whatsapp_normalized, a.email, a.tax_document, a.name_key, a.chave,
                 (SELECT count(*) FROM ativos o WHERE o.name_key = a.name_key AND o.chave <> a.chave)::text AS mesmo_nome
            FROM ativos a
           WHERE a.chave = ANY($2::text[])
@@ -283,8 +274,9 @@ export class ConsumerProfileService {
           return {
             id: linha.id,
             name: linha.name,
-            whatsapp: linha.whatsapp,
+            whatsapp: linha.whatsapp ?? null,
             email: linha.email ?? null,
+            taxDocument: linha.tax_document ?? null,
             relacoes,
             mesmoNome: Number(linha.mesmo_nome),
           };
@@ -303,8 +295,9 @@ export class ConsumerProfileService {
     const [cliente] = linhasDe<{
       id: string;
       name: string;
-      whatsapp: string;
-      whatsapp_normalized: string;
+      whatsapp: string | null;
+      whatsapp_normalized: string | null;
+      tax_document: string | null;
       email: string | null;
       name_key: string;
       phone_match_key: string | null;
@@ -313,7 +306,7 @@ export class ConsumerProfileService {
       created_at: Date;
     }>(
       await manager.query(
-        `SELECT id, name, whatsapp, whatsapp_normalized, email, name_key, phone_match_key,
+        `SELECT id, name, whatsapp, whatsapp_normalized, email, tax_document, name_key, phone_match_key,
                 merged_into_consumer_id, updated_at, created_at
            FROM consumers WHERE tenant_id = $1 AND id = $2`,
         [tenant, consumerId],
@@ -367,14 +360,15 @@ export class ConsumerProfileService {
     const outros = linhasDe<{
       id: string;
       name: string;
-      whatsapp: string;
-      whatsapp_normalized: string;
+      whatsapp: string | null;
+      whatsapp_normalized: string | null;
+      tax_document: string | null;
       email: string | null;
       name_key: string;
       phone_match_key: string | null;
     }>(
       await manager.query(
-        `SELECT id, name, whatsapp, whatsapp_normalized, email, name_key, phone_match_key
+        `SELECT id, name, whatsapp, whatsapp_normalized, email, tax_document, name_key, phone_match_key
            FROM consumers
           WHERE tenant_id = $1 AND id <> $2 AND merged_into_consumer_id IS NULL
             AND ((phone_match_key IS NOT NULL AND phone_match_key = $3) OR name_key = $4)
@@ -388,8 +382,9 @@ export class ConsumerProfileService {
       consumer: {
         id: cliente.id,
         name: cliente.name,
-        whatsapp: cliente.whatsapp,
+        whatsapp: cliente.whatsapp ?? null,
         email: cliente.email ?? null,
+        taxDocument: cliente.tax_document ?? null,
         updatedAt: new Date(cliente.updated_at).toISOString(),
         createdAt: new Date(cliente.created_at).toISOString(),
         telefoneAgrupavel: cliente.phone_match_key !== null,
@@ -410,7 +405,7 @@ export class ConsumerProfileService {
           relacoes.push(outro.whatsapp_normalized === cliente.whatsapp_normalized ? 'MESMO_TELEFONE' : 'NUMERO_PARECIDO');
         }
         if (outro.name_key === cliente.name_key) relacoes.push('MESMO_NOME');
-        return { id: outro.id, name: outro.name, whatsapp: outro.whatsapp, email: outro.email ?? null, relacoes };
+        return { id: outro.id, name: outro.name, whatsapp: outro.whatsapp ?? null, email: outro.email ?? null, taxDocument: outro.tax_document ?? null, relacoes };
       }),
     };
   }

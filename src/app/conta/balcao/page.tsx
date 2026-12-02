@@ -39,6 +39,7 @@ export default function BalcaoPage() {
         precoComAutorizacao={tem("VENDAS_ALTERAR_PRECO_COM_AUTORIZACAO")}
         executor={sessao.sessao.user.name}
         podeReceber={tem("VENDAS_RECEBER")}
+        podeCadastrarCliente={tem("CLIENTES_GERENCIAR")}
       />
     </ReautenticacaoProvider>
   );

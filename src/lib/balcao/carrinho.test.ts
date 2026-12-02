@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { avaliarCarrinho, novaLinha } from "@/lib/vendas/carrinho";
-import { bloqueadoSemPreco, resumoDoTotal, somar, textoDoResumo, tocarProduto } from "./carrinho";
+import { resumoDoTotal, semPrecoDeVenda, somar, textoDoResumo, tocarProduto } from "./carrinho";
 
 const POMADA = { id: "p1", name: "Pomada", unit: "UN" as const, salePriceCents: 2500 };
 const CAFE = { id: "p2", name: "Café a granel", unit: "KG" as const, salePriceCents: 8000 };
@@ -8,22 +8,24 @@ const SEM_PRECO = { id: "p3", name: "Óleo", unit: "UN" as const, salePriceCents
 
 describe("carrinho do Balcão", () => {
   it("tocar no produto acrescenta; tocar de novo soma uma unidade inteira", () => {
-    const a = tocarProduto([], POMADA, false);
+    const a = tocarProduto([], POMADA);
     expect(a.resultado).toBe("adicionado");
-    const b = tocarProduto(a.linhas, POMADA, false);
+    const b = tocarProduto(a.linhas, POMADA);
     expect(b.resultado).toBe("somado");
     expect(b.linhas[0].quantidade).toBe("2");
   });
 
   it("em peso e volume, tocar de novo não soma: a quantidade é digitada", () => {
-    const a = tocarProduto([], CAFE, false);
-    expect(tocarProduto(a.linhas, CAFE, false).resultado).toBe("ja-no-carrinho");
+    const a = tocarProduto([], CAFE);
+    expect(tocarProduto(a.linhas, CAFE).resultado).toBe("ja-no-carrinho");
   });
 
-  it("sem preço sugerido, só quem pode informar o preço acrescenta", () => {
-    expect(bloqueadoSemPreco(SEM_PRECO, false)).toBe(true);
-    expect(tocarProduto([], SEM_PRECO, false)).toEqual({ linhas: [], resultado: "sem-preco" });
-    expect(tocarProduto([], SEM_PRECO, true).resultado).toBe("adicionado");
+  it("sem preço de venda (nulo ou zero), ninguém acrescenta: nem quem altera preço", () => {
+    expect(semPrecoDeVenda(SEM_PRECO)).toBe(true);
+    expect(semPrecoDeVenda({ salePriceCents: 0 })).toBe(true);
+    expect(semPrecoDeVenda(POMADA)).toBe(false);
+    expect(tocarProduto([], SEM_PRECO)).toEqual({ linhas: [], resultado: "sem-preco" });
+    expect(tocarProduto([], { ...POMADA, salePriceCents: 0 }).resultado).toBe("sem-preco");
   });
 
   it("menos nunca passa de 1 e quantidade inválida não é somada", () => {
@@ -35,7 +37,7 @@ describe("carrinho do Balcão", () => {
 
   it("limite de 50 itens", () => {
     const cheio = Array.from({ length: 50 }, (_, i) => novaLinha({ ...POMADA, id: `x${i}` }));
-    expect(tocarProduto(cheio, POMADA, false).resultado).toBe("limite");
+    expect(tocarProduto(cheio, POMADA).resultado).toBe("limite");
   });
 
   it("subtotal parcial quando falta preço; total quando todas fecham", () => {

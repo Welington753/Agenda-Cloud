@@ -118,6 +118,8 @@ export function mensagemFalhaEdicao(falha: FalhaClientesReal): string {
   switch (falha.tipo) {
     case "duplicado":
       return "Outro cliente já usa este WhatsApp. Se for outra pessoa no mesmo número, confirme abaixo.";
+    case "documento_em_uso":
+      return "Outro cliente já usa este CPF/CNPJ. Confira o documento.";
     case "cliente_alterado":
       return "Este cadastro foi alterado por outra pessoa. Recarregue para ver a versão atual antes de salvar.";
     case "cliente_unificado":

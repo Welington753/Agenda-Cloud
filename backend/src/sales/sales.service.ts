@@ -55,6 +55,7 @@ import { linhasDe } from '../common/linhas-de.js';
 import { resolveAuthorizedTenant, type AuthorizedTenant, type PermissionOverrideLike } from '../common/tenant-authorization.js';
 import { canViewConsumers } from '../consumers/consumer-access.js';
 import { clienteUnificado, principalDoErroDeUnificado } from '../consumers/consumer-rules.js';
+import { FORMATO_DO_DOCUMENTO, normalizarDocumento } from '../consumers/consumer-tax-document.js';
 import { mesDaData } from '../dashboard/dashboard-period.js';
 import { generateId } from '../entities/common/generate-id.js';
 import type { AccessSubject } from '../common/access-evaluation.js';
@@ -129,7 +130,8 @@ export interface CatalogItemView {
   id: string;
   name: string;
   unit: StockUnit;
-  /** `null` = sem preço sugerido (vender exige `VENDAS_ALTERAR_PRECO`). */
+  /** Sempre maior que zero: produto sem preço de venda não entra no
+   * catálogo (CATALOGO_VISIVEL). O tipo continua o do cadastro. */
   salePriceCents: number | null;
   available: boolean;
   /** Só para quem tem `ESTOQUE_VISUALIZAR`. */
@@ -151,13 +153,16 @@ export interface CatalogCategoryView {
 }
 
 /** O que o catálogo do Balcão mostra, a mesma regra na lista e nas categorias:
- * produto não arquivado, de venda ou ambos, com categoria e subcategoria não
- * arquivadas. Todo produto tem categoria (`category_id NOT NULL`); sem
+ * produto não arquivado, de venda ou ambos, COM PREÇO DE VENDA maior que zero
+ * (decisão de 02/12/2026: produto sem preço fica só no Estoque, onde o preço é
+ * cadastrado, inclusive para quem altera preço), com categoria e subcategoria
+ * não arquivadas. Todo produto tem categoria (`category_id NOT NULL`); sem
  * subcategoria, aparece na categoria e em "Sem subcategoria". */
 const CATALOGO_VISIVEL: readonly string[] = [
   'p.tenant_id = $1',
   'p.archived_at IS NULL',
   `p.purpose IN ('VENDA', 'AMBOS')`,
+  'p.sale_price_cents > 0',
   'c.archived_at IS NULL',
   '(p.subcategory_id IS NULL OR sc.archived_at IS NULL)',
 ];
@@ -316,19 +321,21 @@ export class SalesService {
     return { categories: categorias };
   }
 
-  /** Busca limitada de clientes para a venda: por nome ou pelos quatro
-   * últimos dígitos do telefone; devolve id, nome e esses quatro dígitos,
-   * só de cadastros ativos. Nunca e-mail, telefone inteiro nem histórico. A
-   * tela escolhe por toque e envia o id; nada é escolhido sozinho. */
+  /** Busca limitada de clientes para a venda: por nome (sem maiúsculas nem
+   * acentos, em qualquer locale), pelos quatro últimos dígitos do telefone ou
+   * pelo CPF/CNPJ completo; devolve id, nome e os quatro dígitos, só de
+   * cadastros ativos. Nunca e-mail, telefone inteiro, documento nem
+   * histórico. A tela escolhe por toque e envia o id; nada é escolhido
+   * sozinho. */
   async searchConsumers(userId: string, tenantId: string, q: string): Promise<{ consumers: SaleConsumerOption[] }> {
     const manager = this.dataSource.manager;
     const a = await autorizarVendas(manager, userId, tenantId, canRegisterSales, SALES_NEW_SALE_FEATURES);
-    const params: unknown[] = [a.tenantId, termoDeBusca(q)];
-    const condicoes = [`name ILIKE $2`];
-    if (/^\d{4}$/.test(q)) {
-      params.push(q);
-      condicoes.push(`right(whatsapp_normalized, 4) = $3`);
-    }
+    const params: unknown[] = [a.tenantId];
+    const parametro = (v: unknown) => `$${params.push(v)}`;
+    const condicoes = [nomeContemSemAcento('name', parametro(literalDeLike(q)))];
+    if (/^\d{4}$/.test(q)) condicoes.push(`right(whatsapp_normalized, 4) = ${parametro(q)}`);
+    const documento = normalizarDocumento(q);
+    if (FORMATO_DO_DOCUMENTO.test(documento)) condicoes.push(`tax_document = ${parametro(documento)}`);
     const linhas = linhasDe<{ id: string; name: string; last4: string | null }>(
       await manager.query(
         `SELECT id, name, right(whatsapp_normalized, 4) AS last4 FROM consumers
@@ -409,6 +416,19 @@ export class SalesService {
         products: foraDeVenda.map((i) => ({ productId: i.productId })),
       });
     }
+    // Preço de venda retirado no Estoque depois que o produto entrou no
+    // carrinho: recusa clara, nunca a linha tirada sem aviso (o produto também
+    // saiu do catálogo). Vale para quem altera preço.
+    const semPreco = recusar((_, p) => p.salePriceCents === null || p.salePriceCents <= 0);
+    if (semPreco.length) {
+      throw conflito(
+        'PRODUTO_SEM_PRECO',
+        semPreco.length === 1
+          ? `"${de(semPreco[0].productId).name}" está sem preço de venda no Estoque. Tire-o da venda ou cadastre o preço no Estoque.`
+          : `${semPreco.length} produtos da venda estão sem preço de venda no Estoque. Tire-os da venda ou cadastre os preços no Estoque.`,
+        { products: semPreco.map((i) => ({ productId: i.productId, name: de(i.productId).name })) },
+      );
+    }
     const unidade = recusar((i, p) => p.unit !== i.expectedUnit);
     if (unidade.length) {
       throw conflito('UNIDADE_ALTERADA', 'A unidade de um produto mudou em outra tela. Recarregue antes de confirmar.', {
@@ -421,7 +441,7 @@ export class SalesService {
         products: precoMudou.map((i) => ({ productId: i.productId, salePriceCents: de(i.productId).salePriceCents })),
       });
     }
-    const precoDiferente = recusar((i, p) => p.salePriceCents === null || i.unitPriceCents !== p.salePriceCents);
+    const precoDiferente = recusar((i, p) => i.unitPriceCents !== p.salePriceCents);
     // A autorização vale só para uma venda com preço diferente e só para
     // quem tem a ação em "somente com autorização".
     const modoDoPreco = actionMode(a.subject, ov(a), 'VENDAS_ALTERAR_PRECO', canOverrideSalePrice);
@@ -429,7 +449,7 @@ export class SalesService {
     if (precoDiferente.length && modoDoPreco !== 'DIRETO' && !aprovado) {
       throw new ForbiddenException({
         code: 'PRECO_NAO_AUTORIZADO',
-        message: 'Você não tem permissão para vender com preço diferente do sugerido ou sem preço sugerido.',
+        message: 'Você não tem permissão para vender com preço diferente do sugerido.',
         products: precoDiferente.map((i) => ({ productId: i.productId })),
       });
     }

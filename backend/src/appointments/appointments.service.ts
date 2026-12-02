@@ -82,7 +82,7 @@ import { isExclusionViolation } from '../common/exclusion-violation.js';
 import { resolveAuthorizedTenant } from '../common/tenant-authorization.js';
 import { trimsResponseFields } from '../common/access-evaluation.js';
 import { ConsumersService } from '../consumers/consumers.service.js';
-import { clienteUnificado, principalDoErroDeUnificado, travarTelefoneDoCliente } from '../consumers/consumer-rules.js';
+import { clienteSemTelefone, clienteUnificado, principalDoErroDeUnificado, travarTelefoneDoCliente } from '../consumers/consumer-rules.js';
 import { normalizePhone } from '../auth/phone-normalizer.js';
 import { Appointment } from '../entities/appointment.entity.js';
 import { AppointmentItem } from '../entities/appointment-item.entity.js';
@@ -570,11 +570,14 @@ export class AppointmentsService {
       // Id de cliente de outro estabelecimento é indistinguível de
       // inexistente — nunca confirma que o cadastro existe em outro lugar.
       if (!consumer) throw new NotFoundException(CONSUMER_NOT_FOUND_MESSAGE);
+      // Cadastro rápido do Balcão sem telefone: o agendamento guarda o
+      // telefone (snapshot obrigatório) e manda as mensagens por ele.
+      if (!consumer.whatsapp) throw clienteSemTelefone();
       return { id: consumer.id, name: consumer.name, whatsapp: consumer.whatsapp };
     }
 
     const criado = await this.consumers.createWith(tx, tenantId, dto.consumer.data);
-    return { id: criado.id, name: criado.name, whatsapp: criado.whatsapp };
+    return { id: criado.id, name: criado.name, whatsapp: dto.consumer.data.whatsapp };
   }
 
   /**

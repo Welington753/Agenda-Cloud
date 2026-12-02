@@ -251,6 +251,17 @@ describe.skipIf(!DIRECT_URL)('agendamentos contra PostgreSQL descartável (Lote 
     expect(itens[0].position).toBe(0);
   });
 
+  it('cliente cadastrado sem telefone (cadastro rápido do Balcão): 409 CLIENTE_SEM_TELEFONE, nada gravado; com telefone, agenda', async () => {
+    const cenario = await criarCenario('sem-telefone');
+    const semTelefone = await clientes.create(cenario.ownerUserId, cenario.tenantId, { name: 'Cliente sem telefone' });
+    expect(semTelefone.whatsapp).toBeNull();
+    await expect(agendar(cenario, NOVE_HORAS, { consumerId: semTelefone.id })).rejects.toMatchObject({
+      response: { code: 'CLIENTE_SEM_TELEFONE' },
+    });
+    expect(await dataSource.manager.count(Appointment, { where: { tenantId: cenario.tenantId } })).toBe(0);
+    expect((await agendar(cenario)).id).toBeTruthy();
+  });
+
   it('serviço sem preço grava snapshot NULO no banco — nunca zero', async () => {
     const cenario = await criarCenario('sem-preco', { priceCents: null });
 

@@ -48,8 +48,29 @@ describe('createConsumerSchema', () => {
     expect(createConsumerSchema.safeParse({ ...VALIDO, email: 'não-é-email' }).success).toBe(false);
   });
 
-  it.each(['123', 'abc', '', '1'])('recusa telefone inválido: %s', (whatsapp) => {
+  it.each(['123', 'abc', '1'])('recusa telefone inválido: %s', (whatsapp) => {
     expect(createConsumerSchema.safeParse({ ...VALIDO, whatsapp }).success).toBe(false);
+  });
+
+  it('cadastro rápido: só o nome; telefone e CPF/CNPJ vazios viram ausência, nunca inválidos', () => {
+    expect(createConsumerSchema.parse({ name: 'Ana' })).toEqual({ name: 'Ana' });
+    const vazio = createConsumerSchema.parse({ name: 'Ana', whatsapp: '  ', taxDocument: ' ', email: '' });
+    expect(vazio.whatsapp).toBeUndefined();
+    expect(vazio.taxDocument).toBeUndefined();
+    expect(vazio.email).toBeUndefined();
+  });
+
+  it('CPF/CNPJ: normalizado e com dígitos conferidos; inválido recusado com mensagem', () => {
+    expect(createConsumerSchema.parse({ name: 'Ana', taxDocument: '529.982.247-25' }).taxDocument).toBe('52998224725');
+    expect(createConsumerSchema.parse({ name: 'Ana', taxDocument: '12.abc.345/01de-35' }).taxDocument).toBe('12ABC34501DE35');
+    const r = createConsumerSchema.safeParse({ name: 'Ana', taxDocument: '529.982.247-24' });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]).toMatchObject({ path: ['taxDocument'], message: 'Informe um CPF ou CNPJ válido.' });
+  });
+
+  it('a agenda continua exigindo telefone no cliente novo', () => {
+    expect(consumerDataSchema.safeParse({ name: 'Ana' }).success).toBe(false);
+    expect(consumerDataSchema.safeParse({ name: 'Ana', whatsapp: '' }).success).toBe(false);
   });
 
   it('recusa nome vazio', () => {
@@ -100,6 +121,12 @@ describe('updateConsumerSchema', () => {
 
   it('exige a versão lida', () => {
     expect(updateConsumerSchema.safeParse({ name: 'Maria' }).success).toBe(false);
+  });
+
+  it('CPF/CNPJ na edição: vazio apaga (null); inválido recusado; só ele já é alteração', () => {
+    expect(updateConsumerSchema.parse({ ...VERSAO, taxDocument: '' }).taxDocument).toBeNull();
+    expect(updateConsumerSchema.parse({ ...VERSAO, taxDocument: '11.222.333/0001-81' }).taxDocument).toBe('11222333000181');
+    expect(updateConsumerSchema.safeParse({ ...VERSAO, taxDocument: '11.222.333/0001-82' }).success).toBe(false);
   });
 
   it('recusa sem nenhum campo para alterar', () => {

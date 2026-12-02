@@ -243,7 +243,9 @@ test("vendas: dono, recepcionista, gerente e adicional retirado com a manutenç�
     const loja = await prepararLoja(page, db, "Dona Fictícia das Vendas");
     const { marca, tenantId, api } = loja;
     const pomada = await loja.produto("Pomada modeladora", "VENDA", 10_000, 2500);
-    await loja.produto("Óleo para barba", "VENDA", null, null);
+    // Sem saldo (com preço) e sem preço (fica só no Estoque, fora do Balcão).
+    await loja.produto("Óleo para barba", "VENDA", null, 1200);
+    await loja.produto("Toalha sem preço", "VENDA", 5_000, null);
     await loja.produto("Álcool 70", "CONSUMO_INTERNO", 5_000, null);
     const maria1 = id();
     const maria2 = id();
@@ -277,7 +279,8 @@ test("vendas: dono, recepcionista, gerente e adicional retirado com a manutenç�
     await navConta(page).getByRole("link", { name: "Balcão", exact: true }).click();
     await expect(page).toHaveURL(/\/conta\/balcao$/);
     await expect(page.getByRole("heading", { level: 1, name: "Balcão" })).toBeVisible();
-    // Categorias: só "Cabelo", com os 2 produtos de venda (consumo interno fora).
+    // Categorias: só "Cabelo", com os 2 produtos de venda com preço (consumo
+    // interno e produto sem preço fora, também da contagem).
     const blocos = page.getByTestId("bloco-do-catalogo");
     await expect(blocos).toHaveCount(1);
     await expect(blocos.first()).toContainText("Cabelo");
@@ -289,7 +292,7 @@ test("vendas: dono, recepcionista, gerente e adicional retirado com a manutenç�
     const noCatalogo = (nome: string) => catalogo.getByTestId("produto-venda").filter({ hasText: nome });
     await expect(noCatalogo("Pomada modeladora")).toContainText("Disponível: 10 UN");
     await expect(noCatalogo("Óleo para barba")).toContainText("Sem saldo");
-    await expect(noCatalogo("Óleo para barba")).toContainText("Sem preço sugerido");
+    await expect(catalogo).not.toContainText("Toalha sem preço");
 
     await page.getByRole("button", { name: "Adicionar Pomada modeladora" }).click();
     const linha = (nome: string) => page.getByTestId("linha-venda").filter({ hasText: nome });
@@ -468,9 +471,15 @@ test("vendas: dono, recepcionista, gerente e adicional retirado com a manutenç�
     await expect(catalogoR).not.toContainText("10 UN");
     await rp.getByRole("button", { name: "Adicionar Pomada modeladora" }).click();
     await expect(rp.getByTestId("preco-linha")).toHaveCount(0);
-    // Produto sem preço sugerido: sem "alterar preço", não entra no carrinho.
-    await expect(rp.getByRole("button", { name: "Adicionar Óleo para barba" })).toBeDisabled();
-    await expect(catalogoR.getByTestId("produto-venda").filter({ hasText: "Óleo para barba" })).toContainText("Só quem altera preço");
+    // Produto sem preço de venda não aparece para ninguém.
+    await expect(catalogoR).not.toContainText("Toalha sem preço");
+    // Sem permissão de cadastrar clientes: escolhe cliente pela busca ou vende
+    // sem cliente; "Cadastrar cliente" não aparece.
+    await rp.getByTestId("vincular-cliente").click();
+    await rp.getByLabel("Procurar cliente").fill("Ninguém Assim");
+    await expect(rp.getByTestId("sem-clientes")).toHaveText("Nenhum cliente ativo encontrado. Cancele para vender sem cliente.");
+    await expect(rp.getByTestId("cadastrar-cliente")).toHaveCount(0);
+    await rp.getByTestId("cancelar-cliente").click();
     await expect(rp.getByTestId("total-previa")).toHaveText(reais("25,00"));
     await rp.getByTestId("confirmar-venda").click();
     const concluidaR = rp.getByTestId("venda-concluida");

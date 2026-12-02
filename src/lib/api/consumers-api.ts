@@ -24,6 +24,8 @@ import {
   objeto,
   texto,
   textoOuNulo,
+  type DadosCadastroCliente,
+  type EdicaoDoCliente,
   type GrupoDeClientes,
   type ItemDoHistorico,
   type PreviaDaUnificacao,
@@ -31,6 +33,8 @@ import {
 
 export type {
   AtendimentoResumido,
+  DadosCadastroCliente,
+  EdicaoDoCliente,
   FichaDoCliente,
   GrupoDeClientes,
   ItemDoHistorico,
@@ -50,16 +54,6 @@ export const LIMITE_BUSCA_CLIENTES = 20;
 /** Espelha `z.string().trim().min(2)` de `consumerSearchSchema`. */
 export const TERMO_MINIMO_BUSCA = 2;
 
-export interface DadosCadastroCliente {
-  name: string;
-  whatsapp: string;
-  email?: string;
-  /** Chave do formulário aberto: o reenvio devolve o mesmo cadastro. */
-  requestKey?: string;
-  /** Outra pessoa num telefone que já tem cadastro (exige `requestKey`). */
-  outraPessoa?: true;
-}
-
 export type FalhaClientesReal =
   | { tipo: "nao_autenticado" }
   /** 404: o estabelecimento não existe OU não há vínculo — indistinguíveis. */
@@ -71,6 +65,9 @@ export type FalhaClientesReal =
    * compartilhado). */
   | { tipo: "duplicado"; mensagem: string | null; cadastros?: ClienteReal[] }
   /** 409: este formulário já foi usado com outros dados. */
+  /** CPF/CNPJ de um cadastro ativo (409 `DOCUMENTO_EM_USO`): a mesma
+   * pessoa; `cadastros` só vai para quem pode ver os clientes. */
+  | { tipo: "documento_em_uso"; mensagem: string | null; cadastros?: ClienteReal[] }
   | { tipo: "chave_reutilizada"; mensagem: string | null }
   /** 409: o cadastro virou lápide; `principalId` ficou com o histórico. */
   | { tipo: "cliente_unificado"; mensagem: string | null; principalId: string | null }
@@ -101,6 +98,10 @@ function conflitoPorCodigo(data: unknown): FalhaClientesReal {
       return Array.isArray(corpo.consumers) && corpo.consumers.every(ehCliente)
         ? { tipo: "duplicado", mensagem, cadastros: corpo.consumers }
         : { tipo: "duplicado", mensagem };
+    case "DOCUMENTO_EM_USO":
+      return Array.isArray(corpo.consumers) && corpo.consumers.every(ehCliente)
+        ? { tipo: "documento_em_uso", mensagem, cadastros: corpo.consumers }
+        : { tipo: "documento_em_uso", mensagem };
     case "CHAVE_REUTILIZADA":
       return { tipo: "chave_reutilizada", mensagem };
     case "CLIENTE_UNIFICADO":
@@ -165,9 +166,11 @@ export async function cadastrarCliente(
     return { ok: false, falha: falhaPorStatus(resultado.status, resultado.data) };
   }
 
-  const corpo = resultado.data as { consumer?: unknown };
+  const corpo = resultado.data as { consumer?: unknown; principal?: unknown };
   if (!ehCliente(corpo?.consumer)) return { ok: false, falha: { tipo: "indisponivel" } };
-  return { ok: true, dados: corpo.consumer };
+  // Reenvio de um cadastro que depois foi unificado: o principal ficou com o
+  // histórico e é ele que a tela usa.
+  return { ok: true, dados: ehCliente(corpo.principal) ? corpo.principal : corpo.consumer };
 }
 
 /** Uma página da listagem de Clientes (`GET .../consumers/page`). `total`
@@ -294,16 +297,6 @@ export async function lerHistoricoDoCliente(
 }
 
 // ---------------------------------------------------------------- edição
-
-export interface EdicaoDoCliente {
-  name?: string;
-  whatsapp?: string;
-  /** Vazio apaga o e-mail. */
-  email?: string;
-  /** `updatedAt` lido na ficha. */
-  expectedUpdatedAt: string;
-  outraPessoa?: true;
-}
 
 /** Sem `signal`: uma edição enviada não é abortada pela tela. */
 export async function editarCliente(

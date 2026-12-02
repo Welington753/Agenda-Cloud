@@ -257,7 +257,7 @@ export function SeletorCliente({
                       }`}
                     >
                       <span className="font-medium text-ink">{cliente.name}</span>
-                      <span className="ml-2 text-xs text-ink-soft">{cliente.whatsapp}</span>
+                      <span className="ml-2 text-xs text-ink-soft">{cliente.whatsapp ?? "sem telefone: inclua na ficha para agendar"}</span>
                     </button>
                   </li>
                 );

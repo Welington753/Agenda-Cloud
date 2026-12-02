@@ -5,8 +5,9 @@
 // - Tocar num produto que já está no carrinho soma uma unidade nas unidades
 //   inteiras (UN, CX, PCT, FR); em peso e volume a quantidade é digitada na
 //   linha, e a tela só avisa.
-// - Produto sem preço sugerido não entra no carrinho de quem não pode
-//   informar o preço (o servidor recusa do mesmo jeito).
+// - Produto sem preço de venda (nulo ou zero) não entra no carrinho de
+//   ninguém, nem de quem altera preço: o servidor nem o mostra no catálogo e
+//   recusa a venda (`PRODUTO_SEM_PRECO`). A guarda aqui é só defesa.
 // - Faltando preço numa linha, a tela mostra o SUBTOTAL PARCIAL das linhas
 //   que fecham e quantas faltam; confirmar continua bloqueado.
 import type { ProdutoParaVenda } from "@/lib/api/vendas-api";
@@ -16,18 +17,16 @@ import { adicionarProduto, type CarrinhoAvaliado, type LinhaDoCarrinho } from "@
 
 export type ResultadoDoToque = "adicionado" | "somado" | "ja-no-carrinho" | "limite" | "sem-preco";
 
-/** Só quem pode informar o preço vende produto sem preço sugerido. */
-export const bloqueadoSemPreco = (p: Pick<ProdutoParaVenda, "salePriceCents">, podeEditarPreco: boolean) =>
-  p.salePriceCents === null && !podeEditarPreco;
+/** Sem preço de venda válido (maior que zero): não é vendido no Balcão. */
+export const semPrecoDeVenda = (p: Pick<ProdutoParaVenda, "salePriceCents">) => p.salePriceCents === null || p.salePriceCents <= 0;
 
 export function tocarProduto(
   linhas: readonly LinhaDoCarrinho[],
   produto: Pick<ProdutoParaVenda, "id" | "name" | "unit" | "salePriceCents">,
-  podeEditarPreco: boolean,
 ): { linhas: LinhaDoCarrinho[]; resultado: ResultadoDoToque } {
   const existente = linhas.find((l) => l.productId === produto.id);
   if (!existente) {
-    if (bloqueadoSemPreco(produto, podeEditarPreco)) return { linhas: [...linhas], resultado: "sem-preco" };
+    if (semPrecoDeVenda(produto)) return { linhas: [...linhas], resultado: "sem-preco" };
     return adicionarProduto(linhas, produto);
   }
   return somar(linhas, produto.id, 1);

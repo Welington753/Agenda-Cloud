@@ -82,7 +82,7 @@ export function UnificacaoClientes({ tenantId, esteCadastro, outroCadastro, aoCo
       />
       <span className="min-w-0 text-sm">
         <span className="block font-semibold break-words text-ink">{cliente.name}</span>
-        <span className="block text-ink-soft">{cliente.whatsapp}</span>
+        <span className="block text-ink-soft">{cliente.whatsapp ?? "Sem telefone"}</span>
         {cliente.email && <span className="block break-all text-ink-soft">{cliente.email}</span>}
       </span>
     </label>
@@ -127,13 +127,13 @@ export function UnificacaoClientes({ tenantId, esteCadastro, outroCadastro, aoCo
             <div>
               <dt className="text-ink-soft">Fica com o histórico (principal)</dt>
               <dd className="font-semibold break-words text-ink">
-                {estado.previa.principal.name} · {estado.previa.principal.whatsapp}
+                {estado.previa.principal.name} · {estado.previa.principal.whatsapp ?? "sem telefone"}
               </dd>
             </div>
             <div>
               <dt className="text-ink-soft">Deixa de aparecer na lista</dt>
               <dd className="font-semibold break-words text-ink">
-                {estado.previa.secundario.name} · {estado.previa.secundario.whatsapp}
+                {estado.previa.secundario.name} · {estado.previa.secundario.whatsapp ?? "sem telefone"}
               </dd>
             </div>
           </dl>

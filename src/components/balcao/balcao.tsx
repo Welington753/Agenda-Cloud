@@ -37,7 +37,7 @@ import { LinhaDoCarrinhoDoBalcao } from "./linha-do-carrinho";
 import { useAlturaDaBarraInferior } from "./use-barra-inferior";
 import { VendaConcluida } from "./venda-concluida";
 
-const CODIGOS_POR_PRODUTO = new Set(["PRECO_ALTERADO", "UNIDADE_ALTERADA", "SALDO_INSUFICIENTE"]);
+const CODIGOS_POR_PRODUTO = new Set(["PRECO_ALTERADO", "UNIDADE_ALTERADA", "SALDO_INSUFICIENTE", "PRODUTO_SEM_PRECO"]);
 type Vista = "catalogo" | "carrinho";
 
 export function Balcao({
@@ -46,12 +46,15 @@ export function Balcao({
   precoComAutorizacao,
   executor,
   podeReceber,
+  podeCadastrarCliente,
 }: {
   tenantId: string;
   podeAlterarPreco: boolean;
   precoComAutorizacao: boolean;
   executor: string;
   podeReceber: boolean;
+  /** Área CLIENTES_GERENCIAR: cadastro rápido na escolha de cliente. */
+  podeCadastrarCliente: boolean;
 }) {
   const [linhas, setLinhas] = useState<LinhaDoCarrinho[]>([]);
   const [lugares, setLugares] = useState<Record<string, LugarNoCarrinho>>({});
@@ -104,7 +107,7 @@ export function Balcao({
   }
 
   function tocar(p: ProdutoDoBalcao) {
-    const r = tocarProduto(linhas, p, podeEditarPreco);
+    const r = tocarProduto(linhas, p);
     if (r.resultado === "adicionado") {
       recemAdicionado.current = p.id;
       setLugares((atual) => ({ ...atual, [p.id]: { categoriaId: p.category.id, subcategoriaId: p.subcategory?.id ?? null } }));
@@ -116,7 +119,7 @@ export function Balcao({
         : r.resultado === "limite"
           ? "Uma venda aceita até 50 produtos."
           : r.resultado === "sem-preco"
-            ? `${p.name} está sem preço sugerido: só quem pode alterar o preço vende este produto.`
+            ? `${p.name} está sem preço de venda: cadastre o preço no Estoque para vender.`
             : null,
     );
   }
@@ -208,7 +211,6 @@ export function Balcao({
             aoBuscar={setBusca}
             linhas={linhas}
             lugares={linhas.flatMap((l) => (lugares[l.productId] ? [lugares[l.productId]] : []))}
-            podeEditarPreco={podeEditarPreco}
             desativado={bloqueado}
             aoTocar={tocar}
             aoSomar={somarNaLinha}
@@ -304,7 +306,7 @@ export function Balcao({
               </div>
               <FechamentoDoBalcao
                 tenantId={tenantId}
-                cliente={<ClienteDoBalcao tenantId={tenantId} modo={modoCliente} aoTrocarModo={trocarModoCliente} cliente={cliente} aoEscolher={escolherCliente} desativado={travado} />}
+                cliente={<ClienteDoBalcao tenantId={tenantId} modo={modoCliente} aoTrocarModo={trocarModoCliente} cliente={cliente} aoEscolher={escolherCliente} desativado={travado} podeCadastrar={podeCadastrarCliente} />}
                 total={total}
                 problemaDoCliente={doCliente.ok ? null : doCliente.problema}
                 problema={n > 0 && !travado ? avaliado.problema : null}

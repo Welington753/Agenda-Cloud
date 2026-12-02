@@ -3,9 +3,12 @@
 //
 // A validação aqui só ANTECIPA o que o backend recusaria (consumer.dto.ts):
 // a autoridade continua sendo o servidor. Os campos são exatamente os do DTO
-// — nome, WhatsApp e e-mail opcional — nenhum inventado.
+// — nome, WhatsApp, e-mail opcional e CPF/CNPJ opcional — nenhum inventado.
+// O telefone é obrigatório na tela de Clientes e opcional no cadastro rápido
+// do Balcão (`telefoneOpcional`); campo opcional vazio nunca é inválido.
 import type { DadosCadastroCliente, FalhaClientesReal } from "@/lib/api/consumers-api";
 import { contarDigitos } from "@/lib/auth/senha";
+import { documentoValido, normalizarDocumento } from "./documento";
 
 /** Espelha `name: z.string().trim().min(1).max(120)`. */
 const NOME_MAX = 120;
@@ -22,11 +25,13 @@ export interface FormularioCliente {
   nome: string;
   whatsapp: string;
   email: string;
+  /** CPF ou CNPJ (opcional), como a pessoa digitou. */
+  documento?: string;
 }
 
 export type ErrosCliente = Partial<Record<keyof FormularioCliente, string>>;
 
-export function validarCliente(formulario: FormularioCliente): ErrosCliente {
+export function validarCliente(formulario: FormularioCliente, opcoes: { telefoneOpcional?: boolean } = {}): ErrosCliente {
   const erros: ErrosCliente = {};
 
   const nome = formulario.nome.trim();
@@ -35,8 +40,9 @@ export function validarCliente(formulario: FormularioCliente): ErrosCliente {
 
   const whatsapp = formulario.whatsapp.trim();
   const digitos = contarDigitos(whatsapp);
-  if (whatsapp.length === 0) erros.whatsapp = "Informe o WhatsApp do cliente.";
-  else if (
+  if (whatsapp.length === 0) {
+    if (!opcoes.telefoneOpcional) erros.whatsapp = "Informe o WhatsApp do cliente.";
+  } else if (
     whatsapp.length > WHATSAPP_MAX ||
     digitos < TELEFONE_MIN_DIGITOS ||
     digitos > TELEFONE_MAX_DIGITOS
@@ -48,16 +54,22 @@ export function validarCliente(formulario: FormularioCliente): ErrosCliente {
   if (email.length > EMAIL_MAX) erros.email = `O e-mail pode ter no máximo ${EMAIL_MAX} caracteres.`;
   else if (email.length > 0 && !EMAIL_FORMATO.test(email)) erros.email = "Informe um e-mail válido.";
 
+  const documento = (formulario.documento ?? "").trim();
+  if (documento.length > 0 && !documentoValido(normalizarDocumento(documento))) erros.documento = "Informe um CPF ou CNPJ válido.";
+
   return erros;
 }
 
-/** Corpo do POST: só campos do DTO; e-mail vazio não é enviado. */
+/** Corpo do POST: só campos do DTO; opcional vazio não é enviado. */
 export function paraDadosCliente(formulario: FormularioCliente): DadosCadastroCliente {
   const email = formulario.email.trim();
+  const whatsapp = formulario.whatsapp.trim();
+  const documento = normalizarDocumento((formulario.documento ?? "").trim());
   return {
     name: formulario.nome.trim(),
-    whatsapp: formulario.whatsapp.trim(),
+    ...(whatsapp ? { whatsapp } : {}),
     ...(email ? { email } : {}),
+    ...(documento ? { taxDocument: documento } : {}),
   };
 }
 
@@ -85,6 +97,8 @@ export function mensagemFalhaCadastro(falha: FalhaClientesReal): string {
         falha.mensagem ??
         "Já existe um cliente com este WhatsApp neste estabelecimento. Busque por ele em vez de cadastrar de novo."
       );
+    case "documento_em_uso":
+      return falha.mensagem ?? "Já existe um cliente com este CPF/CNPJ neste estabelecimento. Use o cadastro existente.";
     case "sem_permissao":
       return "Você não tem permissão para cadastrar clientes neste estabelecimento.";
     case "chave_reutilizada":

@@ -14,7 +14,8 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 export type RelacaoParaUnificar = 'MESMO_TELEFONE' | 'NUMERO_PARECIDO' | 'MESMO_NOME';
 
 export interface CadastroComparavel {
-  whatsapp_normalized: string;
+  /** `null`: cadastro sem telefone (nunca agrupa por telefone). */
+  whatsapp_normalized: string | null;
   name_key: string;
   phone_match_key: string | null;
 }
@@ -34,7 +35,7 @@ export function relacoesEntre(a: CadastroComparavel, b: CadastroComparavel): Rel
 export interface CadastroNaPrevia {
   id: string;
   name: string;
-  whatsapp: string;
+  whatsapp: string | null;
   email: string | null;
   unificado: boolean;
 }

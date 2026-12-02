@@ -1,7 +1,41 @@
 // Formatos das respostas de clientes (espelham backend/src/consumers) e os
 // validadores que o cliente da API usa antes de entregar qualquer dado à
 // tela. Separado de consumers-api.ts só pelo tamanho; nenhuma chamada aqui.
-import type { ClienteReal } from "./appointments-api";
+
+export interface ClienteReal {
+  id: string;
+  name: string;
+  /** `null`: cadastro sem telefone (cadastro rápido do Balcão). */
+  whatsapp: string | null;
+  email: string | null;
+  /** CPF ou CNPJ normalizado; ausente na resposta da API anterior. */
+  taxDocument?: string | null;
+}
+
+export interface DadosCadastroCliente {
+  name: string;
+  /** Opcional no cadastro rápido do Balcão; obrigatório na tela de Clientes. */
+  whatsapp?: string;
+  email?: string;
+  /** CPF ou CNPJ, já normalizado. */
+  taxDocument?: string;
+  /** Chave do formulário aberto: o reenvio devolve o mesmo cadastro. */
+  requestKey?: string;
+  /** Outra pessoa num telefone que já tem cadastro (exige `requestKey`). */
+  outraPessoa?: true;
+}
+
+export interface EdicaoDoCliente {
+  name?: string;
+  whatsapp?: string;
+  /** Vazio apaga o e-mail. */
+  email?: string;
+  /** CPF/CNPJ normalizado; vazio apaga. */
+  taxDocument?: string;
+  /** `updatedAt` lido na ficha. */
+  expectedUpdatedAt: string;
+  outraPessoa?: true;
+}
 
 export function ehCliente(valor: unknown): valor is ClienteReal {
   if (typeof valor !== "object" || valor === null) return false;
@@ -9,8 +43,9 @@ export function ehCliente(valor: unknown): valor is ClienteReal {
   return (
     typeof v.id === "string" &&
     typeof v.name === "string" &&
-    typeof v.whatsapp === "string" &&
-    (v.email === null || typeof v.email === "string")
+    (v.whatsapp === null || typeof v.whatsapp === "string") &&
+    (v.email === null || typeof v.email === "string") &&
+    (v.taxDocument === undefined || v.taxDocument === null || typeof v.taxDocument === "string")
   );
 }
 

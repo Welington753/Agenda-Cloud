@@ -6,14 +6,18 @@
 // nem com um resultado só. Com a busca aberta e nada tocado, a venda não
 // confirma (nunca vira venda sem cliente sozinha): "Cancelar" volta a "Sem
 // cliente". As regras são as da nova venda (lib/vendas/apresentacao.ts).
+// Quem pode cadastrar clientes (área CLIENTES_GERENCIAR) vê "Cadastrar
+// cliente" também quando a busca não acha ninguém (cadastro-rapido-cliente.tsx).
 import { useEffect, useState } from "react";
 import clsx from "clsx";
-import { Search, UserRound } from "lucide-react";
+import { Search, UserPlus, UserRound } from "lucide-react";
 import { Botao } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLeituraPlataforma } from "@/lib/administracao/use-leitura-plataforma";
 import { caminhoBuscaDeClientes, ehBuscaDeClientes, type ClienteDaBusca } from "@/lib/api/vendas-api";
+import { nomeSugerido } from "@/lib/balcao/cadastro-rapido";
 import { buscaDeClientePronta, clienteTocado, idsComNomeRepetido, rotuloDoCliente, type ModoDoCliente } from "@/lib/vendas/apresentacao";
+import { CadastroRapidoDoCliente } from "./cadastro-rapido-cliente";
 
 const LINK = "inline-flex min-h-11 items-center px-2 text-sm font-semibold text-[color:var(--color-accent-hover)] underline disabled:text-ink-soft lg:min-h-9";
 
@@ -24,6 +28,7 @@ export function ClienteDoBalcao({
   cliente,
   aoEscolher,
   desativado,
+  podeCadastrar,
 }: {
   tenantId: string;
   modo: ModoDoCliente;
@@ -31,8 +36,10 @@ export function ClienteDoBalcao({
   cliente: ClienteDaBusca | null;
   aoEscolher: (cliente: ClienteDaBusca | null) => void;
   desativado: boolean;
+  podeCadastrar: boolean;
 }) {
   const [busca, setBusca] = useState("");
+  const [cadastrando, setCadastrando] = useState(false);
   const [consulta, setConsulta] = useState("");
   useEffect(() => {
     const espera = setTimeout(() => setConsulta(busca.trim()), 350);
@@ -43,6 +50,22 @@ export function ClienteDoBalcao({
   const { estado } = useLeituraPlataforma(pronta ? caminhoBuscaDeClientes(tenantId, consulta) : null, ehBuscaDeClientes);
   const resultados = estado.status === "pronto" ? estado.dados.consumers : [];
   const repetidos = idsComNomeRepetido(resultados);
+
+  if (aberta && cadastrando) {
+    return (
+      <div data-testid="escolha-de-cliente">
+        <CadastroRapidoDoCliente
+          tenantId={tenantId}
+          nomeInicial={nomeSugerido(busca)}
+          aoVincular={(c) => {
+            setCadastrando(false);
+            aoEscolher(c);
+          }}
+          aoCancelar={() => setCadastrando(false)}
+        />
+      </div>
+    );
+  }
 
   if (!aberta) {
     return (
@@ -109,7 +132,7 @@ export function ClienteDoBalcao({
       )}
       {pronta && estado.status === "pronto" && resultados.length === 0 && (
         <p className="text-sm text-ink-soft" data-testid="sem-clientes">
-          Nenhum cliente ativo encontrado. Cancele para vender sem cliente; cadastrar cliente novo é em Clientes.
+          {podeCadastrar ? "Nenhum cliente ativo encontrado. Cadastre o cliente ou cancele para vender sem cliente." : "Nenhum cliente ativo encontrado. Cancele para vender sem cliente."}
         </p>
       )}
       {resultados.length > 0 && (
@@ -141,6 +164,12 @@ export function ClienteDoBalcao({
             ))}
           </ul>
         </>
+      )}
+      {podeCadastrar && (
+        <Botao type="button" variante="secundaria" tamanho="sm" className="min-h-11 lg:min-h-9" onClick={() => setCadastrando(true)} data-testid="cadastrar-cliente">
+          <UserPlus size={16} aria-hidden="true" />
+          Cadastrar cliente
+        </Botao>
       )}
     </fieldset>
   );

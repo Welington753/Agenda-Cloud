@@ -51,12 +51,8 @@ export interface AgendaDoDiaReal {
   completa: boolean;
 }
 
-export interface ClienteReal {
-  id: string;
-  name: string;
-  whatsapp: string;
-  email: string | null;
-}
+import type { ClienteReal } from "./consumers-formatos";
+export type { ClienteReal };
 
 export interface DadosClienteNovo {
   name: string;

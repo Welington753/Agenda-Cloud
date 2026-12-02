@@ -58,8 +58,8 @@ import { CONSUMER_NOT_FOUND_MESSAGE } from './consumers.service.js';
 interface LinhaDoCadastro {
   id: string;
   name: string;
-  whatsapp: string;
-  whatsapp_normalized: string;
+  whatsapp: string | null;
+  whatsapp_normalized: string | null;
   email: string | null;
   name_key: string;
   phone_match_key: string | null;

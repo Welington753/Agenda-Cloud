@@ -56,10 +56,12 @@ describe.skipIf(!url)('vendas, PR 3: acesso da API contra PostgreSQL descartáve
   });
 
   describe('catálogo da venda', () => {
-    it('só produtos de venda ativos em categoria ativa; saldo numérico só para quem consulta o estoque', async () => {
+    it('só produtos de venda ativos, COM PREÇO, em categoria ativa; saldo numérico só para quem consulta o estoque', async () => {
       const loja = await v.loja('catalogo');
       const venda = await v.produto(loja, 'Catálogo venda', 5_000, { preco: 1_500 });
-      const ambos = await v.produto(loja, 'Catálogo ambos', 0, { purpose: 'AMBOS', preco: null });
+      const ambos = await v.produto(loja, 'Catálogo ambos', 0, { purpose: 'AMBOS', preco: 900 });
+      // Sem preço: fica só no Estoque (nem para o dono, que altera preço).
+      await v.produto(loja, 'Catálogo sem preço', 5_000, { preco: null });
       await v.produto(loja, 'Catálogo consumo', 5_000, { purpose: 'CONSUMO_INTERNO' });
       const arquivado = await v.produto(loja, 'Catálogo arquivado', 5_000);
       await v.produtos.archive(loja.dono.userId, loja.tenantId, arquivado);
@@ -69,13 +71,13 @@ describe.skipIf(!url)('vendas, PR 3: acesso da API contra PostgreSQL descartáve
       expect(doDono.showsBalance).toBe(true);
       const revenda = { id: v.categoriaDe.get(loja.tenantId)!, name: 'Revenda' };
       expect(doDono.products).toEqual([
-        { id: ambos, name: 'Catálogo ambos', unit: 'UN', salePriceCents: null, available: false, balanceMilli: 0, category: revenda, subcategory: null },
+        { id: ambos, name: 'Catálogo ambos', unit: 'UN', salePriceCents: 900, available: false, balanceMilli: 0, category: revenda, subcategory: null },
         { id: venda, name: 'Catálogo venda', unit: 'UN', salePriceCents: 1_500, available: true, balanceMilli: 5_000, category: revenda, subcategory: null },
       ]);
       const daRecepcao = await v.vendas.catalog(recepcao.userId, loja.tenantId, {});
       expect(daRecepcao.showsBalance).toBe(false);
       expect(daRecepcao.products).toEqual([
-        { id: ambos, name: 'Catálogo ambos', unit: 'UN', salePriceCents: null, available: false, category: revenda, subcategory: null },
+        { id: ambos, name: 'Catálogo ambos', unit: 'UN', salePriceCents: 900, available: false, category: revenda, subcategory: null },
         { id: venda, name: 'Catálogo venda', unit: 'UN', salePriceCents: 1_500, available: true, category: revenda, subcategory: null },
       ]);
       // Recusa por saldo sem dizer quanto há, para quem não consulta o estoque.
@@ -106,6 +108,11 @@ describe.skipIf(!url)('vendas, PR 3: acesso da API contra PostgreSQL descartáve
       const solto = await v.produto(loja, 'Pente de madeira', 1_000, { categoryId: cabelo });
       const agua = await v.produto(loja, 'Água mineral', 1_000, { categoryId: bebidas });
       await v.produto(loja, 'Toalha', 1_000, { categoryId: soConsumo, purpose: 'CONSUMO_INTERNO' });
+      // Sem preço de venda: fora das categorias, das contagens e da busca. Uma
+      // subcategoria só com produto sem preço não aparece.
+      const oleos = (await v.categorias.createSubcategory(donoDe, loja.tenantId, cabelo, { name: 'Óleos' })).subcategories.find((s) => s.name === 'Óleos')!.id;
+      const semPreco = await v.produto(loja, 'Óleo sem preço', 1_000, { categoryId: cabelo, subcategoryId: oleos, preco: null });
+      await v.produto(loja, 'Shampoo sem preço', 1_000, { categoryId: cabelo, subcategoryId: shampoos, preco: null });
       const velho = await v.produto(loja, 'Shampoo antigo', 1_000, { categoryId: cabelo, subcategoryId: arquivadaSub });
       await v.produtos.archive(donoDe, loja.tenantId, velho);
       await v.categorias.archiveSubcategory(donoDe, loja.tenantId, arquivadaSub);
@@ -130,6 +137,7 @@ describe.skipIf(!url)('vendas, PR 3: acesso da API contra PostgreSQL descartáve
         },
       ]);
       expect(JSON.stringify(categories)).not.toContain(vazia);
+      expect(JSON.stringify(categories)).not.toContain(oleos);
 
       const ids = async (q: Parameters<typeof v.vendas.catalog>[2]) => (await v.vendas.catalog(recepcao.userId, loja.tenantId, q)).products.map((p) => p.id);
       expect(await ids({ categoryId: cabelo })).toEqual([solto, p1, s1, s2]);
@@ -138,6 +146,16 @@ describe.skipIf(!url)('vendas, PR 3: acesso da API contra PostgreSQL descartáve
       expect(await ids({ categoryId: bebidas })).toEqual([agua]);
       // A busca vale em todas as categorias, ou só dentro da escolhida.
       expect(await ids({ q: 'shampoo' })).toEqual([s1, s2]);
+      expect(await ids({ q: 'sem preço' })).toEqual([]);
+      expect(await ids({ categoryId: cabelo, subcategoryId: oleos })).toEqual([]);
+      // Com preço cadastrado no Estoque, o produto passa a aparecer, e a
+      // subcategoria com ele.
+      await v.q(`UPDATE stock_products SET sale_price_cents = 2_000 WHERE id = $1`, [semPreco]);
+      expect(await ids({ q: 'óleo sem preço' })).toEqual([semPreco]);
+      const comOleo = (await v.vendas.catalogCategories(recepcao.userId, loja.tenantId)).categories.find((c) => c.id === cabelo)!;
+      expect(comOleo.productCount).toBe(5);
+      expect(comOleo.subcategories.find((s) => s.id === oleos)).toEqual({ id: oleos, name: 'Óleos', productCount: 1 });
+      await v.q(`UPDATE stock_products SET sale_price_cents = NULL WHERE id = $1`, [semPreco]);
       expect(await ids({ q: 'a', categoryId: bebidas })).toEqual([agua]);
       // O caminho do produto vem junto (a busca mostra onde ele está).
       const [primeiro] = (await v.vendas.catalog(recepcao.userId, loja.tenantId, { q: 'anticaspa' })).products;

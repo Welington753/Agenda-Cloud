@@ -154,7 +154,7 @@ describe.skipIf(!url)('vendas, PR 3: API contra PostgreSQL descartável', () => 
       expect(await v.saldo(a)).toBe(5_000);
     });
 
-    it('preço diferente do sugerido ou produto sem sugerido: só com VENDAS_ALTERAR_PRECO; a venda guarda os dois preços', async () => {
+    it('preço diferente do sugerido só com VENDAS_ALTERAR_PRECO; produto sem preço de venda é recusado para todos; a venda guarda os dois preços', async () => {
       const comPreco = await v.produto(est, 'Máscara', 10_000, { preco: 3_000 });
       const semPreco = await v.produto(est, 'Brinde avulso', 10_000, { preco: null });
       const so = await v.dados.vinculo(est, 'gerente-vende', 'GERENTE', ['VENDAS_REGISTRAR']);
@@ -162,15 +162,45 @@ describe.skipIf(!url)('vendas, PR 3: API contra PostgreSQL descartável', () => 
       await expect(v.vender(est, so, [await v.item(comPreco, 1_000, 2_500)])).rejects.toMatchObject({
         response: { code: 'PRECO_NAO_AUTORIZADO', products: [{ productId: comPreco }] },
       });
-      expect(await codigoDe(v.vender(est, so, [await v.item(semPreco, 1_000, 500)]))).toBe('PRECO_NAO_AUTORIZADO');
+      // Sem preço de venda (decisão de 02/12/2026): nem quem altera preço
+      // vende; a venda inteira é recusada e nada é baixado.
+      expect(await codigoDe(v.vender(est, so, [await v.item(semPreco, 1_000, 500)]))).toBe('PRODUTO_SEM_PRECO');
+      await expect(v.vender(est, comPrecoLivre, [await v.item(comPreco, 1_000, 2_500), await v.item(semPreco, 2_000, 500)])).rejects.toMatchObject({
+        response: { code: 'PRODUTO_SEM_PRECO', products: [{ productId: semPreco, name: 'Brinde avulso' }] },
+      });
+      expect(await v.saldo(semPreco)).toBe(10_000);
+      expect(await v.saldo(comPreco)).toBe(10_000);
       expect((await v.vender(est, so, [await v.item(comPreco, 1_000)])).created).toBe(true);
-      const livre = await v.vender(est, comPrecoLivre, [await v.item(comPreco, 1_000, 2_500), await v.item(semPreco, 2_000, 500)]);
-      expect(livre.sale.items.map((i) => [i.unitPriceCents, i.suggestedPriceCents])).toEqual([
-        [2_500, 3_000],
-        [500, null],
-      ]);
+      const livre = await v.vender(est, comPrecoLivre, [await v.item(comPreco, 1_000, 2_500)]);
+      expect(livre.sale.items.map((i) => [i.unitPriceCents, i.suggestedPriceCents])).toEqual([[2_500, 3_000]]);
       expect(livre.sale.recordedBy.id).toBe(comPrecoLivre.userId);
-      expect(livre.sale.totalCents).toBe(2_500 + 1_000);
+      expect(livre.sale.totalCents).toBe(2_500);
+
+      // Preço retirado no Estoque depois que o produto entrou no carrinho (o
+      // item foi lido antes): recusa clara, com o produto, para quem altera
+      // preço também; nada gravado. A venda antiga guarda os valores.
+      const noCarrinho = await v.item(comPreco, 1_000);
+      await v.q(`UPDATE stock_products SET sale_price_cents = NULL WHERE id = $1`, [comPreco]);
+      for (const quem of [so, comPrecoLivre, dono()]) {
+        await expect(v.vender(est, quem, [noCarrinho])).rejects.toMatchObject({
+          response: {
+            code: 'PRODUTO_SEM_PRECO',
+            message: '"Máscara" está sem preço de venda no Estoque. Tire-o da venda ou cadastre o preço no Estoque.',
+            products: [{ productId: comPreco, name: 'Máscara' }],
+          },
+        });
+      }
+      expect(await v.saldo(comPreco)).toBe(8_000);
+      const [antigo] = await v.q<{ unit: string; suggested: string }>(
+        `SELECT unit_price_cents::text AS unit, suggested_price_cents::text AS suggested FROM sale_items WHERE sale_id = $1`,
+        [livre.sale.id],
+      );
+      expect(antigo).toEqual({ unit: '2500', suggested: '3000' });
+      expect((await v.vendas.catalog(dono().userId, est.tenantId, { q: 'Máscara' })).products).toEqual([]);
+      // Com o preço de volta, o produto volta ao catálogo e vende.
+      await v.q(`UPDATE stock_products SET sale_price_cents = 3_200 WHERE id = $1`, [comPreco]);
+      expect((await v.vendas.catalog(dono().userId, est.tenantId, { q: 'Máscara' })).products.map((p) => p.salePriceCents)).toEqual([3_200]);
+      expect((await v.vender(est, so, [await v.item(comPreco, 1_000)])).created).toBe(true);
     });
   });
 

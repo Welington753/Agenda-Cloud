@@ -5,6 +5,7 @@ import { ConflictException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { resolveAuthorizedTenant, type AuthorizedTenant } from '../common/tenant-authorization.js';
 import { FeatureKey } from '../entities/enums/feature-key.enum.js';
+import { literalDeLike } from '../common/busca-sem-acento.js';
 import {
   canOperateStock,
   canViewStock,
@@ -80,17 +81,4 @@ export function termoDeBusca(q: string): string {
   return `%${literalDeLike(q)}%`;
 }
 
-/** O termo com os curingas do `LIKE` (`%`, `_` e a barra) escapados. */
-export function literalDeLike(q: string): string {
-  return q.replace(/[\\%_]/g, (c) => `\\${c}`);
-}
-
-/** Condição de busca por nome que ignora maiúsculas, acentos e espaços
- * repetidos, igual em qualquer locale do servidor (num banco com ctype C,
- * `ILIKE` não iguala "Ó" e "ó"). Os dois lados passam pela função imutável
- * do banco `consumer_name_key` (migration ConsumerIdentity), a única fonte
- * dessa chave; `parametro` recebe `literalDeLike(q)`, e a chave preserva os
- * curingas escapados, que continuam literais. */
-export function nomeContemSemAcento(coluna: string, parametro: string): string {
-  return `consumer_name_key(${coluna}) LIKE '%' || consumer_name_key(${parametro}) || '%'`;
-}
+export { literalDeLike, nomeContemSemAcento } from '../common/busca-sem-acento.js';
