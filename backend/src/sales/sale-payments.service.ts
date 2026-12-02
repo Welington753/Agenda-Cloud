@@ -146,9 +146,12 @@ export class SalePaymentsService {
         }
         const novo = generateId();
         const valor = numero(venda.total_cents);
-        // O valor entregue só existe com o controle de caixa ativo: sem ele,
-        // nada novo é gravado, e o retorno ao par anterior continua possível
-        // (docs/plans/permissoes-individuais.md, seção 6.2).
+        // LIMITAÇÃO DESTA VERSÃO, não regra de negócio: o entregue só é
+        // aceito com o controle de caixa ativo, para que nada novo seja
+        // gravado enquanto o retorno ao par anterior precisa ficar possível
+        // (docs/plans/permissoes-individuais.md, seção 6.2). Encerrada a
+        // janela de retorno, o entregue passa a valer também sem caixa. O
+        // recebimento sem entregue segue igual, com ou sem caixa.
         if (entregue !== null && !caixaAtivo) {
           throw conflito('ENTREGUE_SO_COM_CAIXA', 'O valor entregue e o troco só são registrados com o controle de caixa ativo.');
         }

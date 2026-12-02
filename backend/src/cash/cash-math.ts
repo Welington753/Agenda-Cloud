@@ -117,9 +117,11 @@ export function ticketMedio(vendas: Pick<VendasDoCaixa, 'count' | 'totalCents'>)
   return Math.floor((vendas.totalCents * 2 + vendas.count) / (vendas.count * 2));
 }
 
-/** Versão da conferência (seção 4.5): muda a cada movimento. */
-export function versaoDaConferencia(movementsCount: number, lastMovementId: string | null): string {
-  return `${movementsCount}:${lastMovementId ?? '-'}`;
+/** Versão da conferência (seção 4.5): muda a cada movimento e é de um caixa
+ * só. A conferência de um caixa já encerrado nunca fecha o caixa aberto
+ * depois, nem quando os dois estão sem movimento. */
+export function versaoDaConferencia(cashSessionId: string, movementsCount: number, lastMovementId: string | null): string {
+  return `${cashSessionId}:${movementsCount}:${lastMovementId ?? '-'}`;
 }
 
 /** Diferença do fechamento: contado − esperado; sem contagem, desconhecida. */

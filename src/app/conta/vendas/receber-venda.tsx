@@ -50,7 +50,9 @@ export function ReceberVenda({
   const travado = formularioTravado(envio);
   // Valor entregue (opcional), só em dinheiro: o troco é entregue − total e
   // nunca entra no caixa (o servidor confere de novo).
-  // Só com o controle de caixa ativo (o servidor recusa o entregue sem ele).
+  // Só com o controle de caixa ativo: limitação desta versão, enquanto a
+  // janela de retorno da publicação do caixa estiver aberta (o servidor recusa
+  // o entregue sem o controle). O recebimento em si não muda.
   const troco = forma === "DINHEIRO" && caixaAtivo ? trocoDoRecebimento(entregueTexto, venda.totalCents) : ({ ok: true, entregue: null, troco: null } as const);
   const problema =
     data === ""

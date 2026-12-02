@@ -451,17 +451,17 @@ export class CashService {
           a.membershipId,
         ]),
       );
-      if (!caixa) {
-        // Repetição do fechamento já feito: a mesma chave devolve o resultado.
-        const [feito] = linhasDe<{ id: string }>(
-          await tx.query(
-            `SELECT id FROM cash_sessions WHERE tenant_id = $1 AND membership_id = $2 AND close_request_key = $3 AND closed_at IS NOT NULL`,
-            [a.tenantId, a.membershipId, dto.requestKey],
-          ),
-        );
-        if (feito) return this.resultadoDoFechamento(tx, a, feito.id, false);
-        throw conflito('CAIXA_NAO_ABERTO', 'Você não tem caixa aberto. Se acabou de fechar, ele já está encerrado.');
-      }
+      // Repetição do fechamento já feito: a mesma chave devolve o resultado,
+      // antes de olhar o caixa aberto (que pode ser um caixa novo, aberto
+      // depois; ele nunca é fechado por um pedido antigo).
+      const [feito] = linhasDe<{ id: string }>(
+        await tx.query(
+          `SELECT id FROM cash_sessions WHERE tenant_id = $1 AND membership_id = $2 AND close_request_key = $3 AND closed_at IS NOT NULL`,
+          [a.tenantId, a.membershipId, dto.requestKey],
+        ),
+      );
+      if (feito) return this.resultadoDoFechamento(tx, a, feito.id, false);
+      if (!caixa) throw conflito('CAIXA_NAO_ABERTO', 'Você não tem caixa aberto. Se acabou de fechar, ele já está encerrado.');
       return this.fechar(tx, a, userId, caixa.id, dto, now);
     });
   }
@@ -690,7 +690,7 @@ export class CashService {
       { count: v.count, totalCents: numero(v.total), receivableCount: v.receivable_count, receivableCents: numero(v.receivable) },
     );
     const ultimo = movimentos.at(-1)?.id ?? null;
-    return { resumo, versao: versaoDaConferencia(movimentos.length, ultimo), contagem: movimentos.length, ultimo };
+    return { resumo, versao: versaoDaConferencia(caixaId, movimentos.length, ultimo), contagem: movimentos.length, ultimo };
   }
 
   private async totaisGravados(manager: EntityManager, tenantId: string, caixaId: string): Promise<TotalPorForma[]> {

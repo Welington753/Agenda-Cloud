@@ -412,6 +412,17 @@ describe.skipIf(!url)('caixa pelos serviços reais', () => {
     await v.vendas.cancel(est.dono.userId, est.dono.sessionId, est.tenantId, aReceber.id, { reason: 'Cancelada depois do fechamento' });
     const [fotoDepois] = await v.q<{ sales_count: number }>(`SELECT sales_count FROM cash_sessions WHERE id = $1`, [atual.id]);
     expect(fotoDepois.sales_count).toBe(vendasAntes);
+    // Caixa novo depois do fechamento: o pedido antigo repetido devolve o
+    // fechamento antigo e a conferência antiga nunca fecha o caixa novo.
+    await abrir(ana, 0);
+    const novo = (await caixa.current(ana.userId, est.tenantId)).session!;
+    expect(novo.id).not.toBe(atual.id);
+    expect(await fechar(previa.version, 10_500, chave)).toMatchObject({ created: false, closed: { number: atual.number } });
+    expect(await codigoDe(fechar(previa.version, 0))).toBe('CONFERENCIA_DESATUALIZADA');
+    expect((await caixa.current(ana.userId, est.tenantId)).session?.id).toBe(novo.id);
+    const doNovo = await caixa.closingPreview(ana.userId, est.tenantId);
+    expect(doNovo.version).not.toBe(previa.version);
+    expect(await fechar(doNovo.version, 0)).toMatchObject({ created: true, closed: { number: novo.number } });
   });
 
   it('fechamento espera o movimento em andamento e nunca o deixa de fora', async () => {
@@ -473,7 +484,7 @@ describe.skipIf(!url)('caixa pelos serviços reais', () => {
     expect(lista.sessions.some((s) => s.id === aberto.id && s.status === 'ABERTO')).toBe(true);
     const soDaAna = await caixa.list(est.dono.userId, est.tenantId, { status: 'CLOSED', membershipId: ana.membershipId });
     expect(soDaAna.sessions.every((s) => s.operator.membershipId === ana.membershipId && s.status === 'FECHADO')).toBe(true);
-    const fechadoDaAna = soDaAna.sessions[0];
+    const fechadoDaAna = soDaAna.sessions.find((s) => s.differenceCents === -500)!;
     const detalhe = await caixa.detail(est.dono.userId, est.tenantId, fechadoDaAna.id);
     expect(detalhe.session).toMatchObject({ status: 'FECHADO', countedCents: 10_500, differenceCents: -500 });
     expect(detalhe.session.summary.expectedCashCents).toBe(11_000);

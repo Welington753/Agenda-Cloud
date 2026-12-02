@@ -129,7 +129,9 @@ describe('contas do caixa', () => {
   it('troco = entregue − valor, e a versão muda a cada movimento', () => {
     expect(trocoDe(5_000, 3_250)).toBe(1_750);
     expect(trocoDe(null, 3_250)).toBeNull();
-    expect(versaoDaConferencia(0, null)).toBe('0:-');
-    expect(versaoDaConferencia(2, 'abc')).not.toBe(versaoDaConferencia(3, 'abc'));
+    expect(versaoDaConferencia('c1', 0, null)).toBe('c1:0:-');
+    expect(versaoDaConferencia('c1', 2, 'abc')).not.toBe(versaoDaConferencia('c1', 3, 'abc'));
+    // Dois caixas sem movimento nunca têm a mesma versão.
+    expect(versaoDaConferencia('c1', 0, null)).not.toBe(versaoDaConferencia('c2', 0, null));
   });
 });
