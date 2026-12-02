@@ -416,19 +416,27 @@ test("Balcão: cadastro rápido de cliente sem sair da venda e cartões destacad
     const noCarrinho = catalogo.getByTestId("produto-venda").filter({ hasText: "Pomada modeladora" });
     const fora = catalogo.getByTestId("produto-venda").filter({ hasText: "Cera capilar" });
     const botaoFora = page.getByRole("button", { name: "Adicionar Cera capilar", exact: true });
+    // Tokens --color-balcao-cartao* de src/app/globals.css. Prévia aprovada nos temas claros:
+    // cartão #DFE9FF com borda #B9CEF8 (hover #CFDEFF / #8FB0F2); no escuro, #1D2738 / #33466A
+    // (hover #233149 / #4D6798).
+    const claros = { fundo: "rgb(223, 233, 255)", borda: "rgb(185, 206, 248)", fundoHover: "rgb(207, 222, 255)", bordaHover: "rgb(143, 176, 242)" };
+    const escuros = { fundo: "rgb(29, 39, 56)", borda: "rgb(51, 70, 106)", fundoHover: "rgb(35, 49, 73)", bordaHover: "rgb(77, 103, 152)" };
     for (const [rotulo, valor] of [
       ["Claro", "claro"],
       ["Escuro", "escuro"],
       ["Azul e branco", "azul"],
     ] as const) {
+      const esperado = valor === "escuro" ? escuros : claros;
       await escolherTema(page, rotulo, valor);
       await page.mouse.move(0, 0);
+      // O cartão tem transition-colors: depois da troca de tema a cor computada passa pelos
+      // valores intermediários. toHaveCSS espera a cor final exata antes das comparações abaixo.
+      await expect(fora).toHaveCSS("background-color", esperado.fundo);
+      await expect(fora).toHaveCSS("border-top-color", esperado.borda);
       const area = await fundoAtras();
       if (valor !== "escuro") {
-        // Prévia aprovada: catálogo branco, cartão #DFE9FF com borda #B9CEF8.
+        // Prévia aprovada: catálogo branco.
         expect(area).toBe("rgb(255, 255, 255)");
-        expect(await cor(fora, "backgroundColor")).toBe("rgb(223, 233, 255)");
-        expect(await cor(fora, "borderTopColor")).toBe("rgb(185, 206, 248)");
       }
       // Superfície e borda do cartão diferentes do fundo da área.
       expect(await cor(fora, "backgroundColor"), `${valor}: cartão x área`).not.toBe(area);
@@ -438,12 +446,11 @@ test("Balcão: cadastro rápido de cliente sem sair da venda e cartões destacad
       expect(await cor(noCarrinho, "backgroundColor"), `${valor}: no carrinho`).not.toBe(await cor(fora, "backgroundColor"));
       expect(await cor(noCarrinho, "borderTopColor")).not.toBe(await cor(fora, "borderTopColor"));
       // Hover um pouco mais intenso (fundo e borda) e foco pelo teclado bem identificáveis.
-      const bordaAntes = await cor(fora, "borderTopColor");
-      const fundoAntes = await cor(fora, "backgroundColor");
       await fora.hover();
-      await expect.poll(() => cor(fora, "borderTopColor")).not.toBe(bordaAntes);
-      expect(await cor(fora, "backgroundColor")).not.toBe(fundoAntes);
+      await expect(fora).toHaveCSS("border-top-color", esperado.bordaHover);
+      await expect(fora).toHaveCSS("background-color", esperado.fundoHover);
       await page.mouse.move(0, 0);
+      await expect(fora).toHaveCSS("background-color", esperado.fundo);
       await botaoFora.focus();
       await page.keyboard.press("Shift+Tab");
       await page.keyboard.press("Tab");
