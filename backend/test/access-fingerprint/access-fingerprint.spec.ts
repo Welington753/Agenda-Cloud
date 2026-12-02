@@ -37,6 +37,7 @@ import {
 } from './access-fingerprint.js';
 import { LEGACY_MANIFEST } from './legacy-manifest.js';
 import { PERMISSION_MODEL_PERMISSIONS } from '../../src/migrations/1794700800000-PermissionModelEnumValues.js';
+import { CASH_PERMISSIONS } from '../../src/migrations/1794960000000-CashEnumValues.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(AQUI, '../../src');
@@ -101,7 +102,9 @@ describe('impressão geral: a referência congelada e o inventário', () => {
     ];
     expect(TODAS_AS_PERMISSOES).toEqual(BANCO);
     // O enum vivo, alinhado ao banco, tem esse conjunto mais os dez da etapa 2.
-    expect(Object.values(Permission).sort()).toEqual([...BANCO, ...PERMISSION_MODEL_PERMISSIONS].sort());
+    // E os cinco do caixa (etapa 5), que o LEGADO nunca lê.
+    expect(Object.values(Permission).sort()).toEqual([...BANCO, ...PERMISSION_MODEL_PERMISSIONS, ...CASH_PERMISSIONS].sort());
+    expect(TODAS_AS_PERMISSOES.some((p) => (CASH_PERMISSIONS as readonly string[]).includes(p))).toBe(false);
     expect(TODAS_AS_PERMISSOES.some((p) => (PERMISSION_MODEL_PERMISSIONS as readonly string[]).includes(p))).toBe(false);
     // A cópia congelada não reexporta o enum vivo.
     const copia = readFileSync(path.join(AQUI, 'legacy/entities/enums/permission.enum.ts'), 'utf8');
@@ -112,6 +115,8 @@ describe('impressão geral: a referência congelada e o inventário', () => {
   it('todo arquivo *-access.ts de src/ está na comparação ou fora dela com motivo', () => {
     const FORA: Readonly<Record<string, string>> = {
       'auth/tenant-access.ts': 'situação do estabelecimento (isTenantUsableForSession): sem mudança, testes com banco',
+      'cash/cash-access.ts':
+        'caixa (etapa 5): só vale no modelo INDIVIDUAL com linhas CAIXA_* (que só se gravam com o controle de caixa ativo) e no dono, e só com o controle ativo no estabelecimento; o LEGADO nunca opera caixa e nenhuma área ou rota de hoje muda; prova em src/cash/cash-access.spec.ts e test/caixa-postgres.db-e2e-spec.ts',
       'common/approval-access.ts':
         'três níveis e autorização pontual (etapa 4): só muda algo no modelo INDIVIDUAL com linhas APPROVAL ou *_AUTORIZAR, que o LEGADO nunca tem; no caminho direto a decisão continua sendo a política da rota (actionMode devolve DIRETO exatamente quando ela permite); prova em src/common/approval-access.spec.ts e test/autorizacao-pontual-postgres.db-e2e-spec.ts',
       'platform/platform-access.ts': 'administração da plataforma, não vínculo de estabelecimento',
@@ -225,6 +230,8 @@ describe('impressão geral: a referência congelada e o inventário', () => {
       'common/tenant-authorization.ts': 'a prova comum: effectiveOverrides antes da política',
       'auth/session-areas.ts': 'áreas da sessão: effectiveOverrides (sessao na impressão)',
       'auth/testing/in-memory-data-source.ts': 'banco em memória dos testes HTTP',
+      'cash/cash-activation.service.ts':
+        'ativação do controle de caixa (só o dono): lê as linhas de cada pessoa com effectiveOverrides para a prévia e grava o conjunto escolhido pela mesma gravação da equipe individual',
       'approvals/approval-verification.ts': 'autorização pontual: lê as linhas de quem autoriza com effectiveOverrides (canAuthorize)',
       'approvals/approvals.service.ts': 'lista de quem pode autorizar: effectiveOverrides de cada vínculo ativo (canAuthorize)',
       'accounts/accounts-admin.service.ts': 'portal: grava e lista as restrições do dono',

@@ -38,9 +38,23 @@ export interface SalePaymentView {
   recordedAt: string;
   recordedBy: Pessoa;
   notes: string | null;
+  /** Recebimento em dinheiro com o valor entregue (troco = entregue − valor).
+   * Só aparece quando foi informado. */
+  tenderedCents?: number;
+  changeCents?: number;
+  /** O caixa em que o recebimento entrou (só com o controle de caixa ativo). */
+  cashSession?: { number: number };
   /** `approvedBy` só aparece quando o estorno foi feito com autorização
-   * pontual (etapa 4); sem ela, o corpo é o de antes. */
-  refund: { refundedOn: string; refundedAt: string; reason: string; refundedBy: Pessoa; approvedBy?: Pessoa } | null;
+   * pontual (etapa 4); `cashSession`, quando saiu de um caixa. Sem eles, o
+   * corpo é o de antes. */
+  refund: {
+    refundedOn: string;
+    refundedAt: string;
+    reason: string;
+    refundedBy: Pessoa;
+    approvedBy?: Pessoa;
+    cashSession?: { number: number };
+  } | null;
 }
 
 export interface SaleView {
@@ -186,6 +200,9 @@ interface PagamentoRow {
   refunded_by_name: string | null;
   refund_approved_by_user_id: string | null;
   refund_approved_by_name: string | null;
+  tendered_cents: string | null;
+  cash_number: number | null;
+  refund_cash_number: number | null;
 }
 
 /** Quem autorizou, só quando houve autorização (o corpo sem ela é o de antes). */
@@ -196,11 +213,14 @@ export function autorizacaoDe(id: string | null, name: string | null): { approve
 export const SELECT_PAGAMENTO = `SELECT sp.id, sp.sale_id, sp.amount_cents::text AS amount_cents, sp.method,
     to_char(sp.received_on, 'YYYY-MM-DD') AS received_on, sp.recorded_at, sp.recorded_by_user_id, ru.name AS recorded_by_name,
     sp.notes, sp.refunded_at, to_char(sp.refunded_on, 'YYYY-MM-DD') AS refunded_on, sp.refund_reason,
-    sp.refunded_by_user_id, fu.name AS refunded_by_name, sp.refund_approved_by_user_id, au.name AS refund_approved_by_name
+    sp.refunded_by_user_id, fu.name AS refunded_by_name, sp.refund_approved_by_user_id, au.name AS refund_approved_by_name,
+    sp.tendered_cents::text AS tendered_cents, rc.number AS cash_number, xc.number AS refund_cash_number
   FROM sale_payments sp
   JOIN users ru ON ru.id = sp.recorded_by_user_id
   LEFT JOIN users fu ON fu.id = sp.refunded_by_user_id
-  LEFT JOIN users au ON au.id = sp.refund_approved_by_user_id`;
+  LEFT JOIN users au ON au.id = sp.refund_approved_by_user_id
+  LEFT JOIN cash_sessions rc ON rc.tenant_id = sp.tenant_id AND rc.id = sp.cash_session_id
+  LEFT JOIN cash_sessions xc ON xc.tenant_id = sp.tenant_id AND xc.id = sp.refund_cash_session_id`;
 
 export function toPaymentView(l: PagamentoRow): SalePaymentView {
   return {
@@ -212,6 +232,10 @@ export function toPaymentView(l: PagamentoRow): SalePaymentView {
     recordedAt: iso(l.recorded_at)!,
     recordedBy: { id: l.recorded_by_user_id, name: l.recorded_by_name },
     notes: l.notes,
+    ...(l.tendered_cents !== null
+      ? { tenderedCents: numero(l.tendered_cents), changeCents: numero(l.tendered_cents) - numero(l.amount_cents) }
+      : {}),
+    ...(l.cash_number !== null ? { cashSession: { number: l.cash_number } } : {}),
     refund:
       l.refunded_at && l.refunded_on && l.refund_reason && l.refunded_by_user_id
         ? {
@@ -220,6 +244,7 @@ export function toPaymentView(l: PagamentoRow): SalePaymentView {
             reason: l.refund_reason,
             refundedBy: { id: l.refunded_by_user_id, name: l.refunded_by_name ?? '' },
             ...autorizacaoDe(l.refund_approved_by_user_id, l.refund_approved_by_name),
+            ...(l.refund_cash_number !== null ? { cashSession: { number: l.refund_cash_number } } : {}),
           }
         : null,
   };

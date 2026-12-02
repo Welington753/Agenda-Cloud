@@ -24,17 +24,18 @@ export function impressaoDaVenda(d: Pick<CreateSaleDto, 'consumerId' | 'items'>)
   return impressao({ op: 'sale', consumerId: d.consumerId ?? null, items: itens });
 }
 
-/** Reenvio do recebimento: mesmo pedido quando venda, forma, data e
- * observação coincidem. */
+/** Reenvio do recebimento: mesmo pedido quando venda, forma, data,
+ * observação e valor entregue coincidem. */
 export function mesmoRecebimento(
-  gravado: { saleId: string; method: string; receivedOn: string; notes: string | null },
-  pedido: { saleId: string; method: string; receivedOn: string; notes: string | null },
+  gravado: { saleId: string; method: string; receivedOn: string; notes: string | null; tenderedCents?: number | null },
+  pedido: { saleId: string; method: string; receivedOn: string; notes: string | null; tenderedCents?: number | null },
 ): boolean {
   return (
     gravado.saleId === pedido.saleId &&
     gravado.method === pedido.method &&
     gravado.receivedOn === pedido.receivedOn &&
-    textoNormalizado(gravado.notes) === textoNormalizado(pedido.notes)
+    textoNormalizado(gravado.notes) === textoNormalizado(pedido.notes) &&
+    (gravado.tenderedCents ?? null) === (pedido.tenderedCents ?? null)
   );
 }
 

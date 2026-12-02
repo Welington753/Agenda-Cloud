@@ -7,7 +7,7 @@
 // - estornar recebimento de venda (`VENDAS_ESTORNAR_RECEBIMENTO`);
 // - estornar recebimento de atendimento (`RECEBIMENTOS_ESTORNAR`);
 // - vender com preço diferente do sugerido (`VENDAS_ALTERAR_PRECO`).
-// A sangria é do caixa (etapa 5) e não existe aqui.
+// - fazer sangria no próprio caixa (`CAIXA_SANGRIA`, etapa 5).
 //
 // NÍVEL DE QUEM EXECUTA (`actionMode`), só no modelo INDIVIDUAL:
 // - linha `GRANTED` (com as dependências): permitida diretamente, o caminho
@@ -38,15 +38,17 @@ export const APPROVABLE_ACTIONS = [
   'VENDAS_CANCELAR',
   'VENDAS_ESTORNAR_RECEBIMENTO',
   'RECEBIMENTOS_ESTORNAR',
+  'CAIXA_SANGRIA',
 ] as const;
 export type ApprovableAction = (typeof APPROVABLE_ACTIONS)[number];
 
-/** A permissão de autorizar cada ação (valores da migration 29). */
+/** A permissão de autorizar cada ação (valores das migrations 29 e 32). */
 export const AUTHORIZE_PERMISSION = {
   VENDAS_ALTERAR_PRECO: 'VENDAS_ALTERAR_PRECO_AUTORIZAR',
   VENDAS_CANCELAR: 'VENDAS_CANCELAR_AUTORIZAR',
   VENDAS_ESTORNAR_RECEBIMENTO: 'VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR',
   RECEBIMENTOS_ESTORNAR: 'RECEBIMENTOS_ESTORNAR_AUTORIZAR',
+  CAIXA_SANGRIA: 'CAIXA_SANGRIA_AUTORIZAR',
 } as const satisfies Record<ApprovableAction, string>;
 export type AuthorizePermission = (typeof AUTHORIZE_PERMISSION)[ApprovableAction];
 export const AUTHORIZE_PERMISSIONS: readonly AuthorizePermission[] = APPROVABLE_ACTIONS.map((a) => AUTHORIZE_PERMISSION[a]);

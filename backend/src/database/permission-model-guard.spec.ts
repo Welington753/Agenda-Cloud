@@ -3,8 +3,11 @@
 //
 // - Só "Equipe e acessos" do dono grava `memberships.access_model` e
 //   `memberships.job_title` (team/individual-access.service.ts: criação,
-//   edição e conversão confirmada, com auditoria). A entidade não escreve a
-//   coluna, e nenhuma migration converte vínculo.
+//   edição e conversão confirmada, com auditoria). A outra escrita do modelo
+//   é a ativação do controle de caixa pelo dono (cash/cash-activation.service.ts,
+//   seção 4.1): as pessoas LEGADO da lista passam a INDIVIDUAL com o conjunto
+//   conferido, sem tocar o cargo. A entidade não escreve a coluna, e nenhuma
+//   migration converte vínculo.
 // - Quem lê `access_model` é uma lista fechada: leitor novo entra aqui com
 //   revisão, para não nascer avaliação por papel que ignore o modelo.
 // - Só as rotas de Equipe (controller e DTO) falam do modelo individual; o
@@ -28,6 +31,7 @@ const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIGRATIONS = new Set([
   'migrations/1794700800000-PermissionModelEnumValues.ts',
   'migrations/1794787200000-PermissionAccessModel.ts',
+  'migrations/1794960000000-CashEnumValues.ts',
 ]);
 /** Quem pode nomear o modelo de acesso. */
 const LEITORES_DO_MODELO = [
@@ -40,6 +44,10 @@ const LEITORES_DO_MODELO = [
   'auth/auth.service.ts',
   'auth/session-areas.ts',
   'auth/session-context.ts',
+  // Caixa (etapa 5): a política só vale no INDIVIDUAL e no dono; a ativação
+  // converte as pessoas LEGADO da lista.
+  'cash/cash-access.ts',
+  'cash/cash-activation.service.ts',
   'common/access-evaluation.ts',
   'common/approval-access.ts',
   'common/tenant-authorization.ts',
@@ -52,8 +60,10 @@ const LEITORES_DO_MODELO = [
   'team/staff-membership.ts',
   'team/team.service.ts',
 ];
-/** A única escrita do modelo e do cargo. */
+/** A única escrita do cargo e a escrita do modelo pela Equipe. */
 const ESCRITA_DO_MODELO = 'team/individual-access.service.ts';
+/** A ativação do controle de caixa também passa a INDIVIDUAL quem recebe. */
+const ESCRITA_DO_MODELO_NA_ATIVACAO = 'cash/cash-activation.service.ts';
 /** Quem pode nomear o cargo: só Equipe. */
 const LEITORES_DO_CARGO = [
   ESCRITA_DO_MODELO,
@@ -79,6 +89,7 @@ const AUTORIZAR = [
   'VENDAS_CANCELAR_AUTORIZAR',
   'VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR',
   'RECEBIMENTOS_ESTORNAR_AUTORIZAR',
+  'CAIXA_SANGRIA_AUTORIZAR',
 ];
 
 function fontesDeProducao(): { arquivo: string; texto: string }[] {
@@ -99,10 +110,10 @@ describe('permissões individuais: escrita só por Equipe, avaliação pelo mode
     expect(fontes.some((f) => f.arquivo === 'common/tenant-authorization.ts')).toBe(true);
   });
 
-  it('só Equipe do dono grava access_model e job_title', () => {
+  it('só Equipe do dono grava job_title; access_model, Equipe e a ativação do caixa', () => {
     const gravaModelo = /access_model\s*=(?!=)|SET\s[^;`]*\baccess_model\b|INSERT\s+INTO\s+memberships[^;`]*\baccess_model\b/i;
     const gravaCargo = /job_title\s*=(?!=)|SET\s[^;`]*\bjob_title\b|INSERT\s+INTO\s+memberships[^;`]*\bjob_title\b/i;
-    expect(usam(fontes, gravaModelo)).toEqual([ESCRITA_DO_MODELO]);
+    expect(usam(fontes, gravaModelo).sort()).toEqual([ESCRITA_DO_MODELO_NA_ATIVACAO, ESCRITA_DO_MODELO].sort());
     expect(usam(fontes, gravaCargo)).toEqual([ESCRITA_DO_MODELO]);
     expect(usam(fontes, /\baccessModel\s*=(?!=)/).filter((f) => f !== 'entities/membership.entity.ts')).toEqual([]);
   });

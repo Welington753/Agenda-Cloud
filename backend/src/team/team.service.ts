@@ -82,7 +82,9 @@ import {
   INDIVIDUAL_AREA_LABELS,
   INDIVIDUAL_OFFER,
   NEEDS_PROFESSIONAL,
-  NOT_YET_AVAILABLE,
+  notYetAvailable,
+  isCashOffer,
+  CASH_CONTROL_REQUIRES,
   OFFER_REQUIRES,
   accessVersion,
   APPROVAL_OFFER,
@@ -323,7 +325,8 @@ export class TeamService {
         /** Catálogo das permissões individuais, com o alcance de cada uma, as
          * dependências técnicas, as sugestões e se ESTE dono pode concedê-la
          * agora (e, se não, por quê). */
-        individualCatalog: INDIVIDUAL_OFFER.map((p) => {
+        // Os itens do caixa só aparecem com o controle de caixa ativo.
+        individualCatalog: INDIVIDUAL_OFFER.filter((p) => gestor.cashControl || !isCashOffer(p)).map((p) => {
           const meta = individualMeta(p);
           const lido = gestor.individualAvailability.get(p);
           const motivo = lido === undefined ? 'DONO_SEM_PERMISSAO' : lido;
@@ -333,7 +336,10 @@ export class TeamService {
             areaLabel: INDIVIDUAL_AREA_LABELS[meta.area],
             label: meta.label,
             detail: meta.detail,
-            requires: OFFER_REQUIRES[p],
+            // Com o controle de caixa ativo, receber e estornar exigem abrir
+            // caixa (dependência condicional): a tela fecha o conjunto igual
+            // ao servidor.
+            requires: gestor.cashControl ? [...OFFER_REQUIRES[p], ...(CASH_CONTROL_REQUIRES[p] ?? [])] : OFFER_REQUIRES[p],
             suggests: meta.suggests ?? [],
             needsProfessional: NEEDS_PROFESSIONAL.includes(p),
             /** Aceita "somente com autorização" (etapa 4). */
@@ -343,7 +349,7 @@ export class TeamService {
           };
         }),
         /** O que esta tela ainda não concede, com o motivo. */
-        notYetAvailable: NOT_YET_AVAILABLE,
+        notYetAvailable: notYetAvailable(gestor.cashControl),
         maxInviteSends: MAX_INVITE_SENDS,
         /** Todos os acessos que não são do dono, com ou sem profissional. */
         accesses: vinculos

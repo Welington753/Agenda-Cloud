@@ -46,6 +46,9 @@ const MODELO = 'PermissionAccessModel1794787200000';
 /** Etapa 4: colunas de quem autorizou. O código desta versão já as lê, então
  * a coleta do alcance real roda depois dela (o conteúdo das 29 e 30 é conferido antes). */
 const AUTORIZACAO = 'ApprovalColumns1794873600000';
+/** Etapa 5: o caixa. Os serviços desta versão leem as colunas dele, então a coleta roda depois dela. */
+const CAIXA_ENUMS = 'CashEnumValues1794960000000';
+const CAIXA = 'CashSessions1795046400000';
 const OPCOES = { agora: new Date('2026-11-27T15:00:00.000Z'), de: '2026-11-01', ate: '2026-11-30', dia: '2026-11-28' };
 
 type Opcoes = ConstructorParameters<typeof DataSource>[0];
@@ -319,7 +322,7 @@ describe.skipIf(!url)('migrations das permissões individuais (etapa 2) contra P
       const depois = await estado(banco);
       conferirAplicada(depois, antes);
       expect(depois.modelos).toEqual([{ access_model: 'LEGADO', job_title: null, n: 12 }]);
-      expect(await migrar(banco, AUTORIZACAO)).toEqual([AUTORIZACAO]);
+      expect(await migrar(banco, CAIXA)).toEqual([AUTORIZACAO, CAIXA_ENUMS, CAIXA]);
       const alcanceDepois = await coletar(banco, tenantId);
       expect(alcanceDepois.vinculos).toHaveLength(12);
       expect(JSON.stringify(alcanceDepois)).not.toContain('QueryFailedError');

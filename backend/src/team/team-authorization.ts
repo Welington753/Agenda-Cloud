@@ -17,6 +17,7 @@ import { MANAGER_PERMISSION_FEATURE, type ManagerPermission } from '../common/ma
 import { FeatureKey } from '../entities/enums/feature-key.enum.js';
 import { featureEnabled } from '../commercial/commercial-gate.js';
 import { individualAvailability, type OfferedPermission, type UnavailableReason } from './individual-team-access.js';
+import { controleDeCaixa } from '../cash/cash-control.js';
 
 export interface TeamManager extends AuthorizedTenant {
   /** O que este dono pode conceder (só o que ele próprio pode fazer). */
@@ -29,6 +30,9 @@ export interface TeamManager extends AuthorizedTenant {
   /** Permissões individuais: `null` se este dono pode conceder agora; senão o
    * motivo (adicional não contratado ou o dono não pode fazer). */
   individualAvailability: ReadonlyMap<OfferedPermission, UnavailableReason | null>;
+  /** Controle de caixa ativo no estabelecimento (lido sem trava; quem grava
+   * relê depois de travar o estabelecimento). */
+  cashControl: boolean;
 }
 
 export async function resolveTeamManager(manager: EntityManager, userId: string, tenantId: string): Promise<TeamManager> {
@@ -57,9 +61,11 @@ export async function resolveTeamManager(manager: EntityManager, userId: string,
     [FeatureKey.ESTOQUE, FeatureKey.VENDAS].filter((f) => recursosConferidos.get(f) === true),
   );
   if (comissoes) contratados.add(FeatureKey.COMISSOES);
+  const cashControl = await controleDeCaixa(manager, authorized.tenantId, false);
   return {
     ...authorized,
-    individualAvailability: individualAvailability(authorized.subject, overrides, contratados),
+    cashControl,
+    individualAvailability: individualAvailability(authorized.subject, overrides, contratados, cashControl),
     grantable: grantableStaffPermissions(authorized.subject, overrides).filter(
       (p) => p !== OWN_COMMISSIONS_PERMISSION || comissoes,
     ),

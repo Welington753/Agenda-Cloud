@@ -402,6 +402,9 @@ export function gerenciadorSimulado(c: Cenario): EntityManager {
       if (sql.includes('access_model')) return [{ access_model: 'LEGADO', confirmed: c.confirmado }];
       if (sql.includes('permissions_confirmed_at')) return [{ confirmed: c.confirmado }];
       if (sql === ENABLED_FEATURES_SQL) return [...c.recursos].map((key) => ({ key }));
+      // Caixa (etapa 5): nenhum caso da comparação tem o controle de caixa ativo
+      // (o LEGADO não tem caixa; a ativação é por estabelecimento e explícita).
+      if (sql.includes('cash_control_enabled_at')) return [{ ativo: false, historico: false, aberto: false }];
       if (sql.includes('FROM sales')) return [{ existe: c.haVendas }];
       throw new Error(`consulta não simulada: ${sql.slice(0, 80)}`);
     },

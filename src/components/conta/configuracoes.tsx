@@ -40,7 +40,7 @@ export function useSecoesDeConfiguracoes(): readonly SecaoDeConfiguracoes[] {
   const { estado } = useRealAuth();
   if (estado.status !== "autenticado") return [];
   const contexto = estado.tenantIdAtivo ? encontrarContextoPorTenantId(estado.sessao, estado.tenantIdAtivo) : null;
-  return secoesDisponiveis(!!contexto && perfilDoPapel(contexto.role) === "dono");
+  return secoesDisponiveis(!!contexto && perfilDoPapel(contexto.role) === "dono", contexto?.areas ?? []);
 }
 
 /** Índice: as seções agrupadas por assunto, cada uma com o que se faz nela. */

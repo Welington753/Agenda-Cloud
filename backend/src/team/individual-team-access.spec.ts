@@ -11,6 +11,8 @@ import type { AccessSubject } from '../common/access-evaluation.js';
 import {
   INDIVIDUAL_OFFER,
   NOT_YET_AVAILABLE,
+  notYetAvailable,
+  isCashOffer,
   OFFER_REQUIRES,
   accessVersion,
   faltamNoConjunto,
@@ -58,11 +60,17 @@ const OFERTA_ESPERADA = [
   'VENDAS_VISUALIZAR',
   'VENDAS_CANCELAR',
   'VENDAS_ESTORNAR_RECEBIMENTO',
-  // Etapa 4: autorizar pedidos de outra pessoa.
+  // Etapa 5: o próprio caixa (só com o controle de caixa ativo).
+  'CAIXA_ABRIR',
+  'CAIXA_FECHAR',
+  'CAIXA_ENTRADA',
+  'CAIXA_SANGRIA',
+  // Etapa 4: autorizar pedidos de outra pessoa (e a sangria, etapa 5).
   'VENDAS_ALTERAR_PRECO_AUTORIZAR',
   'VENDAS_CANCELAR_AUTORIZAR',
   'VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR',
   'RECEBIMENTOS_ESTORNAR_AUTORIZAR',
+  'CAIXA_SANGRIA_AUTORIZAR',
 ];
 
 const DONO: AccessSubject = { role: EstablishmentRole.DONO, accessModel: 'LEGADO' };
@@ -87,11 +95,9 @@ describe('catálogo oferecido ao dono', () => {
     expect([...INDIVIDUAL_OFFER]).toEqual(OFERTA_ESPERADA);
   });
 
-  it('nada de caixa, gestão da equipe, áreas administrativas nem ESTOQUE_GERENCIAR', () => {
+  it('nada de gestão da equipe, áreas administrativas nem ESTOQUE_GERENCIAR; o caixa só com o controle ativo', () => {
     for (const fora of [
       'ESTOQUE_GERENCIAR',
-      'CAIXA_ABRIR',
-      'CAIXA_FECHAR',
       'EQUIPE_GERENCIAR',
       'EQUIPE_VISUALIZAR',
       'CONFIGURACOES_GERENCIAR',
@@ -101,7 +107,10 @@ describe('catálogo oferecido ao dono', () => {
     ]) {
       expect(INDIVIDUAL_OFFER as readonly string[]).not.toContain(fora);
     }
-    expect(NOT_YET_AVAILABLE.map((n) => n.key)).toEqual(['CAIXA', 'EQUIPE', 'ADMINISTRACAO', 'UNIFICAR_CLIENTES']);
+    expect(NOT_YET_AVAILABLE.map((n) => n.key)).toEqual(['EQUIPE', 'ADMINISTRACAO', 'UNIFICAR_CLIENTES']);
+    expect(notYetAvailable(false).map((n) => n.key)).toEqual(['CAIXA', 'EQUIPE', 'ADMINISTRACAO', 'UNIFICAR_CLIENTES']);
+    expect(notYetAvailable(true).map((n) => n.key)).toEqual(['EQUIPE', 'ADMINISTRACAO', 'UNIFICAR_CLIENTES']);
+    expect(INDIVIDUAL_OFFER.filter(isCashOffer)).toEqual(['CAIXA_ABRIR', 'CAIXA_FECHAR', 'CAIXA_ENTRADA', 'CAIXA_SANGRIA', 'CAIXA_SANGRIA_AUTORIZAR']);
   });
 
   it('cada item tem rótulo e explicação do alcance', () => {
@@ -142,7 +151,7 @@ describe('catálogo oferecido ao dono', () => {
 
 describe('o que ESTE dono pode conceder', () => {
   it('dono sem restrição e com tudo contratado: tudo', () => {
-    expect(indisponiveis(individualAvailability(DONO, [], TODOS))).toEqual([]);
+    expect(indisponiveis(individualAvailability(DONO, [], TODOS, true))).toEqual([]);
   });
 
   it('sem os adicionais: estoque, vendas e as próprias comissões ficam indisponíveis pelo adicional', () => {
@@ -160,25 +169,31 @@ describe('o que ESTE dono pode conceder', () => {
       'VENDAS_VISUALIZAR:ADICIONAL',
       'VENDAS_CANCELAR:ADICIONAL',
       'VENDAS_ESTORNAR_RECEBIMENTO:ADICIONAL',
+      // O caixa faz parte do adicional Vendas.
+      'CAIXA_ABRIR:ADICIONAL',
+      'CAIXA_FECHAR:ADICIONAL',
+      'CAIXA_ENTRADA:ADICIONAL',
+      'CAIXA_SANGRIA:ADICIONAL',
       'VENDAS_ALTERAR_PRECO_AUTORIZAR:ADICIONAL',
       'VENDAS_CANCELAR_AUTORIZAR:ADICIONAL',
       'VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR:ADICIONAL',
+      'CAIXA_SANGRIA_AUTORIZAR:ADICIONAL',
     ]);
   });
 
   it('a restrição do dono vale: ele não concede o que não pode fazer', () => {
-    expect(indisponiveis(individualAvailability(DONO, d('VENDAS_CANCELAR'), TODOS))).toEqual([
+    expect(indisponiveis(individualAvailability(DONO, d('VENDAS_CANCELAR'), TODOS, true))).toEqual([
       'VENDAS_CANCELAR:DONO_SEM_PERMISSAO',
       'VENDAS_CANCELAR_AUTORIZAR:DONO_SEM_PERMISSAO',
     ]);
-    expect(indisponiveis(individualAvailability(DONO, d('ESTOQUE_GERENCIAR'), TODOS))).toEqual([
+    expect(indisponiveis(individualAvailability(DONO, d('ESTOQUE_GERENCIAR'), TODOS, true))).toEqual([
       'ESTOQUE_PRODUTOS:DONO_SEM_PERMISSAO',
       'ESTOQUE_MOVIMENTAR:DONO_SEM_PERMISSAO',
       'ESTOQUE_ESTORNAR:DONO_SEM_PERMISSAO',
       'ESTOQUE_CONFERIR:DONO_SEM_PERMISSAO',
     ]);
     // Receber de outras pessoas, no dono, é receber e a consulta geral.
-    expect(indisponiveis(individualAvailability(DONO, d('VENDAS_VISUALIZAR'), TODOS))).toEqual([
+    expect(indisponiveis(individualAvailability(DONO, d('VENDAS_VISUALIZAR'), TODOS, true))).toEqual([
       'VENDAS_RECEBER_OUTRAS:DONO_SEM_PERMISSAO',
       'VENDAS_VISUALIZAR:DONO_SEM_PERMISSAO',
       'VENDAS_CANCELAR:DONO_SEM_PERMISSAO',
@@ -187,18 +202,18 @@ describe('o que ESTE dono pode conceder', () => {
       'VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR:DONO_SEM_PERMISSAO',
     ]);
     // Restrição só no autorizar: o dono ainda cancela, mas não concede autorizar.
-    expect(indisponiveis(individualAvailability(DONO, d('VENDAS_CANCELAR_AUTORIZAR'), TODOS))).toEqual([
+    expect(indisponiveis(individualAvailability(DONO, d('VENDAS_CANCELAR_AUTORIZAR'), TODOS, true))).toEqual([
       'VENDAS_CANCELAR_AUTORIZAR:DONO_SEM_PERMISSAO',
     ]);
   });
 
   it('sem a gestão da equipe, ou quem não é dono: nada', () => {
-    const semEquipe = individualAvailability(DONO, d('EQUIPE_GERENCIAR'), TODOS);
+    const semEquipe = individualAvailability(DONO, d('EQUIPE_GERENCIAR'), TODOS, true);
     expect([...semEquipe.values()].every((m) => m === 'DONO_SEM_PERMISSAO')).toBe(true);
     for (const role of [EstablishmentRole.GERENTE, EstablishmentRole.RECEPCIONISTA, EstablishmentRole.PROFISSIONAL]) {
       for (const accessModel of ['LEGADO', 'INDIVIDUAL'] as const) {
         const tudo = g(...OFERTA_ESPERADA, 'EQUIPE_GERENCIAR');
-        const m = individualAvailability({ role, accessModel }, tudo, TODOS);
+        const m = individualAvailability({ role, accessModel }, tudo, TODOS, true);
         expect([...m.values()].every((motivo) => motivo === 'DONO_SEM_PERMISSAO')).toBe(true);
       }
     }
@@ -238,7 +253,7 @@ describe('somente com autorização (etapa 4)', () => {
   });
 
   it('o que entra em autorização precisa estar disponível para o dono; o que já estava pode ficar', () => {
-    const semCancelar = individualAvailability(DONO, d('VENDAS_CANCELAR'), TODOS);
+    const semCancelar = individualAvailability(DONO, d('VENDAS_CANCELAR'), TODOS, true);
     const tentar = (entram: string[]) =>
       codigo(() =>
         validarConcessoesIndividuais(semCancelar, { withProfessional: false }, [], [], { lista: ['VENDAS_CANCELAR'], entram: entram as never }),
@@ -267,7 +282,7 @@ describe('somente com autorização (etapa 4)', () => {
 });
 
 describe('conferência do conjunto no servidor', () => {
-  const tudo = individualAvailability(DONO, [], TODOS);
+  const tudo = individualAvailability(DONO, [], TODOS, true);
 
   it('aceita um conjunto fechado e disponível', () => {
     expect(codigo(() => validarConcessoesIndividuais(tudo, { withProfessional: false }, ['VENDAS_REGISTRAR', 'VENDAS_RECEBER']))).toBeUndefined();
@@ -306,7 +321,7 @@ describe('conferência do conjunto no servidor', () => {
       'RECURSO_NAO_CONTRATADO',
     );
     expect(codigo(() => validarConcessoesIndividuais(semVendas, { withProfessional: false }, ['VENDAS_REGISTRAR'], []))).toBeUndefined();
-    const restrito = individualAvailability(DONO, d('VENDAS_CANCELAR'), TODOS);
+    const restrito = individualAvailability(DONO, d('VENDAS_CANCELAR'), TODOS, true);
     expect(codigo(() => validarConcessoesIndividuais(restrito, { withProfessional: false }, ['VENDAS_CANCELAR']))).toBe(
       'PERMISSAO_NAO_DISPONIVEL',
     );
@@ -437,5 +452,48 @@ describe('linhas gravadas e versão', () => {
     ]) {
       expect(accessVersion({ ...base, ...outro })).not.toBe(v);
     }
+  });
+});
+
+describe('caixa no catálogo individual (etapa 5)', () => {
+  const caixaDesligado = individualAvailability(DONO, [], TODOS);
+  const caixaLigado = individualAvailability(DONO, [], TODOS, true);
+  const confere = (disp: typeof caixaLigado, conjunto: OfferedPermission[], cashControl: boolean, lista: string[] = []) =>
+    codigo(() => validarConcessoesIndividuais(disp, { withProfessional: false, cashControl }, conjunto, conjunto, { lista: lista as never, entram: lista as never }));
+
+  it('sem o controle de caixa ativo, nada do caixa se concede', () => {
+    expect(indisponiveis(caixaDesligado)).toEqual([
+      'CAIXA_ABRIR:CAIXA_DESATIVADO',
+      'CAIXA_FECHAR:CAIXA_DESATIVADO',
+      'CAIXA_ENTRADA:CAIXA_DESATIVADO',
+      'CAIXA_SANGRIA:CAIXA_DESATIVADO',
+      'CAIXA_SANGRIA_AUTORIZAR:CAIXA_DESATIVADO',
+    ]);
+    expect(confere(caixaDesligado, ['CAIXA_ABRIR'], false)).toBe('PERMISSAO_NAO_DISPONIVEL');
+  });
+
+  it('fechar, entrada e sangria exigem abrir; autorizar sangria exige fazer sangria', () => {
+    expect(confere(caixaLigado, ['CAIXA_FECHAR'], true)).toBe('PERMISSOES_INCOMPLETAS');
+    expect(confere(caixaLigado, ['CAIXA_ABRIR', 'CAIXA_FECHAR', 'CAIXA_ENTRADA', 'CAIXA_SANGRIA'], true)).toBeUndefined();
+    expect(confere(caixaLigado, ['CAIXA_ABRIR', 'CAIXA_SANGRIA_AUTORIZAR'], true)).toBe('PERMISSOES_INCOMPLETAS');
+    expect(confere(caixaLigado, ['CAIXA_ABRIR', 'CAIXA_SANGRIA', 'CAIXA_SANGRIA_AUTORIZAR'], true)).toBeUndefined();
+  });
+
+  it('sangria em somente com autorização exige abrir em GRANTED', () => {
+    expect(confere(caixaLigado, [], true, ['CAIXA_SANGRIA'])).toBe('PERMISSOES_INCOMPLETAS');
+    expect(confere(caixaLigado, ['CAIXA_ABRIR'], true, ['CAIXA_SANGRIA'])).toBeUndefined();
+  });
+
+  it('com o controle ativo, receber e estornar exigem abrir caixa (dependência condicional)', () => {
+    expect(confere(caixaLigado, ['VENDAS_RECEBER'], false)).toBeUndefined();
+    expect(confere(caixaLigado, ['VENDAS_RECEBER'], true)).toBe('PERMISSOES_INCOMPLETAS');
+    expect(confere(caixaLigado, ['VENDAS_RECEBER', 'CAIXA_ABRIR'], true)).toBeUndefined();
+    const agenda: OfferedPermission[] = ['RECEBIMENTOS_REGISTRAR', 'RECEBIMENTOS_VISUALIZAR', 'AGENDA_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR'];
+    expect(confere(caixaLigado, agenda, true)).toBe('PERMISSOES_INCOMPLETAS');
+    expect(confere(caixaLigado, [...agenda, 'CAIXA_ABRIR'], true)).toBeUndefined();
+    // O estorno em somente com autorização também sai do caixa de quem pede.
+    const estorno: OfferedPermission[] = ['VENDAS_VISUALIZAR'];
+    expect(confere(caixaLigado, estorno, true, ['VENDAS_ESTORNAR_RECEBIMENTO'])).toBe('PERMISSOES_INCOMPLETAS');
+    expect(confere(caixaLigado, [...estorno, 'CAIXA_ABRIR'], true, ['VENDAS_ESTORNAR_RECEBIMENTO'])).toBeUndefined();
   });
 });

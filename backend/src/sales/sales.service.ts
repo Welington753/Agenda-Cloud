@@ -116,6 +116,7 @@ import {
   type SaleSummaryView,
   type SaleView,
 } from './sales-views.js';
+import { caixaAbertoOpcional, controleDeCaixa } from '../cash/cash-control.js';
 
 type Politica = (subject: AccessSubject, overrides: readonly PermissionOverrideLike[]) => boolean;
 
@@ -361,6 +362,9 @@ export class SalesService {
         products: precoDiferente.map((i) => ({ productId: i.productId })),
       });
     }
+    // O caixa em que a venda é registrada: o aberto de quem registra, se houver
+    // (registrar não exige caixa; seção 4.3). Travado antes de quem autoriza.
+    const caixa = (await controleDeCaixa(tx, t, false)) ? await caixaAbertoOpcional(tx, t, a.membershipId) : null;
     if (aprovado) await confirmarAutorizadorNaTransacao(tx, contextoDoPreco(t, a.membershipId, userId), aprovado);
     const semSaldo = recusar((i, p) => p.balanceMilli < i.quantityMilli);
     if (semSaldo.length) {
@@ -383,9 +387,9 @@ export class SalesService {
     const saleId = generateId();
     await tx.query(
       `INSERT INTO sales (id, tenant_id, consumer_id, total_cents, recorded_by_user_id, recorded_at, request_key, request_fingerprint,
-                          price_approved_by_user_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [saleId, t, dto.consumerId, total, userId, now, dto.requestKey, impressao, aprovado?.userId ?? null],
+                          price_approved_by_user_id, cash_session_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [saleId, t, dto.consumerId, total, userId, now, dto.requestKey, impressao, aprovado?.userId ?? null, caixa],
     );
     const baixas: string[] = [];
     for (const l of linhas) {

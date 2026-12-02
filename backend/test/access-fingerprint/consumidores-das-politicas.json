@@ -65,6 +65,7 @@
   "common/access-evaluation.ts#trimsResponseFields"
  ],
  "approvals/approval-rules.ts": [
+  "cash/cash-access.ts#canWithdrawCash",
   "common/access-evaluation.ts#AccessSubject",
   "common/approval-access.ts#needsApproval",
   "payments/payment-access.ts#canRefundPayments",
@@ -104,6 +105,46 @@
  "availability/availability.service.ts": [
   "availability/availability-access.ts#canSeeAvailabilityPrices",
   "availability/availability-access.ts#canViewAvailability"
+ ],
+ "cash/cash-access.ts": [
+  "common/access-evaluation.ts#AccessSubject"
+ ],
+ "cash/cash-activation.service.ts": [
+  "cash/cash-access.ts#canOpenCash",
+  "cash/cash-access.ts#isCashOwner",
+  "common/access-evaluation.ts#accessSubject",
+  "common/approval-access.ts#needsApproval",
+  "payments/payment-access.ts#canRecordPayments",
+  "payments/payment-access.ts#canRefundPayments",
+  "sales/sales-access.ts#canReceiveSales",
+  "sales/sales-access.ts#canRefundSalePayments",
+  "team/individual-team-access.ts#individualApprovalFromRows",
+  "team/individual-team-access.ts#individualAvailability",
+  "team/individual-team-access.ts#individualGrantedFromRows",
+  "team/individual-team-access.ts#legacyAccessAsIndividual",
+  "team/individual-team-access.ts#ordenarAutorizacoes",
+  "team/individual-team-access.ts#ordenarOferta",
+  "team/individual-team-access.ts#validarConcessoesIndividuais"
+ ],
+ "cash/cash-areas.ts": [
+  "cash/cash-access.ts#canAddCash",
+  "cash/cash-access.ts#canCloseCash",
+  "cash/cash-access.ts#canOpenCash",
+  "cash/cash-access.ts#canWithdrawCash",
+  "cash/cash-access.ts#isCashOwner",
+  "common/access-evaluation.ts#AccessSubject",
+  "common/approval-access.ts#actionMode"
+ ],
+ "cash/cash.service.ts": [
+  "cash/cash-access.ts#canAddCash",
+  "cash/cash-access.ts#canCloseCash",
+  "cash/cash-access.ts#canOpenCash",
+  "cash/cash-access.ts#canUseOwnCash",
+  "cash/cash-access.ts#canWithdrawCash",
+  "cash/cash-access.ts#isCashOwner",
+  "common/access-evaluation.ts#AccessSubject",
+  "common/approval-access.ts#actionMode",
+  "common/approval-access.ts#needsApproval"
  ],
  "commissions/commission-access.ts": [
   "common/access-evaluation.ts#accessAllows",
@@ -264,6 +305,8 @@
  "team/individual-team-access.ts": [
   "appointments/appointment-access.ts#canManageAppointmentStatus",
   "appointments/appointment-access.ts#canViewAppointments",
+  "cash/cash-access.ts#canCash",
+  "cash/cash-access.ts#isCashOperation",
   "commissions/commission-access.ts#canViewCommissions",
   "common/access-evaluation.ts#accessCan",
   "common/access-evaluation.ts#accessCanOwn",
@@ -333,6 +376,8 @@
   "team/individual-team-access.ts#individualApprovalFromRows",
   "team/individual-team-access.ts#individualGrantedFromRows",
   "team/individual-team-access.ts#individualMeta",
-  "team/individual-team-access.ts#legacyAccessAsIndividual"
+  "team/individual-team-access.ts#isCashOffer",
+  "team/individual-team-access.ts#legacyAccessAsIndividual",
+  "team/individual-team-access.ts#notYetAvailable"
  ]
 }

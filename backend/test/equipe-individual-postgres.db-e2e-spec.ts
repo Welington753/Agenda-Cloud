@@ -341,7 +341,9 @@ describe.skipIf(!url)('Equipe e acessos do dono: permissões individuais pelos s
     }
     // O corpo é estrito: só códigos do catálogo, sem papel nem modelo.
     const base = { requestKey: novaChave(), name: 'Xis', username: `${marca}.x`, password: SENHA, jobTitle: null, professionalId: null };
-    for (const fora of ['ESTOQUE_GERENCIAR', 'CAIXA_ABRIR', 'EQUIPE_GERENCIAR', 'COMISSOES_VISUALIZAR', 'CONFIGURACOES_GERENCIAR']) {
+    // O caixa é do catálogo, mas sem o controle de caixa ativo o servidor recusa.
+    expect(await codigoDe(criar(est, { username: `${marca}.caixa`, granted: ['CAIXA_ABRIR'] }))).toBe('PERMISSAO_NAO_DISPONIVEL');
+    for (const fora of ['ESTOQUE_GERENCIAR', 'EQUIPE_GERENCIAR', 'COMISSOES_VISUALIZAR', 'CONFIGURACOES_GERENCIAR']) {
       expect(individualAccountSchema.safeParse({ ...base, granted: [fora] }).success).toBe(false);
     }
     expect(individualAccountSchema.safeParse({ ...base, granted: [], role: 'DONO' }).success).toBe(false);

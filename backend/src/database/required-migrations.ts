@@ -45,6 +45,8 @@ import { SalesModule1794614400000 } from '../migrations/1794614400000-SalesModul
 import { PermissionModelEnumValues1794700800000 } from '../migrations/1794700800000-PermissionModelEnumValues.js';
 import { PermissionAccessModel1794787200000 } from '../migrations/1794787200000-PermissionAccessModel.js';
 import { ApprovalColumns1794873600000 } from '../migrations/1794873600000-ApprovalColumns.js';
+import { CashEnumValues1794960000000 } from '../migrations/1794960000000-CashEnumValues.js';
+import { CashSessions1795046400000 } from '../migrations/1795046400000-CashSessions.js';
 
 const MIGRATION_CLASSES = [
   InitialSchema1788782400000,
@@ -78,6 +80,8 @@ const MIGRATION_CLASSES = [
   PermissionModelEnumValues1794700800000,
   PermissionAccessModel1794787200000,
   ApprovalColumns1794873600000,
+  CashEnumValues1794960000000,
+  CashSessions1795046400000,
 ] as const;
 
 /** Nomes exigidos, na ordem de aplicação. Mesma regra do TypeORM para o nome

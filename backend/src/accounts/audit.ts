@@ -69,7 +69,13 @@ export type AdminAuditAction =
   | 'SALE_RECORDED'
   | 'SALE_CANCELLED'
   | 'SALE_PAYMENT_RECORDED'
-  | 'SALE_PAYMENT_REFUNDED';
+  | 'SALE_PAYMENT_REFUNDED'
+  // Caixa (migration CashEnumValues1794960000000).
+  | 'CASH_SESSION_OPENED'
+  | 'CASH_SESSION_CLOSED'
+  | 'CASH_MOVEMENT_RECORDED'
+  | 'CASH_CONTROL_ENABLED'
+  | 'CASH_CONTROL_DISABLED';
 
 export interface AuditEntry {
   action: AdminAuditAction;

@@ -43,6 +43,13 @@ export function rotaDaVenda(id: string): string {
   return `${ROTA_VENDAS}/${encodeURIComponent(id)}`;
 }
 
+/** Caixa (etapa 5; docs/plans/permissoes-individuais.md, seção 4, e o layout
+ * de docs/plans/pdv-balcao.md, seção 9). "Meu caixa": o próprio caixa de quem
+ * opera; "Caixas": abertos e fechados, só o dono. Só aparecem com o controle
+ * de caixa ativo (Caixas também com histórico). */
+export const ROTA_MEU_CAIXA = "/conta/caixa";
+export const ROTA_CAIXAS = "/conta/caixas";
+
 /** Estoque (adicional ESTOQUE; dono e gerente com a concessão). */
 export const ROTA_ESTOQUE = "/conta/estoque";
 export const ROTA_ESTOQUE_PRODUTOS = `${ROTA_ESTOQUE}/produtos`;
@@ -58,6 +65,9 @@ export const ROTA_EQUIPE = `${ROTA_CONFIGURACOES}/equipe`;
 export const ROTA_NOTIFICACOES = `${ROTA_CONFIGURACOES}/notificacoes`;
 export const ROTA_APARENCIA = `${ROTA_CONFIGURACOES}/aparencia`;
 export const ROTA_PERFIL = `${ROTA_CONFIGURACOES}/perfil`;
+/** Ativação do controle de caixa (só o dono; só quando a plataforma libera
+ * ou o controle já está ativo). */
+export const ROTA_CONFIG_CAIXA = `${ROTA_CONFIGURACOES}/caixa`;
 
 /** Uma regra geral de comissão para vários profissionais de uma vez (dono). */
 export const ROTA_COMISSAO_EM_MASSA = `${ROTA_PROFISSIONAIS}/comissao-em-massa`;
@@ -95,6 +105,8 @@ export interface SecaoDeConfiguracoes {
   descricao: string;
   alcance: AlcanceDaSecao;
   grupo: GrupoDaSecao;
+  /** Só aparece com esta área da sessão (calculada no servidor). */
+  area?: string;
 }
 
 /** Seções na ordem da tela, já na ordem dos grupos. Só o que NÃO tem entrada
@@ -124,6 +136,14 @@ export const SECOES_CONFIGURACOES: readonly SecaoDeConfiguracoes[] = [
     grupo: "financeiro",
   },
   {
+    href: ROTA_CONFIG_CAIXA,
+    rotulo: "Controle de caixa",
+    descricao: "Ativa o caixa por pessoa: quem opera caixa e quem deixa de receber.",
+    alcance: "estabelecimento",
+    grupo: "financeiro",
+    area: "CAIXA_CONTROLE",
+  },
+  {
     href: ROTA_APARENCIA,
     rotulo: "Aparência",
     descricao: "Claro, escuro ou seguir o aparelho.",
@@ -140,9 +160,9 @@ export const SECOES_CONFIGURACOES: readonly SecaoDeConfiguracoes[] = [
 ];
 
 /** Seções que esta pessoa usa: o dono vê todas; os demais, só as pessoais. */
-export function secoesDisponiveis(ehDonoComEstabelecimento: boolean): readonly SecaoDeConfiguracoes[] {
+export function secoesDisponiveis(ehDonoComEstabelecimento: boolean, areas: readonly string[] = []): readonly SecaoDeConfiguracoes[] {
   return ehDonoComEstabelecimento
-    ? SECOES_CONFIGURACOES
+    ? SECOES_CONFIGURACOES.filter((secao) => !secao.area || areas.includes(secao.area))
     : SECOES_CONFIGURACOES.filter((secao) => secao.alcance === "pessoal");
 }
 
@@ -171,7 +191,7 @@ export const AREAS_SOB_CONFIGURACOES: readonly string[] = [ROTA_SERVICOS, ROTA_P
 /** Páginas sob `/conta/configuracoes` que só o dono com estabelecimento
  * usa. Recebimentos fica de fora: tem endereço próprio e também serve ao
  * gerente com a área concedida. */
-const SO_DO_DONO_SOB_CONFIGURACOES: readonly string[] = [ROTA_CONFIG_ESTABELECIMENTO, ROTA_NOTIFICACOES];
+const SO_DO_DONO_SOB_CONFIGURACOES: readonly string[] = [ROTA_CONFIG_ESTABELECIMENTO, ROTA_NOTIFICACOES, ROTA_CONFIG_CAIXA];
 
 const dentroDe = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
 

@@ -63,12 +63,13 @@ import {
 import { expireStaleStaffInvites, isOperational, lockTenantForSeats, seatLimitMessage, staffSeatUsage } from './seats.js';
 import { lockStaffMembership, profissionalLivre, type StaffMembershipRow } from './staff-membership.js';
 import { resolveTeamManager } from './team-authorization.js';
+import { controleDeCaixa } from '../cash/cash-control.js';
 import type { IndividualAccessChangeDto, IndividualAccountDto, IndividualConversionDto } from './team.dto.js';
 
 const conflito = (code: string, message: string) => new ConflictException({ code, message });
 
 /** Papel interno de todo vínculo individual (seção 2.1). */
-const PAPEL_INTERNO = 'GERENTE';
+export const PAPEL_INTERNO = 'GERENTE';
 
 export interface IndividualAccountCreated {
   /** `false`: o mesmo formulário já tinha criado este acesso. */
@@ -129,7 +130,10 @@ export class IndividualAccessService {
         if (vagas.used >= vagas.limit) throw conflito('LIMITE_DO_PLANO', seatLimitMessage(vagas));
         const concedidas = ordenarOferta(dto.granted);
         const comAutorizacao = ordenarAutorizacoes(dto.approval ?? []);
-        validarConcessoesIndividuais(gestor.individualAvailability, { withProfessional: !!profissional }, concedidas, concedidas, {
+        // O estabelecimento já está travado (vagas): o estado do caixa relido
+        // aqui é o que vale contra uma ativação simultânea.
+        const caixaAtivo = await controleDeCaixa(manager, tenant.id, false);
+        validarConcessoesIndividuais(gestor.individualAvailability, { withProfessional: !!profissional, cashControl: caixaAtivo }, concedidas, concedidas, {
           lista: comAutorizacao,
           entram: comAutorizacao,
         });
@@ -152,7 +156,7 @@ export class IndividualAccessService {
            VALUES ($1, $2, $3, $4::establishment_role, $5, 'ACTIVE', $6, $6, 'INDIVIDUAL', $7)`,
           [membershipId, userId, tenant.id, PAPEL_INTERNO, profissional?.id ?? null, now, dto.jobTitle],
         );
-        await this.gravarLinhas(manager, tenant.id, membershipId, [], concedidas, comAutorizacao);
+        await gravarLinhasIndividuais(manager, tenant.id, membershipId, [], concedidas, comAutorizacao);
         await manager.query(
           `INSERT INTO staff_account_requests (actor_user_id, request_key, tenant_id, membership_id, user_id, created_at)
            VALUES ($1, $2, $3, $4, $5, $6)`,
@@ -239,7 +243,8 @@ export class IndividualAccessService {
         const autorizacaoAtual = individualApprovalFromRows(vinculo.overrides);
         const comAutorizacao = ordenarAutorizacoes(dto.approval ?? []);
         const entramComAutorizacao = comAutorizacao.filter((a) => !autorizacaoAtual.includes(a) && !atuais.includes(a));
-        validarConcessoesIndividuais(gestor.individualAvailability, { withProfessional: !!dto.professionalId }, novas, entram, {
+        const caixaAtivo = await controleDeCaixa(manager, tenant.id, false);
+        validarConcessoesIndividuais(gestor.individualAvailability, { withProfessional: !!dto.professionalId, cashControl: caixaAtivo }, novas, entram, {
           lista: comAutorizacao,
           entram: entramComAutorizacao,
         });
@@ -253,7 +258,7 @@ export class IndividualAccessService {
             gestor.tenantId,
           ]);
         }
-        const { mudou } = await this.gravarLinhas(manager, gestor.tenantId, vinculo.id, vinculo.overrides, novas, comAutorizacao);
+        const { mudou } = await gravarLinhasIndividuais(manager, gestor.tenantId, vinculo.id, vinculo.overrides, novas, comAutorizacao);
         const saem = atuais.filter((p) => !novas.includes(p));
         const mudouAutorizacao =
           comAutorizacao.length !== autorizacaoAtual.length || comAutorizacao.some((a) => !autorizacaoAtual.includes(a));
@@ -325,7 +330,10 @@ export class IndividualAccessService {
       const novas = ordenarOferta(dto.granted);
       const entram = novas.filter((p) => !atuais.includes(p));
       const saem = atuais.filter((p) => !novas.includes(p));
-      validarConcessoesIndividuais(gestor.individualAvailability, { withProfessional: !!vinculo.professional_id }, novas, entram);
+      // A conversão não trava o estabelecimento pelas vagas: lê o caixa com
+      // FOR SHARE, contra uma ativação simultânea (FOR UPDATE).
+      const caixaAtivo = await controleDeCaixa(manager, gestor.tenantId);
+      validarConcessoesIndividuais(gestor.individualAvailability, { withProfessional: !!vinculo.professional_id, cashControl: caixaAtivo }, novas, entram);
 
       await manager.query(
         `UPDATE memberships SET role = $2::establishment_role, access_model = 'INDIVIDUAL', job_title = $3,
@@ -333,7 +341,7 @@ export class IndividualAccessService {
           WHERE id = $1 AND tenant_id = $5`,
         [vinculo.id, PAPEL_INTERNO, dto.jobTitle, now, gestor.tenantId],
       );
-      await this.gravarLinhas(manager, gestor.tenantId, vinculo.id, vinculo.overrides, novas);
+      await gravarLinhasIndividuais(manager, gestor.tenantId, vinculo.id, vinculo.overrides, novas);
       const actor = await loadActor(manager, actorId);
       await recordAudit(
         manager,
@@ -358,44 +366,6 @@ export class IndividualAccessService {
     });
   }
 
-  /** Deixa as linhas de ajuste do vínculo exatamente iguais a
-   * `storedGrantsFor(conjunto)` em `GRANTED` e às ações escolhidas em
-   * `APPROVAL`: apaga o resto (inclusive `DENIED` e os `GRANTED` que o
-   * papel antigo ignorava) e acrescenta o que falta. Uma ação que muda de
-   * nível sai e entra de novo (a linha é única por permissão). */
-  private async gravarLinhas(
-    manager: EntityManager,
-    tenantId: string,
-    membershipId: string,
-    gravadas: readonly { permission: string; mode: string }[],
-    conjunto: readonly OfferedPermission[],
-    comAutorizacao: readonly ApprovableAction[] = [],
-  ): Promise<{ mudou: boolean }> {
-    const alvo = new Map<string, string>([
-      ...storedGrantsFor(conjunto).map((p) => [p, 'GRANTED'] as const),
-      ...comAutorizacao.map((a) => [a, 'APPROVAL'] as const),
-    ]);
-    const fica = (o: { permission: string; mode: string }) => alvo.get(o.permission) === o.mode;
-    const ficam = new Set(gravadas.filter(fica).map((o) => o.permission));
-    const sair = gravadas.filter((o) => !fica(o)).map((o) => o.permission);
-    const entrar = [...alvo.keys()].filter((p) => !ficam.has(p));
-    if (sair.length) {
-      await manager.query(
-        `DELETE FROM membership_permission_overrides
-          WHERE tenant_id = $1 AND membership_id = $2 AND permission::text = ANY($3)`,
-        [tenantId, membershipId, sair],
-      );
-    }
-    for (const permission of entrar) {
-      await manager.query(
-        `INSERT INTO membership_permission_overrides (id, tenant_id, membership_id, permission, mode)
-         VALUES ($1, $2, $3, $4::permission, $5::permission_mode)`,
-        [generateId(), tenantId, membershipId, permission, alvo.get(permission)],
-      );
-    }
-    return { mudou: sair.length > 0 || entrar.length > 0 };
-  }
-
   private async replay(actorId: string, requestKey: string): Promise<IndividualAccountCreated | null> {
     const [linha] = linhasDe<{ membership_id: string; user_id: string; username: string }>(
       await this.dataSource.manager.query(
@@ -408,4 +378,42 @@ export class IndividualAccessService {
     if (!linha) return null;
     return { created: false, membershipId: linha.membership_id, userId: linha.user_id, username: linha.username };
   }
+}
+
+/** Deixa as linhas de ajuste do vínculo exatamente iguais a
+ * `storedGrantsFor(conjunto)` em `GRANTED` e às ações escolhidas em
+ * `APPROVAL`: apaga o resto (inclusive `DENIED` e os `GRANTED` que o
+ * papel antigo ignorava) e acrescenta o que falta. Uma ação que muda de
+ * nível sai e entra de novo (a linha é única por permissão). */
+export async function gravarLinhasIndividuais(
+  manager: EntityManager,
+  tenantId: string,
+  membershipId: string,
+  gravadas: readonly { permission: string; mode: string }[],
+  conjunto: readonly OfferedPermission[],
+  comAutorizacao: readonly ApprovableAction[] = [],
+): Promise<{ mudou: boolean }> {
+  const alvo = new Map<string, string>([
+    ...storedGrantsFor(conjunto).map((p) => [p, 'GRANTED'] as const),
+    ...comAutorizacao.map((a) => [a, 'APPROVAL'] as const),
+  ]);
+  const fica = (o: { permission: string; mode: string }) => alvo.get(o.permission) === o.mode;
+  const ficam = new Set(gravadas.filter(fica).map((o) => o.permission));
+  const sair = gravadas.filter((o) => !fica(o)).map((o) => o.permission);
+  const entrar = [...alvo.keys()].filter((p) => !ficam.has(p));
+  if (sair.length) {
+    await manager.query(
+      `DELETE FROM membership_permission_overrides
+        WHERE tenant_id = $1 AND membership_id = $2 AND permission::text = ANY($3)`,
+      [tenantId, membershipId, sair],
+    );
+  }
+  for (const permission of entrar) {
+    await manager.query(
+      `INSERT INTO membership_permission_overrides (id, tenant_id, membership_id, permission, mode)
+       VALUES ($1, $2, $3, $4::permission, $5::permission_mode)`,
+      [generateId(), tenantId, membershipId, permission, alvo.get(permission)],
+    );
+  }
+  return { mudou: sair.length > 0 || entrar.length > 0 };
 }

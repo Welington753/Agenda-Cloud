@@ -9,7 +9,8 @@
 // devolve o mesmo registro, nunca um segundo.
 import { useRef, useState, type FormEvent } from "react";
 import { Botao } from "@/components/ui/button";
-import { acaoAdministrativa, mensagemDoResultado, novaChaveDeFormulario } from "@/lib/administracao/api-contas";
+import { acaoAdministrativa, novaChaveDeFormulario } from "@/lib/administracao/api-contas";
+import { mensagemDeRecebimento } from "@/lib/caixa/caixa";
 import {
   FORMAS_DE_PAGAMENTO,
   MAIOR_VALOR_EM_CENTAVOS,
@@ -86,7 +87,7 @@ export function RegistrarRecebimento({
     } else if (r.tipo === "rede") {
       setIncerto(true);
     } else {
-      setErro(r.tipo === "ok" ? "Resposta inesperada do servidor. Atualize antes de repetir." : mensagemDoResultado(r));
+      setErro(r.tipo === "ok" ? "Resposta inesperada do servidor. Atualize antes de repetir." : mensagemDeRecebimento(r));
     }
   }
 

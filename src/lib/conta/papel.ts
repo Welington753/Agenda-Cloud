@@ -29,6 +29,7 @@ import {
   ROTA_SERVICOS,
   ROTA_SOLICITACOES,
   ROTA_VENDAS,
+  ROTA_MEU_CAIXA,
   emSecaoDoEstabelecimento,
 } from "./rotas";
 
@@ -85,7 +86,18 @@ export type AreaDoEstabelecimento =
   | "VENDAS_ALTERAR_PRECO_COM_AUTORIZACAO"
   | "VENDAS_CANCELAR_COM_AUTORIZACAO"
   | "VENDAS_ESTORNAR_RECEBIMENTO_COM_AUTORIZACAO"
-  | "RECEBIMENTOS_ESTORNAR_COM_AUTORIZACAO";
+  | "RECEBIMENTOS_ESTORNAR_COM_AUTORIZACAO"
+  // Caixa (etapa 5; backend/src/cash/cash-areas.ts). Só com o controle de
+  // caixa ativo no estabelecimento, exceto Caixas (histórico, só o dono) e a
+  // tela de ativação (só o dono, quando a plataforma libera).
+  | "CAIXA_ATIVO"
+  | "CAIXA_MEU"
+  | "CAIXA_FECHAR"
+  | "CAIXA_ENTRADA"
+  | "CAIXA_SANGRIA"
+  | "CAIXA_SANGRIA_COM_AUTORIZACAO"
+  | "CAIXAS_VER"
+  | "CAIXA_CONTROLE";
 
 /** Áreas que abrem `/conta/vendas`: a nova venda (com o adicional) ou a
  * manutenção das vendas já registradas (mesmo depois de retirado). */
@@ -122,6 +134,9 @@ const PAGINAS_DO_GERENTE: readonly { href: string; areas: readonly AreaDoEstabel
   // Nova venda, as próprias operações ou a consulta geral: a página mostra
   // só as abas das áreas concedidas.
   { href: ROTA_VENDAS, areas: AREAS_DE_VENDAS },
+  // O próprio caixa (etapa 5). Caixas é só do dono: o gerente que abre o
+  // endereço vai para o começo dele.
+  { href: ROTA_MEU_CAIXA, areas: ["CAIXA_MEU"] },
   { href: ROTA_RECEBIMENTOS, areas: ["RECEBIMENTOS_VER"] },
   { href: ROTA_SERVICOS, areas: ["SERVICOS_VER"] },
   { href: ROTA_PROFISSIONAIS, areas: ["PROFISSIONAIS_VER"] },
@@ -136,6 +151,7 @@ const ORDEM_DE_INICIO_DO_GERENTE = [
   ROTA_MINHA_AGENDA,
   ROTA_CLIENTES,
   ROTA_VENDAS,
+  ROTA_MEU_CAIXA,
   ROTA_RECEBIMENTOS,
   ROTA_SERVICOS,
   ROTA_PROFISSIONAIS,

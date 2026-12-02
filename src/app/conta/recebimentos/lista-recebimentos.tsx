@@ -13,7 +13,8 @@ import { Badge } from "@/components/ui/badge-base";
 import { Botao } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { useAcaoSensivel } from "@/components/administracao/reautenticacao";
-import { acaoAdministrativa, mensagemDoResultado } from "@/lib/administracao/api-contas";
+import { acaoAdministrativa } from "@/lib/administracao/api-contas";
+import { mensagemDeRecebimento } from "@/lib/caixa/caixa";
 import { ROTULO_FORMA, caminhoRecebimentos, type Recebimento } from "@/lib/api/recebimentos-api";
 import { formatarMoeda } from "@/lib/format";
 import { dataCurta } from "@/lib/conta/inicio";
@@ -67,7 +68,7 @@ export function ListaRecebimentos({
           ? "Não foi possível confirmar o estorno. Atualize a lista antes de repetir."
           : comAutorizacao
             ? mensagemDaAutorizacao(r)
-            : mensagemDoResultado(r),
+            : mensagemDeRecebimento(r),
       );
     }
   }

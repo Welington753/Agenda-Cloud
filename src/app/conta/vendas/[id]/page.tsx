@@ -193,12 +193,19 @@ function Detalhe() {
                 </p>
                 <p className="text-ink-soft">
                   Recebido em {dataCurta(p.receivedOn)} · registrado por {p.recordedBy.name}
+                  {p.cashSession && ` · caixa nº ${p.cashSession.number}`}
                 </p>
+                {p.tenderedCents !== undefined && p.changeCents !== undefined && (
+                  <p className="text-ink-soft tabular-nums" data-testid="entregue-e-troco">
+                    Entregue {formatarMoeda(p.tenderedCents)} · troco {formatarMoeda(p.changeCents)}
+                  </p>
+                )}
                 {p.notes && <p className="break-words text-ink-soft">{p.notes}</p>}
                 {p.refund && (
                   <p className="break-words text-ink-soft">
                     Estornado em {dataCurta(p.refund.refundedOn)} por {p.refund.refundedBy.name}: {p.refund.reason}
                     {p.refund.approvedBy && `. Autorizado por ${p.refund.approvedBy.name}.`}
+                    {p.refund.cashSession && ` Saiu do caixa nº ${p.refund.cashSession.number}.`}
                   </p>
                 )}
               </li>

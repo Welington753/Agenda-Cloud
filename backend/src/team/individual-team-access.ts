@@ -70,11 +70,18 @@ import {
   type AuthorizePermission,
 } from '../common/approval-access.js';
 import { REGRAS_DAS_ACOES } from '../approvals/approval-rules.js';
+import { CASH_OPERATIONS, CASH_REQUIRES, canCash, isCashOperation, type CashOperation } from '../cash/cash-access.js';
 import { POLITICA_DO_DONO, STAFF_PERMISSION_LABELS, canManageTeam, type PoliticaDoDono } from './staff-access.js';
 
 /** Tudo o que a tela do dono oferece, na ordem em que aparece. */
-export const INDIVIDUAL_OFFER = [OWN_AGENDA_PERMISSION, ...STAFF_PERMISSIONS, ...INDIVIDUAL_GRANTS, ...AUTHORIZE_PERMISSIONS] as const;
-export type OfferedPermission = OwnAgendaPermission | StaffPermission | IndividualGrant | AuthorizePermission;
+export const INDIVIDUAL_OFFER = [OWN_AGENDA_PERMISSION, ...STAFF_PERMISSIONS, ...INDIVIDUAL_GRANTS, ...CASH_OPERATIONS, ...AUTHORIZE_PERMISSIONS] as const;
+export type OfferedPermission = OwnAgendaPermission | StaffPermission | IndividualGrant | CashOperation | AuthorizePermission;
+
+/** Itens do caixa (as operações e autorizar sangria): só se oferecem com o
+ * controle de caixa ativo no estabelecimento (seção 4.1). */
+export function isCashOffer(p: string): boolean {
+  return isCashOperation(p) || p === AUTHORIZE_PERMISSION.CAIXA_SANGRIA;
+}
 
 /** As ações que a tela oferece em "somente com autorização". */
 export const APPROVAL_OFFER: readonly ApprovableAction[] = APPROVABLE_ACTIONS;
@@ -83,11 +90,12 @@ export function isOfferedPermission(valor: string): valor is OfferedPermission {
   return (INDIVIDUAL_OFFER as readonly string[]).includes(valor);
 }
 
-export type IndividualArea = 'AGENDA_PROPRIA' | ManagerArea;
+export type IndividualArea = 'AGENDA_PROPRIA' | ManagerArea | 'CAIXA';
 
 export const INDIVIDUAL_AREA_LABELS: Readonly<Record<IndividualArea, string>> = {
   AGENDA_PROPRIA: 'Própria agenda',
   ...MANAGER_AREA_LABELS,
+  CAIXA: 'Caixa',
 };
 
 interface Meta {
@@ -166,6 +174,34 @@ const META_DO_MODELO_NOVO: Readonly<Partial<Record<IndividualGrant, Omit<Meta, '
   },
 };
 
+/** O próprio caixa (seção 4). Só aparecem depois que o dono ativa o controle
+ * de caixa no estabelecimento. */
+const META_CAIXA: Readonly<Record<CashOperation, Meta>> = {
+  CAIXA_ABRIR: {
+    area: 'CAIXA',
+    label: 'Abrir o próprio caixa',
+    detail:
+      'Abre um caixa em nome desta pessoa, com valor inicial opcional, e recebe nele. Cada pessoa só abre e opera o próprio caixa. Sem fechar, depende do dono para encerrar.',
+    suggests: ['CAIXA_FECHAR'],
+  },
+  CAIXA_FECHAR: {
+    area: 'CAIXA',
+    label: 'Fechar o próprio caixa',
+    detail:
+      'Confere o dinheiro contado e encerra o próprio caixa. Depois de fechado, só o dono consulta o resumo e as movimentações.',
+  },
+  CAIXA_ENTRADA: {
+    area: 'CAIXA',
+    label: 'Registrar entrada de dinheiro',
+    detail: 'Registra dinheiro colocado na gaveta do próprio caixa, por exemplo para troco. Não é venda.',
+  },
+  CAIXA_SANGRIA: {
+    area: 'CAIXA',
+    label: 'Fazer sangria',
+    detail: 'Registra dinheiro retirado da gaveta do próprio caixa, por exemplo para o cofre. Nunca maior que o dinheiro esperado na gaveta.',
+  },
+};
+
 /** As permissões de autorizar (seção 3.2): só para pedidos de OUTRA pessoa. */
 const META_AUTORIZAR: Readonly<Record<AuthorizePermission, Meta>> = {
   VENDAS_ALTERAR_PRECO_AUTORIZAR: {
@@ -186,6 +222,12 @@ const META_AUTORIZAR: Readonly<Record<AuthorizePermission, Meta>> = {
     detail:
       'Confirma, com a própria senha, o estorno pedido por outra pessoa que tem "Estornar recebimentos de vendas" somente com autorização. Nunca o próprio.',
   },
+  CAIXA_SANGRIA_AUTORIZAR: {
+    area: 'CAIXA',
+    label: 'Autorizar sangrias',
+    detail:
+      'Confirma, com a própria senha, a sangria de outra pessoa que tem "Fazer sangria" somente com autorização. O dinheiro sai do caixa de quem pediu. Nunca a própria.',
+  },
   RECEBIMENTOS_ESTORNAR_AUTORIZAR: {
     area: 'RECEBIMENTOS',
     label: 'Autorizar estornos de recebimentos de atendimentos',
@@ -197,6 +239,7 @@ const META_AUTORIZAR: Readonly<Record<AuthorizePermission, Meta>> = {
 export function individualMeta(p: OfferedPermission): Meta {
   if (p === OWN_AGENDA_PERMISSION || isStaffPermission(p)) return META_PROPRIA[p];
   if (isAuthorizePermission(p)) return META_AUTORIZAR[p];
+  if (isCashOperation(p)) return META_CAIXA[p];
   const proprio = META_DO_MODELO_NOVO[p];
   if (proprio) return { area: areaDe(p), ...proprio };
   const gerente = MANAGER_PERMISSION_META[p as keyof typeof MANAGER_PERMISSION_META];
@@ -222,6 +265,20 @@ export const OFFER_REQUIRES: Readonly<Record<OfferedPermission, readonly Offered
   VENDAS_CANCELAR_AUTORIZAR: ['VENDAS_CANCELAR', 'VENDAS_VISUALIZAR'],
   VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR: ['VENDAS_ESTORNAR_RECEBIMENTO', 'VENDAS_VISUALIZAR'],
   RECEBIMENTOS_ESTORNAR_AUTORIZAR: ['RECEBIMENTOS_ESTORNAR', 'RECEBIMENTOS_VISUALIZAR', 'AGENDA_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR'],
+  ...CASH_REQUIRES,
+  CAIXA_SANGRIA_AUTORIZAR: ['CAIXA_SANGRIA', 'CAIXA_ABRIR'],
+};
+
+/** Dependência técnica CONDICIONAL (seção 2.3, `CASH_CONTROL_REQUIRES`): só com
+ * o controle de caixa ativo. Receber e estornar entram no caixa aberto de quem
+ * executa, então exigem abrir caixa; vale também para a ação em "somente com
+ * autorização", porque o estorno autorizado sai do caixa de quem pediu. */
+export const CASH_CONTROL_REQUIRES: Readonly<Partial<Record<OfferedPermission, readonly OfferedPermission[]>>> = {
+  VENDAS_RECEBER: ['CAIXA_ABRIR'],
+  VENDAS_RECEBER_OUTRAS: ['CAIXA_ABRIR'],
+  VENDAS_ESTORNAR_RECEBIMENTO: ['CAIXA_ABRIR'],
+  RECEBIMENTOS_REGISTRAR: ['CAIXA_ABRIR'],
+  RECEBIMENTOS_ESTORNAR: ['CAIXA_ABRIR'],
 };
 
 /** Itens que só valem com um profissional da Agenda ligado ao acesso. */
@@ -233,6 +290,8 @@ export function offerFeature(p: OfferedPermission): FeatureKey | null {
   if (p === 'COMISSOES_PROPRIAS_VISUALIZAR') return FeatureKey.COMISSOES;
   if (p.startsWith('ESTOQUE_')) return FeatureKey.ESTOQUE;
   if (p.startsWith('VENDAS_')) return FeatureKey.VENDAS;
+  // O caixa faz parte do adicional Vendas (seção 2.2).
+  if (isCashOffer(p)) return FeatureKey.VENDAS;
   return null;
 }
 
@@ -243,6 +302,7 @@ function politicaDoDono(p: OfferedPermission): PoliticaDoDono {
   if (p === 'COMISSOES_PROPRIAS_VISUALIZAR') return canViewCommissions;
   if (isStaffPermission(p)) return canManageAppointmentStatus;
   if (p === 'VENDAS_RECEBER_OUTRAS') return canReceiveOthersSales;
+  if (isCashOperation(p)) return (s, o) => canCash(s, o, p);
   if (isAuthorizePermission(p)) {
     // O dono concede autorizar só o que ele mesmo autoriza (sem restrição na
     // ação, nas dependências nem no `*_AUTORIZAR`).
@@ -256,7 +316,9 @@ function politicaDoDono(p: OfferedPermission): PoliticaDoDono {
 }
 
 /** Por que um item não pode ser concedido agora por este dono. */
-export type UnavailableReason = 'ADICIONAL' | 'DONO_SEM_PERMISSAO';
+/** `CAIXA_DESATIVADO`: item do caixa num estabelecimento sem o controle de
+ * caixa ativo (a tela nem o mostra). */
+export type UnavailableReason = 'ADICIONAL' | 'DONO_SEM_PERMISSAO' | 'CAIXA_DESATIVADO';
 
 /** O que ESTE dono pode conceder: `null` quando pode; senão o motivo. Sem a
  * gestão da equipe, nada. O profissional ligado é do acesso, não do dono:
@@ -265,6 +327,7 @@ export function individualAvailability(
   subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[],
   contratados: ReadonlySet<FeatureKey>,
+  caixaAtivo = false,
 ): ReadonlyMap<OfferedPermission, UnavailableReason | null> {
   const gerencia = canManageTeam(subject, overrides);
   return new Map(
@@ -272,6 +335,7 @@ export function individualAvailability(
       const recurso = offerFeature(p);
       if (recurso && !contratados.has(recurso)) return [p, 'ADICIONAL'];
       if (!gerencia || !politicaDoDono(p)(subject, overrides)) return [p, 'DONO_SEM_PERMISSAO'];
+      if (isCashOffer(p) && !caixaAtivo) return [p, 'CAIXA_DESATIVADO'];
       return [p, null];
     }),
   );
@@ -279,12 +343,18 @@ export function individualAvailability(
 
 /** O que ainda não se concede por esta tela, para o dono saber que existe e
  * por quê não aparece na lista. */
+export const CASH_NOT_ENABLED_ITEM = {
+  key: 'CAIXA',
+  label: 'Abrir, operar e fechar caixa, e fazer sangria',
+  reason: 'Aparecem depois que o dono ativar o controle de caixa neste estabelecimento.',
+} as const;
+
+/** O que ainda não se concede, conforme o controle de caixa. */
+export function notYetAvailable(caixaAtivo: boolean): readonly { key: string; label: string; reason: string }[] {
+  return caixaAtivo ? NOT_YET_AVAILABLE : [CASH_NOT_ENABLED_ITEM, ...NOT_YET_AVAILABLE];
+}
+
 export const NOT_YET_AVAILABLE: readonly { key: string; label: string; reason: string }[] = [
-  {
-    key: 'CAIXA',
-    label: 'Abrir, operar e fechar caixa, e fazer sangria',
-    reason: 'O controle de caixa ainda não existe nesta versão.',
-  },
   {
     key: 'EQUIPE',
     label: 'Gerenciar a equipe e os acessos',
@@ -305,9 +375,14 @@ export function ordenarOferta(conjunto: Iterable<string>): OfferedPermission[] {
 }
 
 /** Dependências que faltam no conjunto (vazio: o conjunto fecha). */
-export function faltamNoConjunto(conjunto: readonly OfferedPermission[]): OfferedPermission[] {
+export function faltamNoConjunto(
+  conjunto: readonly OfferedPermission[],
+  caixaAtivo = false,
+  comAutorizacao: readonly OfferedPermission[] = [],
+): OfferedPermission[] {
   const tem = new Set(conjunto);
-  return ordenarOferta(conjunto.flatMap((p) => OFFER_REQUIRES[p].filter((r) => !tem.has(r))));
+  const condicionais = caixaAtivo ? [...conjunto, ...comAutorizacao].flatMap((p) => CASH_CONTROL_REQUIRES[p] ?? []) : [];
+  return ordenarOferta([...conjunto.flatMap((p) => OFFER_REQUIRES[p]), ...condicionais].filter((r) => !tem.has(r)));
 }
 
 const conflito = (code: string, message: string) => new ConflictException({ code, message });
@@ -325,7 +400,7 @@ const SEM_AUTORIZACAO: ApprovalChoice = { lista: [], entram: [] };
  * `entram`: o que não valia antes (só isso precisa estar disponível). */
 export function validarConcessoesIndividuais(
   disponibilidade: ReadonlyMap<OfferedPermission, UnavailableReason | null>,
-  alvo: { withProfessional: boolean },
+  alvo: { withProfessional: boolean; cashControl?: boolean },
   conjunto: readonly OfferedPermission[],
   entram: readonly OfferedPermission[] = conjunto,
   comAutorizacao: ApprovalChoice = SEM_AUTORIZACAO,
@@ -349,7 +424,7 @@ export function validarConcessoesIndividuais(
   if (entram.some((p) => disponibilidade.get(p) !== null)) {
     throw conflito('PERMISSAO_NAO_DISPONIVEL', 'Você só pode liberar o que você mesmo pode fazer neste estabelecimento.');
   }
-  const faltam = faltamNoConjunto(conjunto);
+  const faltam = faltamNoConjunto(conjunto, alvo.cashControl === true, comAutorizacao.lista);
   if (faltam.length) {
     throw conflito(
       'PERMISSOES_INCOMPLETAS',

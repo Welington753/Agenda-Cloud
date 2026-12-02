@@ -92,7 +92,7 @@ Código inspecionado: árvore `4e0d841` (igual a `8f71335`, o que está no pilot
 
 ### 3.5 Troco
 
-- Coluna `sale_payments.tendered_cents bigint NULL`.
+- Coluna `sale_payments.tendered_cents bigint NULL`. **Antecipada (02/12/2026):** entrou na migration do caixa (`CashSessions1795046400000`, etapa 5 do plano de permissões), com o CHECK e a imutabilidade abaixo, porque o recebimento em dinheiro do caixa já grava o valor entregue. Sai da migration do PDV; a contagem de retorno dela passa para a seção 6.2 do plano de permissões.
 - CHECK: NULL, ou forma DINHEIRO com valor entregue maior ou igual ao valor do recebimento e dentro do teto.
 - O troco não é gravado à parte: é sempre entregue menos valor, calculado na leitura.
 - O gatilho de imutabilidade passa a cobrir a coluna.
