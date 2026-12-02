@@ -228,3 +228,30 @@ describe("seção Estoque (adicional ESTOQUE)", () => {
     expect(itemAtivo("/conta/estoque/produtos", "/conta/estoque/categorias")).toBe(false);
   });
 });
+
+describe("grupo PDV e caixa (etapa 5)", () => {
+  const resumo = (itens: Parameters<typeof gruposDaNavegacao>[0]) =>
+    gruposDaNavegacao(itens).map((g) => [g.titulo, g.itens.map((i) => i.rotulo)]);
+
+  it("dono com o controle de caixa ativo: Vendas, Meu caixa e Caixas no grupo PDV", () => {
+    const itens = itensDoDono({ ...DONO_COM_COMISSOES, areas: [...DONO_COM_COMISSOES.areas, "VENDAS_NOVA", "CAIXA_ATIVO", "CAIXA_MEU", "CAIXAS_VER"] });
+    expect(resumo(itens)).toContainEqual(["PDV", ["Vendas", "Meu caixa", "Caixas"]]);
+    expect(itens.filter((i) => ["Meu caixa", "Caixas"].includes(i.rotulo)).map((i) => i.href)).toEqual(["/conta/caixa", "/conta/caixas"]);
+  });
+
+  it("sem as áreas do caixa (controle desativado ou API anterior), nada de caixa", () => {
+    const rotulos = itensDoDono({ ...DONO_COM_COMISSOES, areas: [...DONO_COM_COMISSOES.areas, "VENDAS_NOVA"] }).map((i) => i.rotulo);
+    expect(rotulos).toContain("Vendas");
+    expect(rotulos).not.toContain("Meu caixa");
+    expect(rotulos).not.toContain("Caixas");
+  });
+
+  it("gerente: Meu caixa com CAIXA_MEU; Caixas nunca, mesmo com a área (só o dono)", () => {
+    const gerente = itensDaNavegacao({
+      comEstabelecimento: true,
+      perfil: "gerente",
+      contexto: { role: "GERENTE", areas: ["VENDAS_NOVA", "CAIXA_ATIVO", "CAIXA_MEU", "CAIXAS_VER"] },
+    });
+    expect(resumo(gerente)).toContainEqual(["PDV", ["Vendas", "Meu caixa"]]);
+  });
+});

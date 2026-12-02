@@ -18,6 +18,15 @@
 // RECEBIMENTO`): venda e recebimento travados, estorno na mesma linha com a
 // data local de hoje. Repetir com o mesmo motivo devolve o estorno gravado,
 // sem novo lançamento; com outro motivo, 409 `JA_ESTORNADO`.
+//
+// CAIXA (docs/plans/permissoes-individuais.md, seções 4.3 e 4.5): com o
+// controle ativo no estabelecimento (lido com FOR SHARE ANTES de travar a
+// venda), o recebimento entra no caixa aberto de quem recebe e o estorno sai
+// do caixa aberto de quem estorna, cada um com o seu movimento na mesma
+// transação; sem caixa aberto, 409 `CAIXA_NAO_ABERTO`. Sem o controle, nada
+// muda: as colunas de caixa ficam NULL, como antes. O valor entregue em
+// dinheiro é gravado, e o troco nunca entra no caixa: o movimento é o valor
+// do recebimento.
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { EntityManager } from 'typeorm';
@@ -52,6 +61,7 @@ import {
   canViewAllSales,
 } from './sales-access.js';
 import { autorizarVendas, periodoDaConsulta, restricaoDoErro } from './sales.service.js';
+import { caixaAbertoDe, controleDeCaixa, lancarMovimentoDoRecebimento } from '../cash/cash-control.js';
 import { mesmoMotivo, mesmoRecebimento } from './sale-request-fingerprint.js';
 import type { RecordSalePaymentDto, RefundSalePaymentDto, SalePaymentListQueryDto } from './sales.dto.js';
 import {
@@ -95,13 +105,19 @@ export class SalePaymentsService {
   ): Promise<{ created: boolean; payment: SalePaymentView }> {
     const manager = this.dataSource.manager;
     const a = await autorizarVendas(manager, userId, tenantId, canReceiveSales, SALES_MAINTENANCE_FEATURES);
-    const pedido = { saleId, method: dto.method, receivedOn: dto.receivedOn, notes: dto.notes };
+    const entregue = dto.tenderedCents ?? null;
+    if (entregue !== null && dto.method !== 'DINHEIRO') {
+      throw conflito('ENTREGUE_SO_EM_DINHEIRO', 'O valor entregue só se informa no recebimento em dinheiro.');
+    }
+    const pedido = { saleId, method: dto.method, receivedOn: dto.receivedOn, notes: dto.notes, tenderedCents: entregue };
     const repetido = await this.repeticao(manager, a.tenantId, userId, dto.requestKey, pedido);
     if (repetido) return { created: false, payment: repetido };
     try {
       const id = await this.dataSource.transaction(async (tx) => {
         const aa = await autorizarVendas(tx, userId, tenantId, canReceiveSales, SALES_MAINTENANCE_FEATURES);
         const t = aa.tenantId;
+        // Primeira trava: o controle de caixa do estabelecimento (seção 4.5).
+        const caixaAtivo = await controleDeCaixa(tx, t);
         const [venda] = linhasDe<{ status: string; total_cents: string; recorded_by_user_id: string; recorded_at: Date; timezone: string }>(
           await tx.query(
             `SELECT s.status, s.total_cents::text AS total_cents, s.recorded_by_user_id, s.recorded_at, t.timezone
@@ -130,12 +146,36 @@ export class SalePaymentsService {
         }
         const novo = generateId();
         const valor = numero(venda.total_cents);
+        // O valor entregue só existe com o controle de caixa ativo: sem ele,
+        // nada novo é gravado, e o retorno ao par anterior continua possível
+        // (docs/plans/permissoes-individuais.md, seção 6.2).
+        if (entregue !== null && !caixaAtivo) {
+          throw conflito('ENTREGUE_SO_COM_CAIXA', 'O valor entregue e o troco só são registrados com o controle de caixa ativo.');
+        }
+        if (entregue !== null && entregue < valor) {
+          throw conflito('ENTREGUE_MENOR_QUE_O_TOTAL', 'O valor entregue não pode ser menor que o total da venda.');
+        }
+        const caixa = caixaAtivo ? await caixaAbertoDe(tx, t, aa.membershipId) : null;
         await tx.query(
           `INSERT INTO sale_payments (id, tenant_id, sale_id, amount_cents, method, received_on, recorded_at, recorded_by_user_id,
-              request_key, notes)
-           VALUES ($1, $2, $3, $4, $5, $6::date, $7, $8, $9, $10)`,
-          [novo, t, saleId, valor, dto.method, dto.receivedOn, now, userId, dto.requestKey, dto.notes],
+              request_key, notes, cash_session_id, tendered_cents)
+           VALUES ($1, $2, $3, $4, $5, $6::date, $7, $8, $9, $10, $11, $12)`,
+          [novo, t, saleId, valor, dto.method, dto.receivedOn, now, userId, dto.requestKey, dto.notes, caixa, entregue],
         );
+        if (caixa) {
+          await lancarMovimentoDoRecebimento(tx, {
+            tenantId: t,
+            cashSessionId: caixa,
+            kind: 'RECEBIMENTO',
+            origin: 'VENDA',
+            paymentId: novo,
+            amountCents: valor,
+            method: dto.method,
+            membershipId: aa.membershipId,
+            userId,
+            now,
+          });
+        }
         await recordAudit(
           tx,
           {
@@ -143,7 +183,15 @@ export class SalePaymentsService {
             actor: await loadActor(tx, userId),
             tenantId: t,
             summary: `Recebimento de ${(valor / 100).toFixed(2)} registrado para uma venda.`,
-            newData: { paymentId: novo, saleId, amountCents: valor, method: dto.method, receivedOn: dto.receivedOn },
+            newData: {
+              paymentId: novo,
+              saleId,
+              amountCents: valor,
+              method: dto.method,
+              receivedOn: dto.receivedOn,
+              ...(entregue !== null ? { tenderedCents: entregue } : {}),
+              ...(caixa ? { cashSessionId: caixa } : {}),
+            },
           },
           now,
         );
@@ -167,18 +215,25 @@ export class SalePaymentsService {
     tenantId: string,
     userId: string,
     chave: string,
-    pedido: { saleId: string; method: string; receivedOn: string; notes: string | null },
+    pedido: { saleId: string; method: string; receivedOn: string; notes: string | null; tenderedCents: number | null },
   ): Promise<SalePaymentView | null> {
-    const [l] = linhasDe<{ id: string; tenant_id: string; sale_id: string; method: string; received_on: string; notes: string | null }>(
+    const [l] = linhasDe<{ id: string; tenant_id: string; sale_id: string; method: string; received_on: string; notes: string | null; tendered_cents: string | null }>(
       await manager.query(
-        `SELECT id, tenant_id, sale_id, method, to_char(received_on, 'YYYY-MM-DD') AS received_on, notes
+        `SELECT id, tenant_id, sale_id, method, to_char(received_on, 'YYYY-MM-DD') AS received_on, notes, tendered_cents::text AS tendered_cents
            FROM sale_payments WHERE recorded_by_user_id = $1 AND request_key = $2`,
         [userId, chave],
       ),
     );
     if (!l) return null;
     if (l.tenant_id !== tenantId) throw CHAVE_EM_USO();
-    if (!mesmoRecebimento({ saleId: l.sale_id, method: l.method, receivedOn: l.received_on, notes: l.notes }, pedido)) throw CHAVE_REUTILIZADA();
+    const gravado = {
+      saleId: l.sale_id,
+      method: l.method,
+      receivedOn: l.received_on,
+      notes: l.notes,
+      tenderedCents: l.tendered_cents === null ? null : numero(l.tendered_cents),
+    };
+    if (!mesmoRecebimento(gravado, pedido)) throw CHAVE_REUTILIZADA();
     return pagamentoPorId(manager, tenantId, l.id);
   }
 
@@ -202,6 +257,8 @@ export class SalePaymentsService {
       const a = await autorizarVendas(tx, userId, tenantId, comAutorizacao ? podeEstornarComAutorizacao : canRefundSalePayments, SALES_MAINTENANCE_FEATURES);
       const t = a.tenantId;
       const modo = actionMode(a.subject, a.overrides ?? [], 'VENDAS_ESTORNAR_RECEBIMENTO', canRefundSalePayments);
+      // Primeira trava: o controle de caixa do estabelecimento (seção 4.5).
+      const caixaAtivo = await controleDeCaixa(tx, t);
       // A venda antes do recebimento, a mesma ordem do registro e do
       // cancelamento.
       await tx.query(
@@ -209,9 +266,9 @@ export class SalePaymentsService {
           WHERE sp.tenant_id = $1 AND sp.id = $2 FOR UPDATE OF s`,
         [t, paymentId],
       );
-      const [linha] = linhasDe<{ refunded_at: Date | null; refund_reason: string | null; amount_cents: string; received_on: string; sale_id: string; timezone: string }>(
+      const [linha] = linhasDe<{ refunded_at: Date | null; refund_reason: string | null; amount_cents: string; method: string; received_on: string; sale_id: string; timezone: string }>(
         await tx.query(
-          `SELECT sp.refunded_at, sp.refund_reason, sp.amount_cents::text AS amount_cents,
+          `SELECT sp.refunded_at, sp.refund_reason, sp.amount_cents::text AS amount_cents, sp.method,
                   to_char(sp.received_on, 'YYYY-MM-DD') AS received_on, sp.sale_id, t.timezone
              FROM sale_payments sp JOIN tenants t ON t.id = sp.tenant_id
             WHERE sp.tenant_id = $1 AND sp.id = $2 FOR UPDATE OF sp`,
@@ -223,6 +280,9 @@ export class SalePaymentsService {
         if (mesmoMotivo(linha.refund_reason, dto.reason)) return { t, created: false };
         throw conflito('JA_ESTORNADO', 'Este recebimento já foi estornado.');
       }
+      // O estorno sai do caixa aberto de quem executa (escolha 3), travado
+      // depois do recebimento e antes de quem autoriza.
+      const caixa = caixaAtivo ? await caixaAbertoDe(tx, t, a.membershipId) : null;
       if (comAutorizacao) {
         if (modo !== 'COM_AUTORIZACAO') throw autorizacaoNaoSeAplica();
         if (!aprovado) throw autorizacaoInvalida();
@@ -231,10 +291,24 @@ export class SalePaymentsService {
       const hoje = dataLocalDe(now, linha.timezone);
       await tx.query(
         `UPDATE sale_payments SET refunded_at = $3, refunded_on = $4::date, refund_reason = $5, refunded_by_user_id = $6,
-                refund_approved_by_user_id = $7
+                refund_approved_by_user_id = $7, refund_cash_session_id = $8
           WHERE tenant_id = $1 AND id = $2`,
-        [t, paymentId, now, hoje < linha.received_on ? linha.received_on : hoje, dto.reason, userId, aprovado?.userId ?? null],
+        [t, paymentId, now, hoje < linha.received_on ? linha.received_on : hoje, dto.reason, userId, aprovado?.userId ?? null, caixa],
       );
+      if (caixa) {
+        await lancarMovimentoDoRecebimento(tx, {
+          tenantId: t,
+          cashSessionId: caixa,
+          kind: 'ESTORNO',
+          origin: 'VENDA',
+          paymentId,
+          amountCents: numero(linha.amount_cents),
+          method: linha.method,
+          membershipId: a.membershipId,
+          userId,
+          now,
+        });
+      }
       await recordAudit(
         tx,
         {
@@ -247,6 +321,7 @@ export class SalePaymentsService {
             saleId: linha.sale_id,
             reason: dto.reason,
             ...(aprovado ? { approvedBy: autorizadoPor(aprovado) } : {}),
+            ...(caixa ? { cashSessionId: caixa } : {}),
           },
         },
         now,

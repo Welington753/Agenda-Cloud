@@ -11,11 +11,20 @@ export type PermissaoIndividual =
   | Exclude<PermissaoGerente, "ESTOQUE_GERENCIAR">
   | `ESTOQUE_${"PRODUTOS" | "MOVIMENTAR" | "ESTORNAR" | "CONFERIR"}`
   | "VENDAS_RECEBER_OUTRAS"
+  // O próprio caixa: só vem no catálogo com o controle de caixa ativo.
+  | `CAIXA_${"ABRIR" | "FECHAR" | "ENTRADA" | "SANGRIA"}`
   | `${AcaoComAutorizacao}_AUTORIZAR`;
 
 /** Ações que aceitam "somente com autorização" (espelha `APPROVABLE_ACTIONS`
- * em backend/src/common/approval-access.ts). */
-export const ACOES_COM_AUTORIZACAO = ["VENDAS_ALTERAR_PRECO", "VENDAS_CANCELAR", "VENDAS_ESTORNAR_RECEBIMENTO", "RECEBIMENTOS_ESTORNAR"] as const;
+ * em backend/src/common/approval-access.ts). A sangria só aparece com o
+ * controle de caixa ativo. */
+export const ACOES_COM_AUTORIZACAO = [
+  "VENDAS_ALTERAR_PRECO",
+  "VENDAS_CANCELAR",
+  "VENDAS_ESTORNAR_RECEBIMENTO",
+  "RECEBIMENTOS_ESTORNAR",
+  "CAIXA_SANGRIA",
+] as const;
 export type AcaoComAutorizacao = (typeof ACOES_COM_AUTORIZACAO)[number];
 
 export function ehAcaoComAutorizacao(v: unknown): v is AcaoComAutorizacao {

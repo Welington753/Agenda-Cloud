@@ -19,6 +19,7 @@ import { CommissionsModule } from './commissions/commissions.module.js';
 import { StockModule } from './stock/stock.module.js';
 import { SalesModule } from './sales/sales.module.js';
 import { ApprovalsModule } from './approvals/approvals.module.js';
+import { CashModule } from './cash/cash.module.js';
 import { SecondFactorModule } from './second-factor/second-factor.module.js';
 import { HealthModule } from './health/health.module.js';
 import { AppController } from './app.controller.js';
@@ -46,6 +47,7 @@ import { DatabaseErrorFilter } from './common/database-error.filter.js';
     StockModule,
     SalesModule,
     ApprovalsModule,
+    CashModule,
     SecondFactorModule,
     HealthModule,
   ],

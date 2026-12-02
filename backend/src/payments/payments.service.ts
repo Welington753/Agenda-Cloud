@@ -16,6 +16,13 @@
 //
 // O valor é sempre o informado, em centavos inteiros: mudar o preço do
 // serviço depois não altera nenhum recebimento.
+//
+// CAIXA (docs/plans/permissoes-individuais.md, seção 4.8; escolha 1): com o
+// controle de caixa ativo (lido com FOR SHARE ANTES de travar o atendimento),
+// o recebimento entra no caixa aberto de quem registra e o estorno sai do
+// caixa aberto de quem estorna, identificados como Atendimento, cada um com
+// o seu movimento na mesma transação. Sem caixa aberto, 409
+// `CAIXA_NAO_ABERTO`. Sem o controle, nada muda.
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { EntityManager } from 'typeorm';
@@ -51,6 +58,7 @@ import {
 import type { PaymentPeriodDto, RecordPaymentDto, RefundPaymentDto } from './payments.dto.js';
 import { FeatureKey } from '../entities/enums/feature-key.enum.js';
 import { ITENS_DA_RESERVA_SQL } from '../appointments/appointment-items-sql.js';
+import { caixaAbertoDe, controleDeCaixa, lancarMovimentoDoRecebimento } from '../cash/cash-control.js';
 
 const conflito = (code: string, message: string) => new ConflictException({ code, message });
 
@@ -84,13 +92,17 @@ export interface PaymentView {
   recordedAt: string;
   recordedBy: { id: string; name: string };
   notes: string | null;
-  /** `approvedBy` só aparece no estorno feito com autorização pontual (etapa 4). */
+  /** O caixa em que o recebimento entrou (só com o controle de caixa ativo). */
+  cashSession?: { number: number };
+  /** `approvedBy` só aparece no estorno feito com autorização pontual (etapa 4);
+   * `cashSession`, quando o estorno saiu de um caixa. */
   refund: {
     refundedOn: string;
     refundedAt: string;
     reason: string;
     refundedBy: { id: string; name: string };
     approvedBy?: { id: string; name: string };
+    cashSession?: { number: number };
   } | null;
   appointment: { localDate: string; localStart: string; status: string; consumerName: string; serviceName: string; professionalName: string };
 }
@@ -112,6 +124,8 @@ interface PaymentRow {
   refunded_by_name: string | null;
   refund_approved_by_user_id: string | null;
   refund_approved_by_name: string | null;
+  cash_number: number | null;
+  refund_cash_number: number | null;
   start_at: Date;
   status: string;
   consumer_name: string;
@@ -125,6 +139,7 @@ const SELECT_PAGAMENTO = `
          ru.name AS recorded_by_name, pg.notes, pg.refunded_at, to_char(pg.refunded_on, 'YYYY-MM-DD') AS refunded_on,
          pg.refund_reason, pg.refunded_by_user_id, fu.name AS refunded_by_name,
          pg.refund_approved_by_user_id, au.name AS refund_approved_by_name,
+         rc.number AS cash_number, xc.number AS refund_cash_number,
          a.start_at, a.status::text AS status, a.consumer_name_snapshot AS consumer_name,
          i.service_name, p.name AS professional_name
     FROM appointment_payments pg
@@ -132,6 +147,8 @@ const SELECT_PAGAMENTO = `
     JOIN users ru ON ru.id = pg.recorded_by_user_id
     LEFT JOIN users fu ON fu.id = pg.refunded_by_user_id
     LEFT JOIN users au ON au.id = pg.refund_approved_by_user_id
+    LEFT JOIN cash_sessions rc ON rc.tenant_id = pg.tenant_id AND rc.id = pg.cash_session_id
+    LEFT JOIN cash_sessions xc ON xc.tenant_id = pg.tenant_id AND xc.id = pg.refund_cash_session_id
     LEFT JOIN professionals p ON p.tenant_id = a.tenant_id AND p.id = a.professional_id
     ${ITENS_DA_RESERVA_SQL}`;
 
@@ -146,6 +163,7 @@ function toView(linha: PaymentRow, timezone: string): PaymentView {
     recordedAt: new Date(linha.recorded_at).toISOString(),
     recordedBy: { id: linha.recorded_by_user_id, name: linha.recorded_by_name },
     notes: linha.notes,
+    ...(linha.cash_number !== null && linha.cash_number !== undefined ? { cashSession: { number: linha.cash_number } } : {}),
     refund:
       linha.refunded_at && linha.refunded_on && linha.refund_reason && linha.refunded_by_user_id
         ? {
@@ -155,6 +173,9 @@ function toView(linha: PaymentRow, timezone: string): PaymentView {
             refundedBy: { id: linha.refunded_by_user_id, name: linha.refunded_by_name ?? '' },
             ...(linha.refund_approved_by_user_id
               ? { approvedBy: { id: linha.refund_approved_by_user_id, name: linha.refund_approved_by_name ?? '' } }
+              : {}),
+            ...(linha.refund_cash_number !== null && linha.refund_cash_number !== undefined
+              ? { cashSession: { number: linha.refund_cash_number } }
               : {}),
           }
         : null,
@@ -183,6 +204,8 @@ export class PaymentsService {
     if (repetido) return { created: false, payment: repetido };
     try {
       const id = await this.dataSource.transaction(async (manager) => {
+        // Primeira trava: o controle de caixa do estabelecimento (seção 4.5).
+        const caixaAtivo = await controleDeCaixa(manager, autorizado.tenantId);
         const [atendimento] = linhasDe<{ status: string; start_at: Date; timezone: string }>(
           await manager.query(
             `SELECT a.status::text AS status, a.start_at, t.timezone FROM appointments a JOIN tenants t ON t.id = a.tenant_id
@@ -207,12 +230,27 @@ export class PaymentsService {
         );
         if (ativo) throw conflito('JA_QUITADO', 'Este atendimento já tem um recebimento registrado. Estorne-o antes de registrar outro.');
         const novo = generateId();
+        const caixa = caixaAtivo ? await caixaAbertoDe(manager, autorizado.tenantId, autorizado.membershipId) : null;
         await manager.query(
           `INSERT INTO appointment_payments (id, tenant_id, appointment_id, amount_cents, method, received_on, recorded_at,
-              recorded_by_user_id, request_key, notes)
-           VALUES ($1, $2, $3, $4, $5, $6::date, $7, $8, $9, $10)`,
-          [novo, autorizado.tenantId, dto.appointmentId, dto.amountCents, dto.method, dto.receivedOn, now, userId, dto.requestKey, dto.notes ?? null],
+              recorded_by_user_id, request_key, notes, cash_session_id)
+           VALUES ($1, $2, $3, $4, $5, $6::date, $7, $8, $9, $10, $11)`,
+          [novo, autorizado.tenantId, dto.appointmentId, dto.amountCents, dto.method, dto.receivedOn, now, userId, dto.requestKey, dto.notes ?? null, caixa],
         );
+        if (caixa) {
+          await lancarMovimentoDoRecebimento(manager, {
+            tenantId: autorizado.tenantId,
+            cashSessionId: caixa,
+            kind: 'RECEBIMENTO',
+            origin: 'ATENDIMENTO',
+            paymentId: novo,
+            amountCents: dto.amountCents,
+            method: dto.method,
+            membershipId: autorizado.membershipId,
+            userId,
+            now,
+          });
+        }
         const actor = await loadActor(manager, userId);
         await recordAudit(
           manager,
@@ -258,6 +296,8 @@ export class PaymentsService {
         mensagemProibido: PAYMENT_REFUND_FORBIDDEN_MESSAGE,
         recurso: FeatureKey.PAGAMENTOS,
       });
+      // Primeira trava: o controle de caixa do estabelecimento (seção 4.5).
+      const caixaAtivo = await controleDeCaixa(manager, autorizado.tenantId);
       // O agendamento antes do recebimento (mesma ordem do registro): a
       // unificação de clientes trava os agendamentos do cadastro e confere a
       // prévia; um estorno em curso termina antes ou espera por ela.
@@ -268,9 +308,9 @@ export class PaymentsService {
             FOR UPDATE OF a`,
         [autorizado.tenantId, paymentId],
       );
-      const [linha] = linhasDe<{ refunded_at: Date | null; amount_cents: string; timezone: string; received_on: string }>(
+      const [linha] = linhasDe<{ refunded_at: Date | null; amount_cents: string; method: string; timezone: string; received_on: string }>(
         await manager.query(
-          `SELECT pg.refunded_at, pg.amount_cents::text AS amount_cents, t.timezone, to_char(pg.received_on, 'YYYY-MM-DD') AS received_on
+          `SELECT pg.refunded_at, pg.amount_cents::text AS amount_cents, pg.method, t.timezone, to_char(pg.received_on, 'YYYY-MM-DD') AS received_on
              FROM appointment_payments pg JOIN tenants t ON t.id = pg.tenant_id
             WHERE pg.tenant_id = $1 AND pg.id = $2 FOR UPDATE OF pg`,
           [autorizado.tenantId, paymentId],
@@ -278,6 +318,8 @@ export class PaymentsService {
       );
       if (!linha) throw new NotFoundException('Recebimento não encontrado.');
       if (linha.refunded_at) throw conflito('JA_ESTORNADO', 'Este recebimento já foi estornado.');
+      // O estorno sai do caixa aberto de quem executa (escolha 3).
+      const caixa = caixaAtivo ? await caixaAbertoDe(manager, autorizado.tenantId, autorizado.membershipId) : null;
       if (comAutorizacao) {
         if (actionMode(autorizado.subject, autorizado.overrides ?? [], 'RECEBIMENTOS_ESTORNAR', canRefundPayments) !== 'COM_AUTORIZACAO') {
           throw autorizacaoNaoSeAplica();
@@ -289,10 +331,24 @@ export class PaymentsService {
       await manager.query(
         `UPDATE appointment_payments
             SET refunded_at = $3, refunded_on = $4::date, refund_reason = $5, refunded_by_user_id = $6,
-                refund_approved_by_user_id = $7
+                refund_approved_by_user_id = $7, refund_cash_session_id = $8
           WHERE tenant_id = $1 AND id = $2`,
-        [autorizado.tenantId, paymentId, now, hoje < linha.received_on ? linha.received_on : hoje, dto.reason, userId, aprovado?.userId ?? null],
+        [autorizado.tenantId, paymentId, now, hoje < linha.received_on ? linha.received_on : hoje, dto.reason, userId, aprovado?.userId ?? null, caixa],
       );
+      if (caixa) {
+        await lancarMovimentoDoRecebimento(manager, {
+          tenantId: autorizado.tenantId,
+          cashSessionId: caixa,
+          kind: 'ESTORNO',
+          origin: 'ATENDIMENTO',
+          paymentId,
+          amountCents: Number(linha.amount_cents),
+          method: linha.method,
+          membershipId: autorizado.membershipId,
+          userId,
+          now,
+        });
+      }
       const actor = await loadActor(manager, userId);
       await recordAudit(
         manager,

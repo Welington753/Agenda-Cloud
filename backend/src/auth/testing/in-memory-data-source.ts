@@ -450,6 +450,9 @@ async function fakeStaffLoginQuery(
   if (sql.startsWith(ACCESS_PERIODS_SQL)) return [];
   if (sql === ACCESS_LEGACY_SQL) return [{ legacy: true }];
   if (sql === ENABLED_FEATURES_SQL) return Object.values(FeatureKey).map((key) => ({ key }));
+  // Caixa (cash/cash-areas.ts): o fake não guarda caixa; o controle fica
+  // desligado, como o padrão do banco.
+  if (sql.includes('cash_control_enabled_at IS NOT NULL AS ativo')) return [{ ativo: false, historico: false, aberto: false }];
   throw new Error(`Fake query não suporta: ${sql}`);
 }
 

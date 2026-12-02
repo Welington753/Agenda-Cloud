@@ -22,6 +22,8 @@ import { concluirEnvio, formularioTravado, iniciarEnvio, novoEnvio, type EstadoD
 import { formatarMoeda } from "@/lib/format";
 import { dataCurta } from "@/lib/conta/inicio";
 import { CLASSE_CAMPO } from "@/components/estoque/comum";
+import { useAreas } from "@/lib/conta/use-areas";
+import { trocoDoRecebimento } from "@/lib/caixa/caixa";
 
 export function ReceberVenda({
   tenantId,
@@ -41,15 +43,39 @@ export function ReceberVenda({
   const [forma, setForma] = useState<FormaDePagamento>("PIX");
   const [data, setData] = useState(hoje);
   const [observacao, setObservacao] = useState("");
+  const [entregueTexto, setEntregueTexto] = useState("");
+  const tem = useAreas();
+  const caixaAtivo = tem("CAIXA_ATIVO");
   const emVoo = useRef(false);
   const travado = formularioTravado(envio);
-  const problema = data === "" ? "Informe a data do recebimento." : data > hoje ? "A data não pode ser depois de hoje." : data < venda.localDate ? "A data não pode ser antes da venda." : null;
+  // Valor entregue (opcional), só em dinheiro: o troco é entregue − total e
+  // nunca entra no caixa (o servidor confere de novo).
+  // Só com o controle de caixa ativo (o servidor recusa o entregue sem ele).
+  const troco = forma === "DINHEIRO" && caixaAtivo ? trocoDoRecebimento(entregueTexto, venda.totalCents) : ({ ok: true, entregue: null, troco: null } as const);
+  const problema =
+    data === ""
+      ? "Informe a data do recebimento."
+      : data > hoje
+        ? "A data não pode ser depois de hoje."
+        : data < venda.localDate
+          ? "A data não pode ser antes da venda."
+          : !troco.ok
+            ? troco.erro
+            : null;
 
   async function enviar(evento?: FormEvent) {
     evento?.preventDefault();
     if (emVoo.current) return;
     const inicio = iniciarEnvio(envio, (chave) =>
-      problema ? null : { requestKey: chave, method: forma, receivedOn: data, ...(observacao.trim() ? { notes: observacao.trim() } : {}) },
+      problema || !troco.ok
+        ? null
+        : {
+            requestKey: chave,
+            method: forma,
+            receivedOn: data,
+            ...(observacao.trim() ? { notes: observacao.trim() } : {}),
+            ...(troco.entregue !== null ? { tenderedCents: troco.entregue } : {}),
+          },
     );
     if (!inicio) return;
     emVoo.current = true;
@@ -89,12 +115,32 @@ export function ReceberVenda({
           Data do recebimento
           <input type="date" min={venda.localDate} max={hoje} className={`mt-1 min-h-11 ${CLASSE_CAMPO}`} value={data} onChange={(e) => setData(e.target.value)} />
         </label>
+        {forma === "DINHEIRO" && caixaAtivo && (
+          <label className="min-w-0 text-sm font-medium text-ink sm:col-span-3">
+            Valor entregue pelo cliente (opcional)
+            <input
+              inputMode="decimal"
+              placeholder="0,00"
+              autoComplete="off"
+              className={`mt-1 min-h-11 ${CLASSE_CAMPO}`}
+              value={entregueTexto}
+              onChange={(e) => setEntregueTexto(e.target.value)}
+              data-testid="valor-entregue"
+            />
+            {troco.ok && troco.troco !== null && (
+              <span className="mt-1 block text-sm font-normal text-ink" data-testid="troco">
+                Troco: <strong className="tabular-nums">{formatarMoeda(troco.troco)}</strong>. No caixa entra só o total da venda.
+              </span>
+            )}
+          </label>
+        )}
         <label className="min-w-0 text-sm font-medium text-ink sm:col-span-3">
           Observação (opcional)
           <input maxLength={300} className={`mt-1 min-h-11 ${CLASSE_CAMPO}`} value={observacao} onChange={(e) => setObservacao(e.target.value)} />
         </label>
       </fieldset>
       <p className="text-xs text-ink-soft">Venda feita em {dataCurta(venda.localDate)}. A data do recebimento não pode ser antes dela nem depois de hoje.</p>
+      {caixaAtivo && <p className="text-xs text-ink-soft">O recebimento entra no seu caixa aberto (Meu caixa).</p>}
       {problema && !travado && (
         <p role="alert" className="text-sm text-ink">
           {problema}

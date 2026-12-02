@@ -6,10 +6,16 @@
 // operação. O servidor confere tudo de novo.
 import type { ResultadoAcao } from "@/lib/administracao/api-contas";
 import { mensagemDoResultado } from "@/lib/administracao/api-contas";
+import { MENSAGEM_CAIXA_NAO_ABERTO } from "@/lib/vendas/apresentacao";
 import type { AreaDoEstabelecimento } from "./papel";
 
 /** Ações com três níveis (espelha `APPROVABLE_ACTIONS` do servidor). */
-export type AcaoAutorizavel = "VENDAS_ALTERAR_PRECO" | "VENDAS_CANCELAR" | "VENDAS_ESTORNAR_RECEBIMENTO" | "RECEBIMENTOS_ESTORNAR";
+export type AcaoAutorizavel =
+  | "VENDAS_ALTERAR_PRECO"
+  | "VENDAS_CANCELAR"
+  | "VENDAS_ESTORNAR_RECEBIMENTO"
+  | "RECEBIMENTOS_ESTORNAR"
+  | "CAIXA_SANGRIA";
 
 /** Área da sessão quando a ação está em "somente com autorização". */
 export const AREA_COM_AUTORIZACAO: Record<AcaoAutorizavel, AreaDoEstabelecimento> = {
@@ -17,6 +23,7 @@ export const AREA_COM_AUTORIZACAO: Record<AcaoAutorizavel, AreaDoEstabelecimento
   VENDAS_CANCELAR: "VENDAS_CANCELAR_COM_AUTORIZACAO",
   VENDAS_ESTORNAR_RECEBIMENTO: "VENDAS_ESTORNAR_RECEBIMENTO_COM_AUTORIZACAO",
   RECEBIMENTOS_ESTORNAR: "RECEBIMENTOS_ESTORNAR_COM_AUTORIZACAO",
+  CAIXA_SANGRIA: "CAIXA_SANGRIA_COM_AUTORIZACAO",
 };
 
 export const ROTULO_DA_ACAO: Record<AcaoAutorizavel, string> = {
@@ -24,6 +31,7 @@ export const ROTULO_DA_ACAO: Record<AcaoAutorizavel, string> = {
   VENDAS_CANCELAR: "Cancelar venda",
   VENDAS_ESTORNAR_RECEBIMENTO: "Estornar recebimento de venda",
   RECEBIMENTOS_ESTORNAR: "Estornar recebimento de atendimento",
+  CAIXA_SANGRIA: "Sangria do caixa",
 };
 
 /** Quem pode autorizar (só nome e vínculo). */
@@ -69,5 +77,6 @@ export function mensagemDaAutorizacao(r: Exclude<ResultadoAcao<unknown>, { tipo:
   if (r.tipo === "conflito" && r.codigo === "AUTORIZACAO_NAO_SE_APLICA") {
     return "Esta operação não pede mais autorização para você. Atualize a página.";
   }
+  if (r.tipo === "conflito" && r.codigo === "CAIXA_NAO_ABERTO") return MENSAGEM_CAIXA_NAO_ABERTO;
   return mensagemDoResultado(r);
 }

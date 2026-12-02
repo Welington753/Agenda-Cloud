@@ -82,12 +82,16 @@ export type CreateSaleDto = z.infer<typeof createSaleSchema>;
 export const cancelSaleSchema = z.object({ reason: motivo, approval: optionalApprovalSchema }).strict();
 export type CancelSaleDto = z.infer<typeof cancelSaleSchema>;
 
+/** `tenderedCents`: o valor entregue em dinheiro (plano do PDV, seção 3.5),
+ * opcional e só na forma Dinheiro; o troco é entregue − total, nunca gravado
+ * à parte e nunca movimento de caixa. */
 export const recordSalePaymentSchema = z
   .object({
     requestKey: requestKeySchema,
     method: z.enum(PAYMENT_METHODS),
     receivedOn: dateSchema,
     notes: observacao,
+    tenderedCents: z.number().int().positive().max(MAX_SALE_TOTAL_CENTS).optional(),
   })
   .strict();
 export type RecordSalePaymentDto = z.infer<typeof recordSalePaymentSchema>;

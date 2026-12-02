@@ -30,6 +30,7 @@ const PONTOS_DE_ENTRADA = [
   "src/components/auth",
   "src/components/administracao",
   "src/components/estoque",
+  "src/components/caixa",
   "src/lib/api",
   "src/lib/clientes",
   "src/lib/conta",
@@ -41,6 +42,7 @@ const PONTOS_DE_ENTRADA = [
   "src/lib/administracao",
   "src/lib/estoque",
   "src/lib/vendas",
+  "src/lib/caixa",
 ];
 
 /** Domínio da demonstração: sessão simulada, dados locais e o acesso deles. */

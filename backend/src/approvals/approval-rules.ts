@@ -6,6 +6,7 @@ import type { AccessSubject } from '../common/access-evaluation.js';
 import { APPROVABLE_ACTIONS, needsApproval, type ActionPolicy, type ApprovableAction } from '../common/approval-access.js';
 import type { PermissionOverrideLike } from '../common/tenant-authorization.js';
 import { FeatureKey } from '../entities/enums/feature-key.enum.js';
+import { canWithdrawCash } from '../cash/cash-access.js';
 import { canRefundPayments } from '../payments/payment-access.js';
 import {
   SALES_NEW_SALE_FEATURES,
@@ -34,6 +35,10 @@ export const REGRAS_DAS_ACOES: Readonly<Record<ApprovableAction, RegraDaAcao>> =
   },
   VENDAS_ESTORNAR_RECEBIMENTO: { executor: canRefundSalePayments, autorizador: canRefundSalePayments, recurso: null },
   RECEBIMENTOS_ESTORNAR: { executor: canRefundPayments, autorizador: canRefundPayments, recurso: FeatureKey.PAGAMENTOS },
+  // A sangria segue a regra de manutenção do caixa (seção 4.7): sem recurso.
+  // Quem autoriza não precisa de caixa aberto; o movimento fica no caixa de
+  // quem executa.
+  CAIXA_SANGRIA: { executor: canWithdrawCash, autorizador: canWithdrawCash, recurso: null },
 };
 
 /** Área da sessão de cada ação em "somente com autorização" (a tela troca o
@@ -43,6 +48,7 @@ export const APPROVAL_AREA: Readonly<Record<ApprovableAction, string>> = {
   VENDAS_CANCELAR: 'VENDAS_CANCELAR_COM_AUTORIZACAO',
   VENDAS_ESTORNAR_RECEBIMENTO: 'VENDAS_ESTORNAR_RECEBIMENTO_COM_AUTORIZACAO',
   RECEBIMENTOS_ESTORNAR: 'RECEBIMENTOS_ESTORNAR_COM_AUTORIZACAO',
+  CAIXA_SANGRIA: 'CAIXA_SANGRIA_COM_AUTORIZACAO',
 };
 
 /** As áreas "com autorização" deste vínculo (sem os recursos do plano, que

@@ -818,6 +818,21 @@ describe.skipIf(!url)('isolamento entre estabelecimentos pela API contra Postgre
       // quem tem a ação em "somente com autorização"; o dono de B recebe 403
       // (ele cancela direto) e o de A, 404.
       ['GET /tenants/:tenantId/approvals/approvers', 'dono', (t) => `${p(t)}/approvals/approvers?action=VENDAS_CANCELAR`, null, 403, false],
+      // Caixa (etapa 5): os estabelecimentos daqui não ativaram o controle de
+      // caixa; o dono de B lê o próprio estado e recebe 409 ao operar. O caixa
+      // de id inexistente responde 404 também para B.
+      ['GET /tenants/:tenantId/cash-sessions/current', 'dono', (t) => `${p(t)}/cash-sessions/current`, null, 200, false],
+      ['GET /tenants/:tenantId/cash-sessions/current/closing', 'dono', (t) => `${p(t)}/cash-sessions/current/closing`, null, 409, false],
+      ['POST /tenants/:tenantId/cash-sessions/current/movements', 'dono', (t) => `${p(t)}/cash-sessions/current/movements`, () => ({ requestKey: chave(), kind: 'ENTRADA', amountCents: 100 }), 409, false],
+      ['POST /tenants/:tenantId/cash-sessions/current/close', 'dono', (t) => `${p(t)}/cash-sessions/current/close`, () => ({ requestKey: chave(), expectedVersion: '0:-', countedCents: 0 }), 409, false],
+      ['POST /tenants/:tenantId/cash-sessions', 'dono', (t) => `${p(t)}/cash-sessions`, () => ({ requestKey: chave(), openingCents: 0 }), 409, false],
+      ['GET /tenants/:tenantId/cash-sessions', 'dono', (t) => `${p(t)}/cash-sessions`, null, 200, false],
+      ['GET /tenants/:tenantId/cash-sessions/:sessionId', 'dono', (t) => `${p(t)}/cash-sessions/${'c'.repeat(24)}`, null, 404, false],
+      ['POST /tenants/:tenantId/cash-sessions/:sessionId/close', 'dono', (t) => `${p(t)}/cash-sessions/${'c'.repeat(24)}/close`, () => ({ requestKey: chave(), expectedVersion: '0:-', countedCents: 0 }), 404, false],
+      ['GET /tenants/:tenantId/cash-control', 'dono', (t) => `${p(t)}/cash-control`, null, 200, false],
+      ['GET /tenants/:tenantId/cash-control/activation-preview', 'dono', (t) => `${p(t)}/cash-control/activation-preview`, null, 200, false],
+      ['POST /tenants/:tenantId/cash-control/activate', 'dono', (t) => `${p(t)}/cash-control/activate`, () => ({ requestKey: chave(), expectedVersion: 'x', choices: [] }), 409, false],
+      ['POST /tenants/:tenantId/cash-control/deactivate', 'dono', (t) => `${p(t)}/cash-control/deactivate`, () => ({}), 200, false],
       [
         'POST /tenants/:tenantId/sales/payments/:paymentId/refund',
         'dono',

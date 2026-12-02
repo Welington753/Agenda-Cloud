@@ -73,4 +73,13 @@ export enum Permission {
   VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR = 'VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR',
   RECEBIMENTOS_ESTORNAR_AUTORIZAR = 'RECEBIMENTOS_ESTORNAR_AUTORIZAR',
   ATENDIMENTO_PROPRIO_VER = 'ATENDIMENTO_PROPRIO_VER',
+  // Caixa, etapa 5 (migration CashEnumValues1794960000000;
+  // docs/plans/permissoes-individuais.md, seção 4). Nenhuma lista de concessão
+  // ou de restrição de hoje as inclui; só a política do caixa
+  // (cash/cash-access.ts) as lê, e só com o controle de caixa ativo.
+  CAIXA_ABRIR = 'CAIXA_ABRIR',
+  CAIXA_FECHAR = 'CAIXA_FECHAR',
+  CAIXA_ENTRADA = 'CAIXA_ENTRADA',
+  CAIXA_SANGRIA = 'CAIXA_SANGRIA',
+  CAIXA_SANGRIA_AUTORIZAR = 'CAIXA_SANGRIA_AUTORIZAR',
 }

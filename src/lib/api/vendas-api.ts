@@ -62,8 +62,11 @@ export interface RecebimentoDeVenda {
   recordedAt: string;
   recordedBy: Pessoa;
   notes: string | null;
-  /** `approvedBy`: só no estorno feito com autorização pontual. */
-  refund: { refundedOn: string; refundedAt: string; reason: string; refundedBy: Pessoa; approvedBy?: Pessoa } | null;
+  tenderedCents?: number; // Entregue em dinheiro e troco: só quando informado.
+  changeCents?: number;
+  cashSession?: { number: number }; // Só com o controle de caixa ativo.
+  /** `approvedBy`: só com autorização pontual; `cashSession`: o caixa de onde saiu. */
+  refund: { refundedOn: string; refundedAt: string; reason: string; refundedBy: Pessoa; approvedBy?: Pessoa; cashSession?: { number: number } } | null;
 }
 
 export interface Venda {
@@ -342,4 +345,5 @@ export interface CorpoDoRecebimento {
   method: FormaDePagamento;
   receivedOn: string;
   notes?: string;
+  tenderedCents?: number; // Valor entregue, só em Dinheiro (o troco nunca entra no caixa).
 }
