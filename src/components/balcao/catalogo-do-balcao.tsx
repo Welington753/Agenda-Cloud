@@ -36,14 +36,22 @@ import { Contador } from "./contador";
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
-// Cartões sobre a área do catálogo (`paper-muted`): superfície `card`, borda
-// de controle e, no tema que tem sombra, a sombra suave. Só tokens: os temas
-// trocam a paleta, nunca a estrutura (lib/aparencia).
-const CARTAO = "rounded-[10px] border shadow-[var(--shadow-soft)] transition-colors";
-const COMUM = "border-border-control bg-card";
-/** Destaque discreto do que já está no carrinho: borda e fundo de acento. */
+// Cartões de categoria, subcategoria e produto (prévia aprovada em 02/12/2026):
+// azul-claro com borda azul e texto escuro nos temas claros, azul discreto no
+// escuro, sobre o fundo do catálogo de sempre. Só os tokens `--color-balcao-*`
+// de globals.css, definidos em todos os temas: o tema troca a paleta, nunca a
+// estrutura (lib/aparencia).
+const CARTAO =
+  "rounded-[10px] border text-[color:var(--color-balcao-cartao-texto)] shadow-[var(--shadow-balcao-cartao)] transition-colors";
+const COMUM =
+  "border-[color:var(--color-balcao-cartao-borda)] bg-[color:var(--color-balcao-cartao)] hover:border-[color:var(--color-balcao-cartao-borda-hover)] hover:bg-[color:var(--color-balcao-cartao-hover)]";
+/** Já no carrinho: fundo mais intenso e borda azul forte (dupla). */
 const NO_CARRINHO =
-  "border-[color:var(--color-accent)] bg-[color:color-mix(in_srgb,var(--color-accent-soft)_45%,var(--color-card))] shadow-[inset_0_0_0_1px_var(--color-accent)]";
+  "border-[color:var(--color-balcao-cartao-forte)] bg-[color:var(--color-balcao-cartao-ativo)] shadow-[inset_0_0_0_1px_var(--color-balcao-cartao-forte)]";
+/** Foco pelo teclado: contorno azul forte afastado do cartão. */
+const FOCO = "outline-offset-2 outline-[color:var(--color-balcao-cartao-forte)]";
+/** Contador sobre o cartão (quantidade ou "N no carrinho"). */
+const SELO = "rounded-full bg-[color:var(--color-balcao-cartao-forte)] font-bold text-[color:var(--color-balcao-cartao-forte-texto)]";
 
 export function CatalogoDoBalcao({
   tenantId,
@@ -127,19 +135,20 @@ export function CatalogoDoBalcao({
                 className={clsx(
                   CARTAO,
                   "flex min-h-14 w-full items-center gap-2 p-3 text-left lg:min-h-[92px] lg:flex-col lg:items-start",
-                  "hover:border-[color:var(--color-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+                  FOCO,
+                  "focus-visible:outline-2",
                   b.tracejado && "border-dashed",
                   b.noCarrinho > 0 ? NO_CARRINHO : COMUM,
                 )}
                 data-testid="bloco-do-catalogo"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] leading-snug font-semibold break-words text-ink" data-testid="nome-do-bloco">{b.nome}</span>
+                  <span className="block text-[15px] leading-snug font-semibold break-words" data-testid="nome-do-bloco">{b.nome}</span>
                   {b.detalhes.length > 0 && <span className="block text-xs break-words text-ink-soft">{b.detalhes.join(" · ")}</span>}
                 </span>
                 <span className="flex flex-wrap items-center gap-1.5 text-xs text-ink-soft lg:mt-auto">
                   {plural(b.produtos, "produto", "produtos")}
-                  {b.noCarrinho > 0 && <Badge cor="destaque">{b.noCarrinho} no carrinho</Badge>}
+                  {b.noCarrinho > 0 && <span className={clsx(SELO, "px-2 leading-5")}>{b.noCarrinho} no carrinho</span>}
                 </span>
                 <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-ink-soft lg:hidden" />
               </button>
@@ -233,7 +242,7 @@ export function CatalogoDoBalcao({
       <div
         ref={grade}
         onScroll={(e) => rolagens.current.set(chave, e.currentTarget.scrollTop)}
-        className="rounded-[var(--radius-card)] bg-paper-muted p-2.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:rounded-t-none lg:p-3 lg:[overflow-anchor:none]"
+        className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:p-3 lg:[overflow-anchor:none]"
         data-testid="grade-do-catalogo"
       >
         {corpo}
@@ -278,27 +287,28 @@ function ProdutoNoCatalogo({
         CARTAO,
         "relative flex items-center gap-3 p-3 lg:min-h-[112px] lg:flex-col lg:items-stretch lg:gap-1.5",
         // Foco pelo teclado no botão do cartão também marca o cartão.
-        "hover:border-[color:var(--color-accent)] has-[button:focus-visible]:outline-2 has-[button:focus-visible]:outline-offset-2 has-[button:focus-visible]:outline-focus",
+        FOCO,
+        "has-[button:focus-visible]:outline-2",
         noCarrinho ? NO_CARRINHO : COMUM,
       )}
       data-testid="produto-venda"
       data-no-carrinho={noCarrinho || undefined}
     >
       {noCarrinho && (
-        <span aria-hidden="true" className="absolute -top-2 -right-2 hidden min-w-6 rounded-full bg-[color:var(--color-accent)] px-1.5 text-center text-xs leading-6 font-bold text-[color:var(--color-on-accent)] lg:block">
+        <span aria-hidden="true" className={clsx(SELO, "absolute -top-2 -right-2 hidden min-w-6 px-1.5 text-center text-xs leading-6 lg:block")}>
           {linha.quantidade}
         </span>
       )}
       <div className="min-w-0 flex-1">
         {comCaminho && <p className="mb-0.5 text-[11px] text-ink-soft">{caminhoDoProduto(p)}</p>}
-        <p className="line-clamp-3 text-[15px] leading-snug font-semibold break-words text-ink">{p.name}</p>
+        <p className="line-clamp-3 text-[15px] leading-snug font-semibold break-words">{p.name}</p>
         {p.salePriceCents !== null && (
-          <p className="mt-1 text-base leading-tight font-bold text-ink tabular-nums" data-testid="preco-do-produto">
+          <p className="mt-1 text-base leading-tight font-bold tabular-nums" data-testid="preco-do-produto">
             {formatarMoeda(p.salePriceCents)} <span className="text-xs font-normal text-ink-soft">/ {p.unit}</span>
           </p>
         )}
         <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm">
-          {noCarrinho && <span className="text-xs font-semibold text-[color:var(--color-accent-hover)] lg:hidden">No carrinho</span>}
+          {noCarrinho && <span className={clsx(SELO, "px-2 text-xs leading-5 lg:hidden")}>No carrinho</span>}
           {!p.available ? (
             <Badge cor="aviso">Sem saldo</Badge>
           ) : p.balanceMilli !== undefined ? (

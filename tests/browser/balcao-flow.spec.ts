@@ -324,7 +324,7 @@ test("Balcão: categorias, carrinho cheio com rolagens independentes, foco prese
 const cor = (alvo: Locator, prop: "backgroundColor" | "borderTopColor" | "outlineStyle") =>
   alvo.evaluate((el, p) => getComputedStyle(el)[p as "backgroundColor"], prop);
 
-async function escolherTema(page: Page, rotulo: "Claro" | "Escuro", valor: "claro" | "escuro") {
+async function escolherTema(page: Page, rotulo: "Claro" | "Escuro" | "Azul e branco", valor: "claro" | "escuro" | "azul") {
   await page.getByTestId("abrir-menu-conta").click();
   await page.getByTestId("menu-conta").getByTestId("seletor-aparencia").getByText(rotulo, { exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-tema", valor);
@@ -407,17 +407,29 @@ test("Balcão: cadastro rápido de cliente sem sair da venda e cartões destacad
     };
 
     // ------------------------------------------- cartões nos dois temas
-    const grade = page.getByTestId("grade-do-catalogo");
+    // Fundo de verdade atrás dos cartões: o painel do catálogo (computador) ou a página (celular).
+    const painel = page.getByRole("region", { name: "Catálogo" });
+    const fundoAtras = async () => {
+      const doPainel = await cor(painel, "backgroundColor");
+      return doPainel === "rgba(0, 0, 0, 0)" ? page.evaluate(() => getComputedStyle(document.body).backgroundColor) : doPainel;
+    };
     const noCarrinho = catalogo.getByTestId("produto-venda").filter({ hasText: "Pomada modeladora" });
     const fora = catalogo.getByTestId("produto-venda").filter({ hasText: "Cera capilar" });
     const botaoFora = page.getByRole("button", { name: "Adicionar Cera capilar", exact: true });
     for (const [rotulo, valor] of [
       ["Claro", "claro"],
       ["Escuro", "escuro"],
+      ["Azul e branco", "azul"],
     ] as const) {
       await escolherTema(page, rotulo, valor);
       await page.mouse.move(0, 0);
-      const area = await cor(grade, "backgroundColor");
+      const area = await fundoAtras();
+      if (valor !== "escuro") {
+        // Prévia aprovada: catálogo branco, cartão #DFE9FF com borda #B9CEF8.
+        expect(area).toBe("rgb(255, 255, 255)");
+        expect(await cor(fora, "backgroundColor")).toBe("rgb(223, 233, 255)");
+        expect(await cor(fora, "borderTopColor")).toBe("rgb(185, 206, 248)");
+      }
       // Superfície e borda do cartão diferentes do fundo da área.
       expect(await cor(fora, "backgroundColor"), `${valor}: cartão x área`).not.toBe(area);
       expect(await cor(fora, "borderTopColor"), `${valor}: borda x área`).not.toBe(area);
@@ -425,10 +437,12 @@ test("Balcão: cadastro rápido de cliente sem sair da venda e cartões destacad
       await expect(noCarrinho).toHaveAttribute("data-no-carrinho", "true");
       expect(await cor(noCarrinho, "backgroundColor"), `${valor}: no carrinho`).not.toBe(await cor(fora, "backgroundColor"));
       expect(await cor(noCarrinho, "borderTopColor")).not.toBe(await cor(fora, "borderTopColor"));
-      // Hover e foco pelo teclado bem identificáveis.
+      // Hover um pouco mais intenso (fundo e borda) e foco pelo teclado bem identificáveis.
       const bordaAntes = await cor(fora, "borderTopColor");
+      const fundoAntes = await cor(fora, "backgroundColor");
       await fora.hover();
       await expect.poll(() => cor(fora, "borderTopColor")).not.toBe(bordaAntes);
+      expect(await cor(fora, "backgroundColor")).not.toBe(fundoAntes);
       await page.mouse.move(0, 0);
       await botaoFora.focus();
       await page.keyboard.press("Shift+Tab");
@@ -438,11 +452,11 @@ test("Balcão: cadastro rápido de cliente sem sair da venda e cartões destacad
       await page.screenshot({ path: test.info().outputPath(`balcao-tema-${valor}-computador.png`) });
       await page.getByRole("navigation", { name: "Caminho no catálogo" }).getByRole("button", { name: "Categorias" }).click();
       const blocoCabelo = page.getByTestId("bloco-do-catalogo").first();
-      expect(await cor(blocoCabelo, "backgroundColor")).not.toBe(await cor(grade, "backgroundColor"));
+      expect(await cor(blocoCabelo, "backgroundColor")).not.toBe(await fundoAtras());
       await page.setViewportSize({ width: 390, height: 844 });
       await page.screenshot({ path: test.info().outputPath(`balcao-tema-${valor}-celular-categorias.png`), fullPage: true });
       await blocoCabelo.click();
-      expect(await cor(catalogo.getByTestId("produto-venda").first(), "backgroundColor")).not.toBe(await cor(grade, "backgroundColor"));
+      expect(await cor(catalogo.getByTestId("produto-venda").first(), "backgroundColor")).not.toBe(await fundoAtras());
       await page.screenshot({ path: test.info().outputPath(`balcao-tema-${valor}-celular-produtos.png`), fullPage: true });
       await semRolagemHorizontal(page, `balcao-tema-${valor}`);
       await page.setViewportSize({ width: 1280, height: 800 });
