@@ -1,6 +1,6 @@
 # Plano complementar: PDV do Balcão
 
-Data: 26/11/2026, revisão 4 (02/12/2026: etapa P1 entregue em PR próprio, seção 10). Situação: decisões de negócio aprovadas em 26/11/2026. P1 (Balcão no formato do protótipo, sem migration) em revisão; P2 a P5 não começaram. Nada foi migrado ou publicado.
+Data: 26/11/2026, revisão 5 (02/12/2026: etapa P1 entregue em PR próprio; na revisão, a busca passou a ignorar maiúsculas e acentos, seção 10). Situação: decisões de negócio aprovadas em 26/11/2026. P1 (Balcão no formato do protótipo, sem migration) em revisão; P2 a P5 não começaram. Nada foi migrado ou publicado.
 
 Complementa `docs/plans/permissoes-individuais.md`. As permissões, o caixa e a lista "A receber" estão lá; este plano trata do que acontece dentro do Balcão.
 
@@ -208,12 +208,19 @@ Atualizado em 02/12/2026.
   - **Regras preservadas:** subtotal parcial quando falta preço (a confirmação fica bloqueada); saldo, preço e cliente conferidos pelo servidor; autorização pontual do preço; envio idempotente ("Enviar de novo" repete a mesma chave); recebimento à parte depois da venda ("Receber agora"), com o caixa quando o controle está ativo.
 - **Menu:** o grupo PDV na ordem do protótipo: Meu caixa, Balcão, Vendas e, só para o dono, Caixas. A recepção começa no Balcão quando tem a nova venda.
 - **Não entra no P1 e não aparece na tela:** venda digitada, espera e "Disponível no PDV" (P2 a P5, com a migration do PDV). "Histórico" e "Recebimentos" do protótipo continuam como abas de Vendas.
-- **Limitação conhecida:** a busca é pelo nome com `ILIKE`, como antes; acento não é ignorado ("oleo" não acha "Óleo"). Ignorar acento pede outra decisão (extensão `unaccent` ou coluna normalizada).
+- **Busca sem maiúsculas nem acentos** (correção da revisão do PR): "óleo", "Óleo", "OLEO" e "oleo" acham "Óleo". O `ILIKE` anterior dependia do locale do banco: com ctype C, `lower('Ó')` continua "Ó" e "óleo" não achava "Óleo". A busca do catálogo (`SalesService.catalog`) compara os dois lados pela função imutável do banco `consumer_name_key` (migration ConsumerIdentity, já aplicada no piloto: sem acento por `translate`, minúsculas e espaços repetidos colapsados), pela condição única `nomeContemSemAcento` em `stock/stock-common.ts`. Continua no servidor, com os mesmos filtros, o cursor, `tenant_id` e o catálogo autorizado; curingas digitados (`%`, `_`) continuam literais. Sem migration e sem índice novo: a consulta já percorria os produtos do estabelecimento (`ILIKE '%termo%'` não usa índice).
+  - Fora desta correção: a lista do Estoque (`StockProductsService.list`) e as buscas de cliente seguem com `ILIKE`. A ordem alfabética (`lower(p.name)`) num banco com collation C põe nomes com inicial acentuada ("Água") depois do Z; a busca não depende disso.
 - **Versão local de teste:** `%USERPROFILE%\AgendaCloud-operacoes\teste-pdv-balcao` (`iniciar.ps1`, `parar.ps1`, `semear.mjs`, `capturar.mjs`, contas em `contas-teste.txt` e capturas em `capturas/`, fora do repositório). PostgreSQL próprio na porta 55454; portas 3000 e 3001, uma versão local por vez. 35 produtos em 5 categorias, com subcategorias, produto sem subcategoria, sem preço, sem saldo e vendido por kg; controle de caixa ativo só nessa API local.
 - **Testes executados em 02/12/2026** (PostgreSQL 18 descartável com TLS, bancos novos migrados até a 33):
   - backend: `npm run test` (2.529), `test:e2e` (com o caso novo de `test/sales.e2e-spec.ts`), `typecheck`, `lint` e `build` limpos;
   - `test:db-e2e` completo num banco novo: 633 passaram, 1 pulado (inclui o caso novo de categorias em `test/sales-access-postgres.db-e2e-spec.ts` e a rota nova no isolamento); segunda passada sobre o banco deixado pelas suítes de navegador: o mesmo resultado;
   - web: `npm run test` (1.367), `lint`, `lint:types`, `next typegen` + `tsc` e `build` limpos;
   - navegador, cada suíte em invocação própria: `balcao` (nova, passo próprio no CI), `vendas` (4), `caixa`, `autorizacao`, `equipe-individual`, `layout-temas` (com o Balcão nos quatro temas) e `services` (7), todas verdes. Uma rodada de `caixa` e `autorizacao` falhou porque as duas usam o celular e o carrinho é a outra vista; os testes passaram a abrir o resumo do carrinho, e as rodadas que valem são as seguintes.
+
+- **Correção da busca, testes de 02/12/2026** (cluster PostgreSQL 18 descartável com TLS e locale C, bancos novos criados com `LC_CTYPE 'C'` e migrados até a 33; nesse banco `'óleo' ILIKE 'Óleo'` é falso):
+  - backend: `npm run test` (2.529), `test:e2e` (226), `lint`, `typecheck`, `tsc -p tsconfig.build.json` e `build` limpos;
+  - db-e2e das áreas tocadas: `sales-access`, `sales`, `sales-integrity`, `vendas-receber-cancelar`, `stock` e `stock-access` (123 passaram). O caso novo de `test/sales-access-postgres.db-e2e-spec.ts` cobre as cinco grafias, termo sem acento, espaços repetidos, curingas literais, categoria, subcategoria e "sem subcategoria" junto da busca, isolamento entre estabelecimentos e a paginação com a busca (102 produtos, duas páginas); com o `ILIKE` anterior ele reprova;
+  - navegador: `balcao` (busca pelas quatro grafias pela API, com os produtos ainda não carregados, e o carrinho intacto ao buscar e limpar), `vendas` (4, inclui o endereço antigo `?aba=nova` levando ao Balcão e o produto sem preço só para quem altera preço), `autorizacao` (autorização pontual do preço na confirmação e as recusas 403) e `caixa`, todas verdes; web `lint` e `lint:types` limpos;
+  - a versão local de teste foi atualizada para este código, com os mesmos dados.
 
 **Próximo passo:** revisão do PR do P1. Depois, P2 (migration do PDV, com ensaio) e P3 a P5.

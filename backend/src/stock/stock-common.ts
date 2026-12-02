@@ -77,5 +77,20 @@ export const iso = (valor: Date | string | null): string | null => (valor === nu
 
 /** `LIKE` com o termo literal (sem curingas do usuário). */
 export function termoDeBusca(q: string): string {
-  return `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  return `%${literalDeLike(q)}%`;
+}
+
+/** O termo com os curingas do `LIKE` (`%`, `_` e a barra) escapados. */
+export function literalDeLike(q: string): string {
+  return q.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
+/** Condição de busca por nome que ignora maiúsculas, acentos e espaços
+ * repetidos, igual em qualquer locale do servidor (num banco com ctype C,
+ * `ILIKE` não iguala "Ó" e "ó"). Os dois lados passam pela função imutável
+ * do banco `consumer_name_key` (migration ConsumerIdentity), a única fonte
+ * dessa chave; `parametro` recebe `literalDeLike(q)`, e a chave preserva os
+ * curingas escapados, que continuam literais. */
+export function nomeContemSemAcento(coluna: string, parametro: string): string {
+  return `consumer_name_key(${coluna}) LIKE '%' || consumer_name_key(${parametro}) || '%'`;
 }

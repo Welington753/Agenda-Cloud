@@ -68,6 +68,8 @@ import {
   conflito,
   decodificarCursor,
   iso,
+  literalDeLike,
+  nomeContemSemAcento,
   numero,
   termoDeBusca,
 } from '../stock/stock-common.js';
@@ -234,7 +236,8 @@ export class SalesService {
       return `$${params.length}`;
     };
     const filtros: string[] = [...CATALOGO_VISIVEL];
-    if (query.q) filtros.push(`p.name ILIKE ${parametro(termoDeBusca(query.q))}`);
+    // Sem diferenciar maiúsculas nem acentos, em qualquer locale do banco.
+    if (query.q) filtros.push(nomeContemSemAcento('p.name', parametro(literalDeLike(query.q))));
     if (query.categoryId) filtros.push(`p.category_id = ${parametro(query.categoryId)}`);
     if (query.subcategoryId) filtros.push(`p.subcategory_id = ${parametro(query.subcategoryId)}`);
     if (query.withoutSubcategory) filtros.push('p.subcategory_id IS NULL');

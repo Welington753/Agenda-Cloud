@@ -161,14 +161,28 @@ test("Balcão: categorias, carrinho cheio com rolagens independentes, foco prese
     await expect(page.getByTestId("linha-venda")).toHaveCount(4);
 
     // Busca em todas as categorias, com o caminho; limpar volta onde estava.
-    // Termo sem acento: o ILIKE depende do locale do banco para letras acentuadas.
-    await page.getByTestId("busca-do-balcao").fill("para barba");
-    await expect(catalogo.getByTestId("produto-venda")).toHaveCount(2);
-    await expect(catalogo.getByTestId("produto-venda").first()).toContainText("Barba › Óleos");
+    // Sem diferenciar maiúsculas nem acentos, feita pela API (os produtos de
+    // Barba nem foram carregados ainda), igual em qualquer locale do banco.
+    const busca = page.getByTestId("busca-do-balcao");
+    for (const termo of ["óleo", "Óleo", "OLEO", "oleo"]) {
+      const resposta = page.waitForResponse((r) => r.url().includes("/sales/catalog?") && new URL(r.url()).searchParams.get("q") === termo);
+      await busca.fill(termo);
+      expect((await resposta).status()).toBe(200);
+      await expect(catalogo.getByTestId("produto-venda")).toHaveCount(2);
+      await expect(catalogo.getByTestId("produto-venda").first()).toContainText("Barba › Óleos");
+    }
     await adicionar("Óleo para barba amadeirado").click();
     await adicionar("Óleo para barba cítrico").click();
+    // Termo sem acento acha produto acentuado sem subcategoria.
+    await busca.fill("CAFE");
+    await expect(catalogo.getByTestId("produto-venda")).toHaveCount(1);
+    await expect(catalogo.getByTestId("produto-venda")).toContainText("Café expresso");
+    await expect(catalogo.getByTestId("produto-venda")).toContainText("Bebidas");
+    // Buscar não mexe no carrinho.
+    await expect(page.getByTestId("linha-venda")).toHaveCount(6);
     await page.getByRole("button", { name: "Limpar busca" }).click();
     await expect(blocos).toHaveCount(4);
+    await expect(page.getByTestId("linha-venda")).toHaveCount(6);
 
     await bloco("Bebidas").click();
     for (const nome of ["Água mineral sem gás 500 ml", "Refrigerante lata 350 ml", "Café expresso", "Chá gelado de limão"]) await adicionar(nome).click();

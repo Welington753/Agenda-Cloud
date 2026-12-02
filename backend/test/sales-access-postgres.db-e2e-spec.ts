@@ -146,6 +146,53 @@ describe.skipIf(!url)('vendas, PR 3: acesso da API contra PostgreSQL descartáve
       const outra = await v.loja('balcao-outra');
       expect((await v.vendas.catalog(outra.dono.userId, outra.tenantId, { categoryId: cabelo })).products).toEqual([]);
     });
+
+    it('Balcão: busca sem diferenciar maiúsculas nem acentos, com filtros, paginação e isolamento', async () => {
+      const loja = await v.loja('balcao-busca');
+      const donoDe = loja.dono.userId;
+      const barba = (await v.categorias.create(donoDe, loja.tenantId, { name: 'Barba' })).id;
+      const oleos = (await v.categorias.createSubcategory(donoDe, loja.tenantId, barba, { name: 'Óleos' })).subcategories.find((s) => s.name === 'Óleos')!.id;
+      const amadeirado = await v.produto(loja, 'Óleo para barba amadeirado', 1_000, { categoryId: barba, subcategoryId: oleos });
+      const coco = await v.produto(loja, 'ÓLEO DE COCO', 1_000, { categoryId: barba });
+      const cafe = await v.produto(loja, 'Café em grãos', 1_000);
+      const cem = await v.produto(loja, 'Pomada 100% matte', 1_000);
+      await v.produto(loja, 'Óleo de consumo', 1_000, { categoryId: barba, purpose: 'CONSUMO_INTERNO' });
+      const vizinha = await v.loja('balcao-busca-vizinha');
+      await v.produto(vizinha, 'Óleo da vizinha', 1_000);
+      const recepcao = await v.dados.vinculo(loja, 'recepcao', 'RECEPCIONISTA', ['VENDAS_REGISTRAR']);
+      const ids = async (q: Parameters<typeof v.vendas.catalog>[2]) => (await v.vendas.catalog(recepcao.userId, loja.tenantId, q)).products.map((p) => p.id);
+
+      // Sem depender do locale do banco: com ctype C, `lower` não conhece
+      // "Ó" (o ILIKE antigo falhava); a chave do banco iguala as quatro formas.
+      const [c] = await v.q<{ cru: string; chave: string }>(`SELECT lower('Ó' COLLATE "C") AS cru, consumer_name_key('ÓLEO' COLLATE "C") AS chave`);
+      expect(c).toEqual({ cru: 'Ó', chave: 'oleo' });
+      for (const q of ['óleo', 'Óleo', 'OLEO', 'oleo', 'ÓlEo']) expect(await ids({ q })).toEqual([coco, amadeirado]);
+      expect(await ids({ q: 'cafe em graos' })).toEqual([cafe]);
+      expect(await ids({ q: 'CAFÉ' })).toEqual([cafe]);
+      expect(await ids({ q: 'óleo   para' })).toEqual([amadeirado]);
+      // Curingas digitados continuam literais.
+      expect(await ids({ q: '%' })).toEqual([cem]);
+      expect(await ids({ q: '_' })).toEqual([]);
+      // Os filtros valem junto da busca; o caminho vem no produto.
+      expect(await ids({ q: 'oleo', categoryId: barba, subcategoryId: oleos })).toEqual([amadeirado]);
+      expect(await ids({ q: 'oleo', categoryId: barba, withoutSubcategory: 'true' })).toEqual([coco]);
+      expect(await ids({ q: 'oleo', categoryId: v.categoriaDe.get(loja.tenantId)! })).toEqual([]);
+      // Isolamento: o produto da vizinha não aparece, nem pela categoria dela.
+      expect(await ids({ q: 'vizinha' })).toEqual([]);
+      expect((await v.vendas.catalog(vizinha.dono.userId, vizinha.tenantId, { q: 'OLEO' })).products.map((p) => p.name)).toEqual(['Óleo da vizinha']);
+
+      // Paginação com a busca: 100 por página, o cursor continua no mesmo filtro.
+      const muitos: string[] = [];
+      for (let i = 1; i <= 100; i++) muitos.push(await v.produto(loja, `Oleo extra ${String(i).padStart(3, '0')}`, 0));
+      const pagina1 = await v.vendas.catalog(recepcao.userId, loja.tenantId, { q: 'ÓLEO' });
+      expect(pagina1.products).toHaveLength(100);
+      expect(pagina1.nextCursor).not.toBeNull();
+      const pagina2 = await v.vendas.catalog(recepcao.userId, loja.tenantId, { q: 'ÓLEO', cursor: pagina1.nextCursor! });
+      expect(pagina2.nextCursor).toBeNull();
+      const todos = [...pagina1.products, ...pagina2.products].map((p) => p.id);
+      expect(new Set(todos)).toEqual(new Set([amadeirado, coco, ...muitos]));
+      expect(todos).toHaveLength(102);
+    }, 120_000);
   });
 
   describe('busca de clientes da venda', () => {
