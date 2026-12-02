@@ -601,6 +601,15 @@ describe.skipIf(!DIRECT_URL)('clientes: telefone compartilhado e unificação co
       expect(await recusa(previa(est, a.id, estranho.id))).toMatchObject({ status: 409, code: 'NAO_SUGERIDO' });
       expect(await recusa(unir(est, a.id, estranho.id, 'c'.repeat(64)))).toMatchObject({ status: 409, code: 'NAO_SUGERIDO' });
 
+      // Cadastro sem telefone (cadastro rápido do Balcão) não fica como
+      // principal de um com telefone; o contrário segue.
+      const semTelefone = await clientes.create(est.userId, est.tenantId, { name: 'Ivo Reis' });
+      expect(await recusa(previa(est, a.id, semTelefone.id))).toMatchObject({ status: 409, code: 'PRINCIPAL_SEM_TELEFONE' });
+      expect(await recusa(unir(est, a.id, semTelefone.id, 'c'.repeat(64)))).toMatchObject({ status: 409, code: 'PRINCIPAL_SEM_TELEFONE' });
+      expect((await previa(est, semTelefone.id, a.id)).principal.id).toBe(a.id);
+      const [intacto] = await q<{ merged: string | null }>(`SELECT merged_into_consumer_id AS merged FROM consumers WHERE id = $1`, [a.id]);
+      expect(intacto.merged).toBeNull();
+
       const alheio = await estabelecimento();
       expect(await recusa(previa(alheio, a.id, b.id))).toMatchObject({ status: 404 });
       expect(await recusa(unificacao.preview(alheio.userId, est.tenantId, a.id, b.id))).toMatchObject({ status: 404 });

@@ -170,6 +170,25 @@ export function naoSugerido(): ConflictException {
   return new ConflictException({ statusCode: 409, code: 'NAO_SUGERIDO', message: NAO_SUGERIDO_MESSAGE });
 }
 
+export const PRINCIPAL_SEM_TELEFONE_MESSAGE =
+  'O cadastro escolhido como principal está sem telefone e o outro tem. Escolha como principal o cadastro com telefone: a unificação não muda o telefone do principal, e os lembretes da agenda usam esse telefone.';
+
+/**
+ * Cadastro sem telefone (cadastro rápido do Balcão, migration
+ * ConsumerOptionalContact) não fica como principal de um cadastro com
+ * telefone: os agendamentos do secundário passariam para um cliente sem
+ * telefone, e os lembretes e confirmações deixariam de sair. Sem telefone dos
+ * dois lados, ou com o telefone no principal, segue.
+ */
+export function conferirTelefoneDoPrincipal(
+  principal: Pick<CadastroComparavel, 'whatsapp_normalized'>,
+  secundario: Pick<CadastroComparavel, 'whatsapp_normalized'>,
+): void {
+  if (principal.whatsapp_normalized === null && secundario.whatsapp_normalized !== null) {
+    throw new ConflictException({ statusCode: 409, code: 'PRINCIPAL_SEM_TELEFONE', message: PRINCIPAL_SEM_TELEFONE_MESSAGE });
+  }
+}
+
 /** A confirmação chegou com uma versão antiga: nada foi transferido; a
  * resposta traz a prévia nova para a pessoa revisar. */
 export function previaDesatualizada(previa: PreviaDaUnificacao): ConflictException {

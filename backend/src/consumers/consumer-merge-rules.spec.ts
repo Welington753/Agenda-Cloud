@@ -1,6 +1,7 @@
 // Regras puras da unificação: par sugerido, versão da prévia e resumo.
 import { describe, expect, it } from 'vitest';
 import {
+  conferirTelefoneDoPrincipal,
   previaDe,
   previaDesatualizada,
   relacoesEntre,
@@ -97,5 +98,25 @@ describe('resumo e prévia', () => {
     const recusa = previaDesatualizada(previa);
     expect(recusa.getStatus()).toBe(409);
     expect(recusa.getResponse()).toMatchObject({ code: 'PREVIA_DESATUALIZADA', previa });
+  });
+});
+
+describe('conferirTelefoneDoPrincipal', () => {
+  const com = { whatsapp_normalized: '5511988880001' };
+  const sem = { whatsapp_normalized: null };
+  it('principal sem telefone e secundário com telefone: 409 PRINCIPAL_SEM_TELEFONE', () => {
+    try {
+      conferirTelefoneDoPrincipal(sem, com);
+      throw new Error('era esperada a recusa');
+    } catch (e) {
+      const http = e as { getStatus: () => number; getResponse: () => { code: string } };
+      expect(http.getStatus()).toBe(409);
+      expect(http.getResponse().code).toBe('PRINCIPAL_SEM_TELEFONE');
+    }
+  });
+  it('telefone no principal, ou nenhum dos dois com telefone: segue', () => {
+    expect(() => conferirTelefoneDoPrincipal(com, sem)).not.toThrow();
+    expect(() => conferirTelefoneDoPrincipal(com, com)).not.toThrow();
+    expect(() => conferirTelefoneDoPrincipal(sem, sem)).not.toThrow();
   });
 });

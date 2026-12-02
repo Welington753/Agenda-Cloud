@@ -9,6 +9,9 @@
 //   intactos; recebimentos, comissões e pedidos públicos seguem pelo
 //   agendamento. Telefone, nome e preferências de mensagem do principal não
 //   mudam; os eventos de preferência ficam no número ao qual foram dados.
+//   Por isso um cadastro sem telefone não fica como principal de um com
+//   telefone (409 `PRINCIPAL_SEM_TELEFONE`): os lembretes dos agendamentos
+//   transferidos sairiam sem destino.
 // - A confirmação confere a versão da prévia DEPOIS de travar tudo o que
 //   entra nela; versão diferente: 409 `PREVIA_DESATUALIZADA`, nada
 //   transferido.
@@ -40,6 +43,7 @@ import { FeatureKey } from '../entities/enums/feature-key.enum.js';
 import { canMergeConsumers, CONSUMERS_MERGE_FORBIDDEN_MESSAGE } from './consumer-access.js';
 import type { MergeConsumersDto } from './consumer.dto.js';
 import {
+  conferirTelefoneDoPrincipal,
   mesmoCadastro,
   naoSugerido,
   previaDe,
@@ -135,6 +139,7 @@ export class ConsumerMergeService {
       if (secundario.merged_into_consumer_id) throw clienteUnificado(secundario.merged_into_consumer_id);
       const relacoes = relacoesEntre(principal, secundario);
       if (relacoes.length === 0) throw naoSugerido();
+      conferirTelefoneDoPrincipal(principal, secundario);
       return previaDe(await this.lerConteudo(tx, tenant, principal, secundario), relacoes);
     });
   }
@@ -177,6 +182,7 @@ export class ConsumerMergeService {
       if (principal.merged_into_consumer_id) throw clienteUnificado(principal.merged_into_consumer_id);
       const relacoes = relacoesEntre(principal, secundario);
       if (relacoes.length === 0) throw naoSugerido();
+      conferirTelefoneDoPrincipal(principal, secundario);
 
       await tx.query(
         `SELECT id FROM appointments WHERE tenant_id = $1 AND consumer_id = $2 ORDER BY id FOR UPDATE`,
