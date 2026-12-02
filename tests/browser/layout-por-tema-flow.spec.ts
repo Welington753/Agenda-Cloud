@@ -188,6 +188,7 @@ test("mesma estrutura em todos os temas: portal e /conta (dono, gerente, funcion
     await conferirLocais(page, "conta", "conta-dono", [
       { nome: "visao-geral", abrir: abrirInicio("/conta/visao-geral", /\/conta\/visao-geral$/) },
       { nome: "agenda", abrir: navegarPeloMenu("Agenda", /\/conta\/agendamentos$/) },
+      { nome: "balcao", abrir: navegarPeloMenu("Balcão", /\/conta\/balcao$/) },
       { nome: "vendas", abrir: navegarPeloMenu("Vendas", /\/conta\/vendas$/) },
       { nome: "equipe", abrir: navegarPeloMenu("Equipe e acessos", /\/conta\/configuracoes\/equipe$/) },
       { nome: "estoque-produtos", abrir: navegarPeloMenu("Produtos", /\/conta\/estoque\/produtos$/) },

@@ -233,9 +233,11 @@ test("dono cria acesso individual com cargo livre; funcionária no celular faz s
       await cp.getByLabel("E-mail ou login").fill(loginCarla);
       await cp.getByLabel("Senha", { exact: true }).fill(SENHA_CARLA);
       await cp.getByRole("button", { name: "Entrar" }).click();
-      await expect(cp).toHaveURL(/\/conta\/vendas/);
+      // Quem vende começa no Balcão.
+      await expect(cp).toHaveURL(/\/conta\/balcao/);
       const nav = cp.getByRole("navigation", { name: "Áreas da conta" });
       await expect(nav.getByRole("link")).toHaveText([
+        "Balcão",
         "Vendas",
         "Produtos",
         "Categorias",
@@ -303,7 +305,7 @@ test("dono cria acesso individual com cargo livre; funcionária no celular faz s
       // Na tela, as movimentações deixam de abrir e somem do menu.
       await cp.goto("/conta/estoque/movimentacoes");
       await expect(cp).not.toHaveURL(/\/conta\/estoque\/movimentacoes$/);
-      await expect(nav.getByRole("link")).toHaveText(["Vendas", "Configurações"]);
+      await expect(nav.getByRole("link")).toHaveText(["Balcão", "Vendas", "Configurações"]);
       await semRolagemHorizontal(cp, "3-funcionaria-sem-estoque");
       expect(await saldoDoShampoo()).toBe(7000);
 

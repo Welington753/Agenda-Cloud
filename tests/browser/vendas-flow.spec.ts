@@ -342,8 +342,7 @@ test("vendas: dono, recepcionista, gerente e adicional retirado com a manutenç�
     await expect(page.getByTestId("cliente-escolhido")).toContainText("Maria Souza · final 2222");
 
     // Sem saldo: a venda inteira é recusada, nada é gravado.
-    await page.getByTestId("vista-catalogo").click();
-    await page.setViewportSize({ width: 1280, height: 900 });
+    // As capturas acima terminam no computador (1280 px), com catálogo e carrinho lado a lado.
     await page.getByRole("button", { name: "Adicionar Óleo para barba" }).click();
     await linha("Óleo para barba").getByTestId("preco-linha").fill("12,00");
     await expect(page.getByTestId("total-previa")).toHaveText(reais("62,00"));
@@ -484,8 +483,9 @@ test("vendas: dono, recepcionista, gerente e adicional retirado com a manutenç�
     await expect(rp.getByTestId("situacao-recebimento")).toHaveText("Recebida");
     await expect(rp.getByTestId("estornar-recebimento-venda")).toHaveCount(0);
     await expect(rp.getByTestId("cancelar-venda")).toHaveCount(0);
+    // Vendas com uma aba só (as próprias operações): sem barra de abas.
     await rp.goto("/conta/vendas");
-    await expect(rp.getByTestId("aba-minhas")).toBeVisible();
+    await expect(rp.getByRole("heading", { name: "Vendas que você registrou" })).toBeVisible();
     await expect(rp.getByTestId("aba-todas")).toHaveCount(0);
     // A API recusa a consulta geral e o estoque.
     expect((await rp.request.get(api("/sales?scope=all"))).status()).toBe(403);

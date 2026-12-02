@@ -189,8 +189,10 @@ test("dono ativa o controle; funcionária abre, recebe com troco, faz sangria au
       await expect(cp.getByTestId("numero-gaveta")).toHaveText(reais("100,00"));
 
       // Vende e recebe em dinheiro: entregue R$ 30,00, troco R$ 5,00.
-      await cp.goto("/conta/vendas");
+      await cp.goto("/conta/balcao");
+      await cp.getByTestId("busca-do-balcao").fill("Pomada");
       await cp.getByRole("button", { name: "Adicionar Pomada modeladora" }).click();
+      await cp.getByTestId("resumo-do-carrinho").click();
       await cp.getByTestId("confirmar-venda").click();
       await expect(cp.getByTestId("venda-concluida")).toBeVisible();
       await cp.getByTestId("forma-recebimento-venda").selectOption("DINHEIRO");

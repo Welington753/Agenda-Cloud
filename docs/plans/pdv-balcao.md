@@ -1,6 +1,6 @@
 # Plano complementar: PDV do Balcão
 
-Data: 26/11/2026, revisão 3 (01/12/2026: referência obrigatória de layout, seção 9). Situação: decisões de negócio aprovadas em 26/11/2026. Nada foi implementado, migrado ou publicado.
+Data: 26/11/2026, revisão 4 (02/12/2026: etapa P1 entregue em PR próprio, seção 10). Situação: decisões de negócio aprovadas em 26/11/2026. P1 (Balcão no formato do protótipo, sem migration) em revisão; P2 a P5 não começaram. Nada foi migrado ou publicado.
 
 Complementa `docs/plans/permissoes-individuais.md`. As permissões, o caixa e a lista "A receber" estão lá; este plano trata do que acontece dentro do Balcão.
 
@@ -190,3 +190,30 @@ O protótipo é referência visual e de navegação. Segurança, permissões e p
 
 - Preservar a identidade visual e os quatro temas do sistema; o tema continua só trocando a paleta (`src/app/globals.css`, guarda `src/lib/aparencia/layout-independente-do-tema.test.ts`).
 - A barra de controles "PROTÓTIPO" do HTML não entra no produto.
+
+## 10. Estado e retomada
+
+Atualizado em 02/12/2026.
+
+**Etapa P1, Balcão no formato do protótipo (PR próprio, branch `feat/pdv-balcao`, base `e445bef`, sem migration):**
+
+- **API:** o catálogo aceita `categoryId`, `subcategoryId` e `withoutSubcategory=true` (subcategoria só junto da categoria, nunca as duas escolhas juntas; 400 fora disso) e devolve o caminho de cada produto (`category`, `subcategory`). Rota nova `GET sales/catalog/categories`: só categorias e subcategorias com produto visível, na mesma regra e com a mesma permissão do catálogo, em ordem alfabética, com as contagens e os produtos sem subcategoria.
+- **Tela `/conta/balcao`** (área `VENDAS_NOVA`), a única que inicia uma venda de produtos. A aba "Nova venda" saiu de Vendas; o endereço antigo `?aba=nova` leva ao Balcão. Vendas fica com Minhas operações, Vendas e Recebimentos de vendas, e um atalho "Ir ao Balcão".
+  - **Computador:** catálogo à esquerda e carrinho à direita, cada um com a própria rolagem; cliente, total e confirmação ficam fixos no rodapé do carrinho. A página não rola.
+  - **Navegação:** categorias; na categoria com subcategorias, as subcategorias, "Sem subcategoria" (só quando há produto sem subcategoria) e "Todos de X"; categoria sem subcategorias vai direto aos produtos. Voltar, trilha e busca nunca mexem no carrinho, e cada nível guarda a própria rolagem. A busca vale em todas as categorias, mostra o caminho de cada produto e, ao ser limpa, volta onde a pessoa estava.
+  - **Produto sem categoria:** não existe no estoque (`stock_products.category_id NOT NULL`). Produto sem subcategoria aparece na categoria, em "Sem subcategoria" e em "Todos de X". Categoria ou subcategoria arquivada não aparece (regra do catálogo).
+  - **Carrinho:** linhas compactas (nome legível em até duas linhas, total da linha, preço, quantidade e remover). Tocar de novo num produto soma uma unidade nas unidades inteiras; em peso e volume a quantidade é digitada. O preço só é editável por quem pode alterar o preço, direto ou com autorização. Produto sem preço sugerido não entra no carrinho de quem não pode informar o preço ("Só quem altera preço").
+  - **Cliente opcional:** "Sem cliente" com "Vincular cliente"; a busca limitada e a escolha por toque. Com a busca aberta e nada tocado, a venda não confirma; "Cancelar" volta a "Sem cliente".
+  - **Celular:** vistas Catálogo e Carrinho, as duas montadas (categoria, busca, rolagem e foco sobrevivem à troca). O resumo do carrinho fica logo acima da barra de áreas, medida na tela, e abre a vista Carrinho.
+  - **Regras preservadas:** subtotal parcial quando falta preço (a confirmação fica bloqueada); saldo, preço e cliente conferidos pelo servidor; autorização pontual do preço; envio idempotente ("Enviar de novo" repete a mesma chave); recebimento à parte depois da venda ("Receber agora"), com o caixa quando o controle está ativo.
+- **Menu:** o grupo PDV na ordem do protótipo: Meu caixa, Balcão, Vendas e, só para o dono, Caixas. A recepção começa no Balcão quando tem a nova venda.
+- **Não entra no P1 e não aparece na tela:** venda digitada, espera e "Disponível no PDV" (P2 a P5, com a migration do PDV). "Histórico" e "Recebimentos" do protótipo continuam como abas de Vendas.
+- **Limitação conhecida:** a busca é pelo nome com `ILIKE`, como antes; acento não é ignorado ("oleo" não acha "Óleo"). Ignorar acento pede outra decisão (extensão `unaccent` ou coluna normalizada).
+- **Versão local de teste:** `%USERPROFILE%\AgendaCloud-operacoes\teste-pdv-balcao` (`iniciar.ps1`, `parar.ps1`, `semear.mjs`, `capturar.mjs`, contas em `contas-teste.txt` e capturas em `capturas/`, fora do repositório). PostgreSQL próprio na porta 55454; portas 3000 e 3001, uma versão local por vez. 35 produtos em 5 categorias, com subcategorias, produto sem subcategoria, sem preço, sem saldo e vendido por kg; controle de caixa ativo só nessa API local.
+- **Testes executados em 02/12/2026** (PostgreSQL 18 descartável com TLS, bancos novos migrados até a 33):
+  - backend: `npm run test` (2.529), `test:e2e` (com o caso novo de `test/sales.e2e-spec.ts`), `typecheck`, `lint` e `build` limpos;
+  - `test:db-e2e` completo num banco novo: 633 passaram, 1 pulado (inclui o caso novo de categorias em `test/sales-access-postgres.db-e2e-spec.ts` e a rota nova no isolamento); segunda passada sobre o banco deixado pelas suítes de navegador: o mesmo resultado;
+  - web: `npm run test` (1.367), `lint`, `lint:types`, `next typegen` + `tsc` e `build` limpos;
+  - navegador, cada suíte em invocação própria: `balcao` (nova, passo próprio no CI), `vendas` (4), `caixa`, `autorizacao`, `equipe-individual`, `layout-temas` (com o Balcão nos quatro temas) e `services` (7), todas verdes. Uma rodada de `caixa` e `autorizacao` falhou porque as duas usam o celular e o carrinho é a outra vista; os testes passaram a abrir o resumo do carrinho, e as rodadas que valem são as seguintes.
+
+**Próximo passo:** revisão do PR do P1. Depois, P2 (migration do PDV, com ensaio) e P3 a P5.

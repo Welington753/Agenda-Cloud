@@ -26,10 +26,13 @@ export const LinhaDoCarrinhoDoBalcao = forwardRef<
   return (
     <li
       ref={ref}
-      className={clsx("grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-1.5 border-b border-border px-3 py-2.5 last:border-b-0", problema && "bg-danger-soft/40")}
+      className={clsx("grid grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-x-2 gap-y-1.5 border-b border-border px-3 py-2.5 last:border-b-0", problema && "bg-danger-soft/40")}
       data-testid="linha-venda"
     >
       <p className="line-clamp-2 font-semibold break-words text-ink">{linha.nome}</p>
+      <span className="pt-px text-right font-bold text-ink tabular-nums" data-testid="total-linha">
+        {linha.totalCentavos === null ? "—" : formatarMoeda(linha.totalCentavos)}
+      </span>
       <button
         type="button"
         onClick={aoRemover}
@@ -39,7 +42,7 @@ export const LinhaDoCarrinhoDoBalcao = forwardRef<
       >
         <X size={16} aria-hidden="true" />
       </button>
-      <div className="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <div className="col-span-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-soft">
           {podeAlterarPreco ? (
             <>
@@ -67,17 +70,14 @@ export const LinhaDoCarrinhoDoBalcao = forwardRef<
           )}
         </span>
         <Contador linha={linha} desativado={desativado} aoSomar={aoSomar} aoDigitar={(t) => aoMudar({ quantidade: t })} idPrefixo="car" />
-        <span className="ml-auto text-right font-bold text-ink tabular-nums" data-testid="total-linha">
-          {linha.totalCentavos === null ? "—" : formatarMoeda(linha.totalCentavos)}
-        </span>
       </div>
       {linha.precoAlterado && linha.sugeridoCentavos !== null && (
-        <p className="col-span-2 text-[11px] text-ink-soft">
+        <p className="col-span-3 text-[11px] text-ink-soft">
           Diferente do sugerido ({formatarMoeda(linha.sugeridoCentavos)}){precoComAutorizacao ? " · pede autorização" : ""}
         </p>
       )}
       {problema && (
-        <p role="alert" className="col-span-2 text-xs font-medium text-[color:var(--color-danger)]" data-testid="aviso-linha">
+        <p role="alert" className="col-span-3 text-xs font-medium text-[color:var(--color-danger)]" data-testid="aviso-linha">
           {problema}
         </p>
       )}

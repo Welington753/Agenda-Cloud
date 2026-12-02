@@ -125,7 +125,7 @@ export function CatalogoDoBalcao({
                 data-testid="bloco-do-catalogo"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block font-semibold break-words text-ink">{b.nome}</span>
+                  <span className="block font-semibold break-words text-ink" data-testid="nome-do-bloco">{b.nome}</span>
                   {b.detalhes.length > 0 && <span className="block text-xs break-words text-ink-soft">{b.detalhes.join(" · ")}</span>}
                 </span>
                 <span className="flex flex-wrap items-center gap-1.5 text-xs text-ink-soft lg:mt-auto">
@@ -181,7 +181,7 @@ export function CatalogoDoBalcao({
             maxLength={80}
             autoComplete="off"
             onChange={(e) => aoBuscar(e.target.value)}
-            placeholder="Buscar produto pelo nome, em todas as categorias"
+            placeholder="Buscar produto pelo nome"
             data-testid="busca-do-balcao"
           />
         </div>
@@ -291,7 +291,10 @@ function ProdutoNoCatalogo({
             <Badge cor="aviso">Sem saldo</Badge>
           ) : p.balanceMilli !== undefined ? (
             <span className="text-xs text-ink-soft">Disponível: {formatarQuantidade(p.balanceMilli, p.unit)}</span>
-          ) : null}
+          ) : (
+            // Quem não consulta o estoque vê só a indicação, nunca o número.
+            <span className="text-xs text-ink-soft">Disponível</span>
+          )}
           {bloqueado && <Badge cor="neutro">Só quem altera preço</Badge>}
         </p>
       </div>
@@ -301,15 +304,18 @@ function ProdutoNoCatalogo({
             <Contador linha={linha} desativado={desativado} aoSomar={aoSomar} aoDigitar={aoDigitar} idPrefixo="cat" />
           </span>
         )}
-        <Botao
-          type="button"
-          className={clsx("min-h-11 min-w-11 px-0", noCarrinho && "hidden lg:inline-flex")}
-          disabled={desativado || bloqueado}
-          onClick={aoTocar}
-          aria-label={noCarrinho ? `Adicionar mais ${p.name} (${linha.quantidade} no carrinho)` : `Adicionar ${p.name}`}
-        >
-          <Plus size={18} aria-hidden="true" />
-        </Botao>
+        {/* No celular, o produto já no carrinho mostra só a quantidade. */}
+        <span className={noCarrinho ? "hidden lg:block" : "block"}>
+          <Botao
+            type="button"
+            className="min-h-11 min-w-11 px-0"
+            disabled={desativado || bloqueado}
+            onClick={aoTocar}
+            aria-label={noCarrinho ? `Adicionar mais ${p.name} (${linha.quantidade} no carrinho)` : `Adicionar ${p.name}`}
+          >
+            <Plus size={18} aria-hidden="true" />
+          </Botao>
+        </span>
       </div>
     </li>
   );
