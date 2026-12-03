@@ -56,10 +56,12 @@ describe.skipIf(!url)('vendas, PR 3: acesso da API contra PostgreSQL descartáve
   });
 
   describe('catálogo da venda', () => {
-    it('só produtos de venda ativos em categoria ativa; saldo numérico só para quem consulta o estoque', async () => {
+    it('só produtos de venda ativos, COM PREÇO, em categoria ativa; saldo numérico só para quem consulta o estoque', async () => {
       const loja = await v.loja('catalogo');
       const venda = await v.produto(loja, 'Catálogo venda', 5_000, { preco: 1_500 });
-      const ambos = await v.produto(loja, 'Catálogo ambos', 0, { purpose: 'AMBOS', preco: null });
+      const ambos = await v.produto(loja, 'Catálogo ambos', 0, { purpose: 'AMBOS', preco: 900 });
+      // Sem preço: fica só no Estoque (nem para o dono, que altera preço).
+      await v.produto(loja, 'Catálogo sem preço', 5_000, { preco: null });
       await v.produto(loja, 'Catálogo consumo', 5_000, { purpose: 'CONSUMO_INTERNO' });
       const arquivado = await v.produto(loja, 'Catálogo arquivado', 5_000);
       await v.produtos.archive(loja.dono.userId, loja.tenantId, arquivado);
@@ -67,15 +69,16 @@ describe.skipIf(!url)('vendas, PR 3: acesso da API contra PostgreSQL descartáve
 
       const doDono = await v.vendas.catalog(loja.dono.userId, loja.tenantId, {});
       expect(doDono.showsBalance).toBe(true);
+      const revenda = { id: v.categoriaDe.get(loja.tenantId)!, name: 'Revenda' };
       expect(doDono.products).toEqual([
-        { id: ambos, name: 'Catálogo ambos', unit: 'UN', salePriceCents: null, available: false, balanceMilli: 0 },
-        { id: venda, name: 'Catálogo venda', unit: 'UN', salePriceCents: 1_500, available: true, balanceMilli: 5_000 },
+        { id: ambos, name: 'Catálogo ambos', unit: 'UN', salePriceCents: 900, available: false, balanceMilli: 0, category: revenda, subcategory: null },
+        { id: venda, name: 'Catálogo venda', unit: 'UN', salePriceCents: 1_500, available: true, balanceMilli: 5_000, category: revenda, subcategory: null },
       ]);
       const daRecepcao = await v.vendas.catalog(recepcao.userId, loja.tenantId, {});
       expect(daRecepcao.showsBalance).toBe(false);
       expect(daRecepcao.products).toEqual([
-        { id: ambos, name: 'Catálogo ambos', unit: 'UN', salePriceCents: null, available: false },
-        { id: venda, name: 'Catálogo venda', unit: 'UN', salePriceCents: 1_500, available: true },
+        { id: ambos, name: 'Catálogo ambos', unit: 'UN', salePriceCents: 900, available: false, category: revenda, subcategory: null },
+        { id: venda, name: 'Catálogo venda', unit: 'UN', salePriceCents: 1_500, available: true, category: revenda, subcategory: null },
       ]);
       // Recusa por saldo sem dizer quanto há, para quem não consulta o estoque.
       const recusa = await v.vender(loja, recepcao, [await v.item(venda, 6_000)]).catch((e: { response: unknown }) => e.response);
@@ -85,7 +88,129 @@ describe.skipIf(!url)('vendas, PR 3: acesso da API contra PostgreSQL descartáve
       // Categoria arquivada some do catálogo.
       await v.q(`UPDATE stock_categories SET archived_at = now() WHERE tenant_id = $1`, [loja.tenantId]);
       expect((await v.vendas.catalog(loja.dono.userId, loja.tenantId, {})).products).toEqual([]);
+      expect((await v.vendas.catalogCategories(loja.dono.userId, loja.tenantId)).categories).toEqual([]);
     });
+
+    it('Balcão: categorias e subcategorias com produto visível, em ordem alfabética, filtros e "sem subcategoria"', async () => {
+      const loja = await v.loja('balcao');
+      const donoDe = loja.dono.userId;
+      const cabelo = (await v.categorias.create(donoDe, loja.tenantId, { name: 'cabelo' })).id;
+      const comSubs = await v.categorias.createSubcategory(donoDe, loja.tenantId, cabelo, { name: 'Shampoos' });
+      const shampoos = comSubs.subcategories.find((s) => s.name === 'Shampoos')!.id;
+      const pomadas = (await v.categorias.createSubcategory(donoDe, loja.tenantId, cabelo, { name: 'Pomadas' })).subcategories.find((s) => s.name === 'Pomadas')!.id;
+      const vazia = (await v.categorias.createSubcategory(donoDe, loja.tenantId, cabelo, { name: 'Ceras' })).subcategories.find((s) => s.name === 'Ceras')!.id;
+      const arquivadaSub = (await v.categorias.createSubcategory(donoDe, loja.tenantId, cabelo, { name: 'Antigas' })).subcategories.find((s) => s.name === 'Antigas')!.id;
+      const bebidas = (await v.categorias.create(donoDe, loja.tenantId, { name: 'Bebidas' })).id;
+      const soConsumo = (await v.categorias.create(donoDe, loja.tenantId, { name: 'Acessórios' })).id;
+      const s1 = await v.produto(loja, 'Shampoo anticaspa', 1_000, { categoryId: cabelo, subcategoryId: shampoos });
+      const s2 = await v.produto(loja, 'Shampoo neutro', 0, { categoryId: cabelo, subcategoryId: shampoos });
+      const p1 = await v.produto(loja, 'Pomada modeladora', 1_000, { categoryId: cabelo, subcategoryId: pomadas });
+      const solto = await v.produto(loja, 'Pente de madeira', 1_000, { categoryId: cabelo });
+      const agua = await v.produto(loja, 'Água mineral', 1_000, { categoryId: bebidas });
+      await v.produto(loja, 'Toalha', 1_000, { categoryId: soConsumo, purpose: 'CONSUMO_INTERNO' });
+      // Sem preço de venda: fora das categorias, das contagens e da busca. Uma
+      // subcategoria só com produto sem preço não aparece.
+      const oleos = (await v.categorias.createSubcategory(donoDe, loja.tenantId, cabelo, { name: 'Óleos' })).subcategories.find((s) => s.name === 'Óleos')!.id;
+      const semPreco = await v.produto(loja, 'Óleo sem preço', 1_000, { categoryId: cabelo, subcategoryId: oleos, preco: null });
+      await v.produto(loja, 'Shampoo sem preço', 1_000, { categoryId: cabelo, subcategoryId: shampoos, preco: null });
+      const velho = await v.produto(loja, 'Shampoo antigo', 1_000, { categoryId: cabelo, subcategoryId: arquivadaSub });
+      await v.produtos.archive(donoDe, loja.tenantId, velho);
+      await v.categorias.archiveSubcategory(donoDe, loja.tenantId, arquivadaSub);
+      const recepcao = await v.dados.vinculo(loja, 'recepcao', 'RECEPCIONISTA', ['VENDAS_REGISTRAR']);
+
+      // Só categorias e subcategorias com produto visível; nunca filtro vazio
+      // (Ceras, a subcategoria arquivada, a categoria só de consumo interno e
+      // "Revenda", sem produto, ficam de fora). Ordem alfabética sem
+      // diferenciar maiúsculas.
+      const { categories } = await v.vendas.catalogCategories(recepcao.userId, loja.tenantId);
+      expect(categories).toEqual([
+        { id: bebidas, name: 'Bebidas', productCount: 1, withoutSubcategoryCount: 1, subcategories: [] },
+        {
+          id: cabelo,
+          name: 'cabelo',
+          productCount: 4,
+          withoutSubcategoryCount: 1,
+          subcategories: [
+            { id: pomadas, name: 'Pomadas', productCount: 1 },
+            { id: shampoos, name: 'Shampoos', productCount: 2 },
+          ],
+        },
+      ]);
+      expect(JSON.stringify(categories)).not.toContain(vazia);
+      expect(JSON.stringify(categories)).not.toContain(oleos);
+
+      const ids = async (q: Parameters<typeof v.vendas.catalog>[2]) => (await v.vendas.catalog(recepcao.userId, loja.tenantId, q)).products.map((p) => p.id);
+      expect(await ids({ categoryId: cabelo })).toEqual([solto, p1, s1, s2]);
+      expect(await ids({ categoryId: cabelo, subcategoryId: shampoos })).toEqual([s1, s2]);
+      expect(await ids({ categoryId: cabelo, withoutSubcategory: 'true' })).toEqual([solto]);
+      expect(await ids({ categoryId: bebidas })).toEqual([agua]);
+      // A busca vale em todas as categorias, ou só dentro da escolhida.
+      expect(await ids({ q: 'shampoo' })).toEqual([s1, s2]);
+      expect(await ids({ q: 'sem preço' })).toEqual([]);
+      expect(await ids({ categoryId: cabelo, subcategoryId: oleos })).toEqual([]);
+      // Com preço cadastrado no Estoque, o produto passa a aparecer, e a
+      // subcategoria com ele.
+      await v.q(`UPDATE stock_products SET sale_price_cents = 2_000 WHERE id = $1`, [semPreco]);
+      expect(await ids({ q: 'óleo sem preço' })).toEqual([semPreco]);
+      const comOleo = (await v.vendas.catalogCategories(recepcao.userId, loja.tenantId)).categories.find((c) => c.id === cabelo)!;
+      expect(comOleo.productCount).toBe(5);
+      expect(comOleo.subcategories.find((s) => s.id === oleos)).toEqual({ id: oleos, name: 'Óleos', productCount: 1 });
+      await v.q(`UPDATE stock_products SET sale_price_cents = NULL WHERE id = $1`, [semPreco]);
+      expect(await ids({ q: 'a', categoryId: bebidas })).toEqual([agua]);
+      // O caminho do produto vem junto (a busca mostra onde ele está).
+      const [primeiro] = (await v.vendas.catalog(recepcao.userId, loja.tenantId, { q: 'anticaspa' })).products;
+      expect(primeiro).toMatchObject({ category: { id: cabelo, name: 'cabelo' }, subcategory: { id: shampoos, name: 'Shampoos' } });
+      // Categoria de outro estabelecimento não mostra nada.
+      const outra = await v.loja('balcao-outra');
+      expect((await v.vendas.catalog(outra.dono.userId, outra.tenantId, { categoryId: cabelo })).products).toEqual([]);
+    });
+
+    it('Balcão: busca sem diferenciar maiúsculas nem acentos, com filtros, paginação e isolamento', async () => {
+      const loja = await v.loja('balcao-busca');
+      const donoDe = loja.dono.userId;
+      const barba = (await v.categorias.create(donoDe, loja.tenantId, { name: 'Barba' })).id;
+      const oleos = (await v.categorias.createSubcategory(donoDe, loja.tenantId, barba, { name: 'Óleos' })).subcategories.find((s) => s.name === 'Óleos')!.id;
+      const amadeirado = await v.produto(loja, 'Óleo para barba amadeirado', 1_000, { categoryId: barba, subcategoryId: oleos });
+      const coco = await v.produto(loja, 'ÓLEO DE COCO', 1_000, { categoryId: barba });
+      const cafe = await v.produto(loja, 'Café em grãos', 1_000);
+      const cem = await v.produto(loja, 'Pomada 100% matte', 1_000);
+      await v.produto(loja, 'Óleo de consumo', 1_000, { categoryId: barba, purpose: 'CONSUMO_INTERNO' });
+      const vizinha = await v.loja('balcao-busca-vizinha');
+      await v.produto(vizinha, 'Óleo da vizinha', 1_000);
+      const recepcao = await v.dados.vinculo(loja, 'recepcao', 'RECEPCIONISTA', ['VENDAS_REGISTRAR']);
+      const ids = async (q: Parameters<typeof v.vendas.catalog>[2]) => (await v.vendas.catalog(recepcao.userId, loja.tenantId, q)).products.map((p) => p.id);
+
+      // Sem depender do locale do banco: com ctype C, `lower` não conhece
+      // "Ó" (o ILIKE antigo falhava); a chave do banco iguala as quatro formas.
+      const [c] = await v.q<{ cru: string; chave: string }>(`SELECT lower('Ó' COLLATE "C") AS cru, consumer_name_key('ÓLEO' COLLATE "C") AS chave`);
+      expect(c).toEqual({ cru: 'Ó', chave: 'oleo' });
+      for (const q of ['óleo', 'Óleo', 'OLEO', 'oleo', 'ÓlEo']) expect(await ids({ q })).toEqual([coco, amadeirado]);
+      expect(await ids({ q: 'cafe em graos' })).toEqual([cafe]);
+      expect(await ids({ q: 'CAFÉ' })).toEqual([cafe]);
+      expect(await ids({ q: 'óleo   para' })).toEqual([amadeirado]);
+      // Curingas digitados continuam literais.
+      expect(await ids({ q: '%' })).toEqual([cem]);
+      expect(await ids({ q: '_' })).toEqual([]);
+      // Os filtros valem junto da busca; o caminho vem no produto.
+      expect(await ids({ q: 'oleo', categoryId: barba, subcategoryId: oleos })).toEqual([amadeirado]);
+      expect(await ids({ q: 'oleo', categoryId: barba, withoutSubcategory: 'true' })).toEqual([coco]);
+      expect(await ids({ q: 'oleo', categoryId: v.categoriaDe.get(loja.tenantId)! })).toEqual([]);
+      // Isolamento: o produto da vizinha não aparece, nem pela categoria dela.
+      expect(await ids({ q: 'vizinha' })).toEqual([]);
+      expect((await v.vendas.catalog(vizinha.dono.userId, vizinha.tenantId, { q: 'OLEO' })).products.map((p) => p.name)).toEqual(['Óleo da vizinha']);
+
+      // Paginação com a busca: 100 por página, o cursor continua no mesmo filtro.
+      const muitos: string[] = [];
+      for (let i = 1; i <= 100; i++) muitos.push(await v.produto(loja, `Oleo extra ${String(i).padStart(3, '0')}`, 0));
+      const pagina1 = await v.vendas.catalog(recepcao.userId, loja.tenantId, { q: 'ÓLEO' });
+      expect(pagina1.products).toHaveLength(100);
+      expect(pagina1.nextCursor).not.toBeNull();
+      const pagina2 = await v.vendas.catalog(recepcao.userId, loja.tenantId, { q: 'ÓLEO', cursor: pagina1.nextCursor! });
+      expect(pagina2.nextCursor).toBeNull();
+      const todos = [...pagina1.products, ...pagina2.products].map((p) => p.id);
+      expect(new Set(todos)).toEqual(new Set([amadeirado, coco, ...muitos]));
+      expect(todos).toHaveLength(102);
+    }, 120_000);
   });
 
   describe('busca de clientes da venda', () => {

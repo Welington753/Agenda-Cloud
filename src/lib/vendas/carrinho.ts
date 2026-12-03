@@ -181,6 +181,10 @@ export function aplicarRecusa(
         aviso: novo === null ? "Este produto ficou sem preço sugerido." : `O preço sugerido mudou para ${formatarCentavos(novo)}.`,
       };
     }
+    // A linha fica, marcada: quem vende decide tirar ou pedir o preço.
+    if (codigo === "PRODUTO_SEM_PRECO") {
+      return { ...l, aviso: "Sem preço de venda no Estoque. Tire este produto da venda ou cadastre o preço no Estoque." };
+    }
     if (codigo === "UNIDADE_ALTERADA" && p.unit) {
       return { ...l, unidade: p.unit, aviso: `A unidade deste produto mudou para ${p.unit}. Confira a quantidade.` };
     }

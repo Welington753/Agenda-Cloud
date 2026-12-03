@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   caminhoBuscaDeClientes,
-  caminhoCatalogo,
   caminhoComprasDoCliente,
   caminhoEstornarRecebimento,
   caminhoListaDeVendas,
   caminhoReceberVenda,
   caminhoRecebimentosDeVendas,
   ehBuscaDeClientes,
-  ehCatalogoDeVenda,
+  ehProdutoParaVenda,
   ehListaDeRecebimentosDeVendas,
   ehListaDeVendas,
   ehRecebimentoGravado,
@@ -45,11 +44,11 @@ const venda = {
 };
 
 describe("forma das respostas de vendas", () => {
-  it("catálogo: saldo numérico é opcional (só para quem vê o estoque)", () => {
+  it("produto do catálogo: saldo numérico é opcional (só para quem vê o estoque)", () => {
     const base = { id: "p1", name: "Xampu", unit: "UN", salePriceCents: null, available: false };
-    expect(ehCatalogoDeVenda({ products: [base], showsBalance: false, nextCursor: null })).toBe(true);
-    expect(ehCatalogoDeVenda({ products: [{ ...base, balanceMilli: 2000 }], showsBalance: true, nextCursor: "c" })).toBe(true);
-    expect(ehCatalogoDeVenda({ products: [{ ...base, salePriceCents: "10" }], showsBalance: false, nextCursor: null })).toBe(false);
+    expect(ehProdutoParaVenda(base)).toBe(true);
+    expect(ehProdutoParaVenda({ ...base, balanceMilli: 2000 })).toBe(true);
+    expect(ehProdutoParaVenda({ ...base, salePriceCents: "10" })).toBe(false);
   });
 
   it("busca de clientes: só id, nome e final do telefone de 4 dígitos", () => {
@@ -91,8 +90,6 @@ describe("forma das respostas de vendas", () => {
 
 describe("caminhos", () => {
   it("escapam ids e só mandam o que foi informado", () => {
-    expect(caminhoCatalogo("t/1", "  ")).toBe("/tenants/t%2F1/sales/catalog");
-    expect(caminhoCatalogo("t", "xam pu")).toBe("/tenants/t/sales/catalog?q=xam+pu");
     expect(caminhoBuscaDeClientes("t", " 1234 ")).toBe("/tenants/t/sales/consumers?q=1234");
     expect(caminhoListaDeVendas("t", { scope: "all", periodo: { from: "2026-11-01", to: "2026-11-30" } })).toBe(
       "/tenants/t/sales?scope=all&from=2026-11-01&to=2026-11-30",

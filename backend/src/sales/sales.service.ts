@@ -55,6 +55,7 @@ import { linhasDe } from '../common/linhas-de.js';
 import { resolveAuthorizedTenant, type AuthorizedTenant, type PermissionOverrideLike } from '../common/tenant-authorization.js';
 import { canViewConsumers } from '../consumers/consumer-access.js';
 import { clienteUnificado, principalDoErroDeUnificado } from '../consumers/consumer-rules.js';
+import { FORMATO_DO_DOCUMENTO, normalizarDocumento } from '../consumers/consumer-tax-document.js';
 import { mesDaData } from '../dashboard/dashboard-period.js';
 import { generateId } from '../entities/common/generate-id.js';
 import type { AccessSubject } from '../common/access-evaluation.js';
@@ -68,6 +69,8 @@ import {
   conflito,
   decodificarCursor,
   iso,
+  literalDeLike,
+  nomeContemSemAcento,
   numero,
   termoDeBusca,
 } from '../stock/stock-common.js';
@@ -127,12 +130,46 @@ export interface CatalogItemView {
   id: string;
   name: string;
   unit: StockUnit;
-  /** `null` = sem preço sugerido (vender exige `VENDAS_ALTERAR_PRECO`). */
+  /** Sempre maior que zero: produto sem preço de venda não entra no
+   * catálogo (CATALOGO_VISIVEL). O tipo continua o do cadastro. */
   salePriceCents: number | null;
   available: boolean;
   /** Só para quem tem `ESTOQUE_VISUALIZAR`. */
   balanceMilli?: number;
+  /** Onde o produto está no estoque (o caminho mostrado na busca). */
+  category: { id: string; name: string };
+  subcategory: { id: string; name: string } | null;
 }
+
+/** Categorias do Balcão: só as que têm produto visível no catálogo, com as
+ * subcategorias na mesma regra, em ordem alfabética. `withoutSubcategoryCount`
+ * conta os produtos da categoria sem subcategoria ("Sem subcategoria"). */
+export interface CatalogCategoryView {
+  id: string;
+  name: string;
+  productCount: number;
+  withoutSubcategoryCount: number;
+  subcategories: { id: string; name: string; productCount: number }[];
+}
+
+/** O que o catálogo do Balcão mostra, a mesma regra na lista e nas categorias:
+ * produto não arquivado, de venda ou ambos, COM PREÇO DE VENDA maior que zero
+ * (decisão de 02/12/2026: produto sem preço fica só no Estoque, onde o preço é
+ * cadastrado, inclusive para quem altera preço), com categoria e subcategoria
+ * não arquivadas. Todo produto tem categoria (`category_id NOT NULL`); sem
+ * subcategoria, aparece na categoria e em "Sem subcategoria". */
+const CATALOGO_VISIVEL: readonly string[] = [
+  'p.tenant_id = $1',
+  'p.archived_at IS NULL',
+  `p.purpose IN ('VENDA', 'AMBOS')`,
+  'p.sale_price_cents > 0',
+  'c.archived_at IS NULL',
+  '(p.subcategory_id IS NULL OR sc.archived_at IS NULL)',
+];
+const CATALOGO_FROM = `
+  FROM stock_products p
+  JOIN stock_categories c ON c.tenant_id = p.tenant_id AND c.id = p.category_id
+  LEFT JOIN stock_subcategories sc ON sc.tenant_id = p.tenant_id AND sc.id = p.subcategory_id`;
 
 export interface SaleConsumerOption {
   id: string;
@@ -203,23 +240,31 @@ export class SalesService {
       params.push(v);
       return `$${params.length}`;
     };
-    const filtros = [
-      'p.tenant_id = $1',
-      'p.archived_at IS NULL',
-      `p.purpose IN ('VENDA', 'AMBOS')`,
-      'c.archived_at IS NULL',
-      '(p.subcategory_id IS NULL OR sc.archived_at IS NULL)',
-    ];
-    if (query.q) filtros.push(`p.name ILIKE ${parametro(termoDeBusca(query.q))}`);
+    const filtros: string[] = [...CATALOGO_VISIVEL];
+    // Sem diferenciar maiúsculas nem acentos, em qualquer locale do banco.
+    if (query.q) filtros.push(nomeContemSemAcento('p.name', parametro(literalDeLike(query.q))));
+    if (query.categoryId) filtros.push(`p.category_id = ${parametro(query.categoryId)}`);
+    if (query.subcategoryId) filtros.push(`p.subcategory_id = ${parametro(query.subcategoryId)}`);
+    if (query.withoutSubcategory) filtros.push('p.subcategory_id IS NULL');
     const cursor = decodificarCursor(query.cursor, 2);
     if (cursor) filtros.push(`(lower(p.name), p.id) > (${parametro(cursor[0])}, ${parametro(cursor[1])})`);
-    const linhas = linhasDe<{ id: string; name: string; sort_name: string; unit: StockUnit; sale_price_cents: string | null; balance_milli: string }>(
+    const linhas = linhasDe<{
+      id: string;
+      name: string;
+      sort_name: string;
+      unit: StockUnit;
+      sale_price_cents: string | null;
+      balance_milli: string;
+      category_id: string;
+      category_name: string;
+      subcategory_id: string | null;
+      subcategory_name: string | null;
+    }>(
       await manager.query(
         `SELECT p.id, p.name, lower(p.name) AS sort_name, p.unit, p.sale_price_cents::text AS sale_price_cents,
-                p.balance_milli::text AS balance_milli
-           FROM stock_products p
-           JOIN stock_categories c ON c.tenant_id = p.tenant_id AND c.id = p.category_id
-           LEFT JOIN stock_subcategories sc ON sc.tenant_id = p.tenant_id AND sc.id = p.subcategory_id
+                p.balance_milli::text AS balance_milli, c.id AS category_id, c.name AS category_name,
+                sc.id AS subcategory_id, sc.name AS subcategory_name
+          ${CATALOGO_FROM}
           WHERE ${filtros.join(' AND ')}
           ORDER BY lower(p.name), p.id
           LIMIT ${LIMITE_DA_PAGINA + 1}`,
@@ -238,6 +283,8 @@ export class SalesService {
           salePriceCents: l.sale_price_cents === null ? null : numero(l.sale_price_cents),
           available: saldo > 0,
           ...(veSaldo ? { balanceMilli: saldo } : {}),
+          category: { id: l.category_id, name: l.category_name },
+          subcategory: l.subcategory_id && l.subcategory_name ? { id: l.subcategory_id, name: l.subcategory_name } : null,
         };
       }),
       showsBalance: veSaldo,
@@ -245,19 +292,50 @@ export class SalesService {
     };
   }
 
-  /** Busca limitada de clientes para a venda: por nome ou pelos quatro
-   * últimos dígitos do telefone; devolve id, nome e esses quatro dígitos,
-   * só de cadastros ativos. Nunca e-mail, telefone inteiro nem histórico. A
-   * tela escolhe por toque e envia o id; nada é escolhido sozinho. */
+  /** Categorias e subcategorias do Balcão, com a mesma regra do catálogo e a
+   * mesma permissão: nunca um filtro vazio. */
+  async catalogCategories(userId: string, tenantId: string): Promise<{ categories: CatalogCategoryView[] }> {
+    const manager = this.dataSource.manager;
+    const a = await autorizarVendas(manager, userId, tenantId, canRegisterSales, SALES_NEW_SALE_FEATURES);
+    const linhas = linhasDe<{ category_id: string; category_name: string; subcategory_id: string | null; subcategory_name: string | null; n: number }>(
+      await manager.query(
+        `SELECT c.id AS category_id, c.name AS category_name, sc.id AS subcategory_id, sc.name AS subcategory_name, count(*)::int AS n
+          ${CATALOGO_FROM}
+          WHERE ${CATALOGO_VISIVEL.join(' AND ')}
+          GROUP BY c.id, c.name, sc.id, sc.name
+          ORDER BY lower(c.name), c.id, lower(sc.name) NULLS LAST, sc.id`,
+        [a.tenantId],
+      ),
+    );
+    const categorias: CatalogCategoryView[] = [];
+    for (const l of linhas) {
+      let c = categorias.at(-1);
+      if (!c || c.id !== l.category_id) {
+        c = { id: l.category_id, name: l.category_name, productCount: 0, withoutSubcategoryCount: 0, subcategories: [] };
+        categorias.push(c);
+      }
+      c.productCount += l.n;
+      if (l.subcategory_id && l.subcategory_name) c.subcategories.push({ id: l.subcategory_id, name: l.subcategory_name, productCount: l.n });
+      else c.withoutSubcategoryCount += l.n;
+    }
+    return { categories: categorias };
+  }
+
+  /** Busca limitada de clientes para a venda: por nome (sem maiúsculas nem
+   * acentos, em qualquer locale), pelos quatro últimos dígitos do telefone ou
+   * pelo CPF/CNPJ completo; devolve id, nome e os quatro dígitos, só de
+   * cadastros ativos. Nunca e-mail, telefone inteiro, documento nem
+   * histórico. A tela escolhe por toque e envia o id; nada é escolhido
+   * sozinho. */
   async searchConsumers(userId: string, tenantId: string, q: string): Promise<{ consumers: SaleConsumerOption[] }> {
     const manager = this.dataSource.manager;
     const a = await autorizarVendas(manager, userId, tenantId, canRegisterSales, SALES_NEW_SALE_FEATURES);
-    const params: unknown[] = [a.tenantId, termoDeBusca(q)];
-    const condicoes = [`name ILIKE $2`];
-    if (/^\d{4}$/.test(q)) {
-      params.push(q);
-      condicoes.push(`right(whatsapp_normalized, 4) = $3`);
-    }
+    const params: unknown[] = [a.tenantId];
+    const parametro = (v: unknown) => `$${params.push(v)}`;
+    const condicoes = [nomeContemSemAcento('name', parametro(literalDeLike(q)))];
+    if (/^\d{4}$/.test(q)) condicoes.push(`right(whatsapp_normalized, 4) = ${parametro(q)}`);
+    const documento = normalizarDocumento(q);
+    if (FORMATO_DO_DOCUMENTO.test(documento)) condicoes.push(`tax_document = ${parametro(documento)}`);
     const linhas = linhasDe<{ id: string; name: string; last4: string | null }>(
       await manager.query(
         `SELECT id, name, right(whatsapp_normalized, 4) AS last4 FROM consumers
@@ -338,6 +416,19 @@ export class SalesService {
         products: foraDeVenda.map((i) => ({ productId: i.productId })),
       });
     }
+    // Preço de venda retirado no Estoque depois que o produto entrou no
+    // carrinho: recusa clara, nunca a linha tirada sem aviso (o produto também
+    // saiu do catálogo). Vale para quem altera preço.
+    const semPreco = recusar((_, p) => p.salePriceCents === null || p.salePriceCents <= 0);
+    if (semPreco.length) {
+      throw conflito(
+        'PRODUTO_SEM_PRECO',
+        semPreco.length === 1
+          ? `"${de(semPreco[0].productId).name}" está sem preço de venda no Estoque. Tire-o da venda ou cadastre o preço no Estoque.`
+          : `${semPreco.length} produtos da venda estão sem preço de venda no Estoque. Tire-os da venda ou cadastre os preços no Estoque.`,
+        { products: semPreco.map((i) => ({ productId: i.productId, name: de(i.productId).name })) },
+      );
+    }
     const unidade = recusar((i, p) => p.unit !== i.expectedUnit);
     if (unidade.length) {
       throw conflito('UNIDADE_ALTERADA', 'A unidade de um produto mudou em outra tela. Recarregue antes de confirmar.', {
@@ -350,7 +441,7 @@ export class SalesService {
         products: precoMudou.map((i) => ({ productId: i.productId, salePriceCents: de(i.productId).salePriceCents })),
       });
     }
-    const precoDiferente = recusar((i, p) => p.salePriceCents === null || i.unitPriceCents !== p.salePriceCents);
+    const precoDiferente = recusar((i, p) => i.unitPriceCents !== p.salePriceCents);
     // A autorização vale só para uma venda com preço diferente e só para
     // quem tem a ação em "somente com autorização".
     const modoDoPreco = actionMode(a.subject, ov(a), 'VENDAS_ALTERAR_PRECO', canOverrideSalePrice);
@@ -358,7 +449,7 @@ export class SalesService {
     if (precoDiferente.length && modoDoPreco !== 'DIRETO' && !aprovado) {
       throw new ForbiddenException({
         code: 'PRECO_NAO_AUTORIZADO',
-        message: 'Você não tem permissão para vender com preço diferente do sugerido ou sem preço sugerido.',
+        message: 'Você não tem permissão para vender com preço diferente do sugerido.',
         products: precoDiferente.map((i) => ({ productId: i.productId })),
       });
     }

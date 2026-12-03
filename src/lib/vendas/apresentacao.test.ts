@@ -112,14 +112,16 @@ describe("ações da venda pelas áreas da sessão", () => {
 
 describe("abas de /conta/vendas", () => {
   it("cada área abre a sua aba", () => {
-    expect(abasDisponiveis(com("VENDAS_NOVA", "VENDAS_HISTORICO"))).toEqual(["nova", "minhas"]);
+    // A nova venda é no Balcão: nenhuma aba de Vendas inicia venda.
+    expect(abasDisponiveis(com("VENDAS_NOVA", "VENDAS_HISTORICO"))).toEqual(["minhas"]);
     expect(abasDisponiveis(com("VENDAS_HISTORICO", "VENDAS_VER_TODAS"))).toEqual(["minhas", "todas", "recebimentos"]);
     expect(abasDisponiveis(com())).toEqual([]);
   });
 
   it("aba do endereço só se a sessão a vê", () => {
-    expect(abaInicial("todas", ["nova", "minhas"])).toBe("nova");
-    expect(abaInicial("minhas", ["nova", "minhas"])).toBe("minhas");
+    expect(abaInicial("todas", ["minhas"])).toBe("minhas");
+    expect(abaInicial("nova", ["minhas", "todas"])).toBe("minhas");
+    expect(abaInicial("todas", ["minhas", "todas"])).toBe("todas");
     expect(abaInicial(null, [])).toBeNull();
   });
 });

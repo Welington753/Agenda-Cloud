@@ -48,7 +48,7 @@ function LinhaDoCliente({ cliente }: { cliente: MembroDoGrupo }) {
         <div className="flex min-w-0 flex-col gap-1 text-sm text-ink-soft sm:flex-row sm:gap-4">
           <span className="inline-flex items-center gap-1.5">
             <MessageCircle size={14} aria-hidden="true" />
-            {cliente.whatsapp}
+            {cliente.whatsapp ?? "Sem telefone"}
           </span>
           {cliente.email && (
             <span className="inline-flex min-w-0 items-center gap-1.5">
@@ -67,7 +67,7 @@ function LinhaDoCliente({ cliente }: { cliente: MembroDoGrupo }) {
           </Link>
         )}
       </div>
-      <LinkWhatsappCliente nome={cliente.name} telefone={cliente.whatsapp} className="self-start sm:self-auto" />
+      {cliente.whatsapp && <LinkWhatsappCliente nome={cliente.name} telefone={cliente.whatsapp} className="self-start sm:self-auto" />}
     </div>
   );
 }

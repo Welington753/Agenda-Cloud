@@ -194,8 +194,12 @@ test("dono configura três níveis; funcionária executa com a senha de outra pe
       await cp.getByLabel("Senha", { exact: true }).fill(SENHA_CARLA);
       await cp.getByRole("button", { name: "Entrar" }).click();
       await expect(cp).toHaveURL(/\/conta\//);
-      await cp.goto("/conta/vendas");
+      // Nova venda no Balcão, pela busca em todas as categorias.
+      await cp.goto("/conta/balcao");
+      await cp.getByTestId("busca-do-balcao").fill("Shampoo neutro");
       await cp.getByRole("button", { name: "Adicionar Shampoo neutro" }).click();
+      // No celular, o carrinho é a outra vista: o resumo acima da barra de áreas abre.
+      await cp.getByTestId("resumo-do-carrinho").click();
       const linha = cp.getByTestId("linha-venda").filter({ hasText: "Shampoo neutro" });
       await linha.getByTestId("preco-linha").fill("30,00");
       const painel = cp.getByTestId("autorizacao-pontual");

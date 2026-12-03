@@ -35,10 +35,11 @@ describe('runtime de migrations compilado (dist-migrations)', () => {
     expect(existsSync(path.join(distMigrationsDir, 'database/migrations-data-source.js'))).toBe(true);
   });
 
-  it('descobre as 33 migrations no dist (nunca specs)', () => {
+  it('descobre as 34 migrations no dist (nunca specs)', () => {
     const files = readdirSync(path.join(distMigrationsDir, 'migrations'));
     const migrationJsFiles = files.filter((f) => f.endsWith('.js') && !f.includes('.spec.'));
-    expect(migrationJsFiles).toHaveLength(33);
+    expect(migrationJsFiles).toHaveLength(34);
+    expect(migrationJsFiles.some((f) => f.includes('ConsumerOptionalContact'))).toBe(true);
     expect(migrationJsFiles.some((f) => f.includes('CashSessions'))).toBe(true);
     expect(migrationJsFiles.some((f) => f.includes('PermissionModelEnumValues'))).toBe(true);
     expect(migrationJsFiles.some((f) => f.includes('PermissionAccessModel'))).toBe(true);
@@ -70,9 +71,9 @@ describe('runtime de migrations compilado (dist-migrations)', () => {
     expect(migrationJsFiles.some((f) => f.includes('AppointmentPayments'))).toBe(true);
     // As três mais recentes, na ordem do carimbo (a ordem de aplicação).
     expect([...migrationJsFiles].sort().slice(-3)).toEqual([
-      '1794873600000-ApprovalColumns.js',
       '1794960000000-CashEnumValues.js',
       '1795046400000-CashSessions.js',
+      '1795132800000-ConsumerOptionalContact.js',
     ]);
     // Nenhum `.spec.js` deve escapar para o dist — só código de migration real.
     expect(files.some((f) => f.includes('.spec.'))).toBe(false);

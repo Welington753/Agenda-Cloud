@@ -38,10 +38,14 @@ import {
   chaveReutilizada,
   clienteAlterado,
   clienteUnificado,
+  documentoEmUso,
   impressaoDoPedido,
   telefoneEmUso,
+  travarDocumentoDoCliente,
   travarTelefoneDoCliente,
 } from './consumer-rules.js';
+import { literalDeLike, nomeContemSemAcento } from '../common/busca-sem-acento.js';
+import { TAX_DOCUMENT_UNIQUE_INDEX } from '../migrations/1795132800000-ConsumerOptionalContact.js';
 import { loadActor } from '../accounts/actor.js';
 import { recordAudit } from '../accounts/audit.js';
 import { linhasDe } from '../common/linhas-de.js';
@@ -90,9 +94,16 @@ export const CONSUMER_NOT_FOUND_MESSAGE = 'Cliente não encontrado.';
 export interface ConsumerView {
   id: string;
   name: string;
-  whatsapp: string;
+  /** `null`: cadastro sem telefone (cadastro rápido do Balcão). */
+  whatsapp: string | null;
   email: string | null;
+  /** CPF ou CNPJ normalizado, ou `null`. */
+  taxDocument: string | null;
 }
+
+/** Dados de um cadastro novo: telefone opcional pela tela, obrigatório na
+ * agenda (`createWith`). */
+type DadosDoCadastro = Pick<CreateConsumerDto, 'name' | 'whatsapp' | 'email' | 'outraPessoa' | 'taxDocument'>;
 
 /** Resultado do cadastro pela tela. `repeated`: a chave de pedido já
  * tinha criado este cadastro (reenvio). `principal`: quando o cadastro
@@ -111,23 +122,40 @@ export interface UpdatedConsumerView extends ConsumerView {
 interface LinhaDoCliente {
   id: string;
   name: string;
-  whatsapp: string;
-  whatsapp_normalized: string;
+  whatsapp: string | null;
+  whatsapp_normalized: string | null;
   email: string | null;
+  tax_document?: string | null;
   updated_at: Date;
   merged_into_consumer_id: string | null;
 }
 
-function viewDaLinha(linha: Pick<LinhaDoCliente, 'id' | 'name' | 'whatsapp' | 'email'>): ConsumerView {
-  return { id: linha.id, name: linha.name, whatsapp: linha.whatsapp, email: linha.email ?? null };
+/** Colunas de `viewDaLinha`. */
+const COLUNAS_DA_VIEW = 'id, name, whatsapp, email, tax_document';
+
+function viewDaLinha(linha: Pick<LinhaDoCliente, 'id' | 'name' | 'whatsapp' | 'email' | 'tax_document'>): ConsumerView {
+  return { id: linha.id, name: linha.name, whatsapp: linha.whatsapp ?? null, email: linha.email ?? null, taxDocument: linha.tax_document ?? null };
+}
+
+/** Condição da busca por nome (sem maiúsculas nem acentos, em qualquer locale)
+ * ou, com 4 dígitos ou mais, por telefone ou CPF/CNPJ. */
+export function condicaoDaBusca(termo: string, parametro: (valor: unknown) => string): string {
+  const condicoes = [nomeContemSemAcento('name', parametro(literalDeLike(termo)))];
+  const digitos = termo.replace(/\D/g, '');
+  if (digitos.length >= 4) {
+    const p = parametro(`%${digitos}%`);
+    condicoes.push(`whatsapp_normalized LIKE ${p}`, `tax_document LIKE ${p}`);
+  }
+  return `(${condicoes.join(' OR ')})`;
 }
 
 function toView(consumer: Consumer): ConsumerView {
   return {
     id: consumer.id,
     name: consumer.name,
-    whatsapp: consumer.whatsapp,
+    whatsapp: consumer.whatsapp ?? null,
     email: consumer.email ?? null,
+    taxDocument: consumer.taxDocument ?? null,
   };
 }
 
@@ -152,18 +180,13 @@ export class ConsumersService {
       recurso: FeatureKey.CONSUMIDORES,
     });
 
-    const parametros: unknown[] = [authorized.tenantId, `%${escaparLike(termo)}%`];
-    const condicoes = [`name ILIKE $2 ESCAPE '\\'`];
-    const digitos = termo.replace(/\D/g, '');
-    if (digitos.length >= 4) {
-      parametros.push(`%${digitos}%`);
-      condicoes.push(`whatsapp_normalized LIKE $3`);
-    }
+    const parametros: unknown[] = [authorized.tenantId];
+    const condicao = condicaoDaBusca(termo, (valor) => `$${parametros.push(valor)}`);
     parametros.push(LIMITE_DE_BUSCA);
     const linhas = linhasDe<LinhaDoCliente>(
       await manager.query(
-        `SELECT id, name, whatsapp, email FROM consumers
-          WHERE tenant_id = $1 AND merged_into_consumer_id IS NULL AND (${condicoes.join(' OR ')})
+        `SELECT ${COLUNAS_DA_VIEW} FROM consumers
+          WHERE tenant_id = $1 AND merged_into_consumer_id IS NULL AND ${condicao}
           ORDER BY name, id
           LIMIT $${parametros.length}`,
         parametros,
@@ -196,17 +219,7 @@ export class ConsumersService {
     });
 
     const parametros: unknown[] = [authorized.tenantId];
-    let filtro = '';
-    if (query.q) {
-      parametros.push(`%${escaparLike(query.q)}%`);
-      const condicoes = [`name ILIKE $${parametros.length} ESCAPE '\\'`];
-      const digitos = query.q.replace(/\D/g, '');
-      if (digitos.length >= 4) {
-        parametros.push(`%${digitos}%`);
-        condicoes.push(`whatsapp_normalized LIKE $${parametros.length}`);
-      }
-      filtro = ` AND (${condicoes.join(' OR ')})`;
-    }
+    const filtro = query.q ? ` AND ${condicaoDaBusca(query.q, (valor) => `$${parametros.push(valor)}`)}` : '';
 
     const [contagem] = linhasDe<{ total: string }>(
       await manager.query(
@@ -225,9 +238,9 @@ export class ConsumersService {
       depoisDe = ` AND (lower(name), id) > ($${n - 1}, $${n})`;
     }
     parametrosDaPagina.push(query.limit + 1);
-    const linhas = linhasDe<{ id: string; name: string; chave: string; whatsapp: string; email: string | null }>(
+    const linhas = linhasDe<LinhaDoCliente & { chave: string }>(
       await manager.query(
-        `SELECT id, name, lower(name) AS chave, whatsapp, email FROM consumers
+        `SELECT ${COLUNAS_DA_VIEW}, lower(name) AS chave FROM consumers
           WHERE tenant_id = $1 AND merged_into_consumer_id IS NULL${filtro}${depoisDe}
           ORDER BY lower(name), id
           LIMIT $${parametrosDaPagina.length}`,
@@ -238,12 +251,7 @@ export class ConsumersService {
     const pagina = linhas.slice(0, query.limit);
     const ultima = pagina.at(-1);
     return {
-      consumers: pagina.map((linha) => ({
-        id: linha.id,
-        name: linha.name,
-        whatsapp: linha.whatsapp,
-        email: linha.email ?? null,
-      })),
+      consumers: pagina.map(viewDaLinha),
       nextCursor:
         linhas.length > query.limit && ultima
           ? escreverCursor({ nome: ultima.chave, id: ultima.id })
@@ -267,6 +275,12 @@ export class ConsumersService {
    *   pessoa no mesmo telefone, ex.: mãe e filho; nome igual permitido). A
    *   chave de pedido, obrigatória nesse caso, impede o reenvio de virar um
    *   terceiro cadastro.
+   * - Telefone e CPF/CNPJ são opcionais (cadastro rápido do Balcão só com o
+   *   nome). Nome nunca une cadastros. Sem telefone, nada é travado nem
+   *   conferido por telefone.
+   * - CPF/CNPJ de um cadastro ativo: 409 `DOCUMENTO_EM_USO` (mesma pessoa;
+   *   não há "outra pessoa"), conferido sob a trava do documento, tomada
+   *   depois da do telefone. O índice parcial é a garantia final.
    */
   async create(userId: string, tenantId: string, dto: CreateConsumerDto): Promise<ConsumerView> {
     return (await this.register(userId, tenantId, dto)).consumer;
@@ -280,15 +294,22 @@ export class ConsumersService {
       recurso: FeatureKey.CONSUMIDORES,
     });
     const tenant = authorized.tenantId;
-    const telefone = normalizePhone(dto.whatsapp);
+    const telefone = dto.whatsapp ? normalizePhone(dto.whatsapp) : null;
     const chave = dto.requestKey;
     const impressao = chave
-      ? impressaoDoPedido({ name: dto.name, whatsappNormalized: telefone, email: dto.email, outraPessoa: dto.outraPessoa === true })
+      ? impressaoDoPedido({
+          name: dto.name,
+          whatsappNormalized: telefone,
+          email: dto.email,
+          outraPessoa: dto.outraPessoa === true,
+          taxDocument: dto.taxDocument,
+        })
       : null;
 
     try {
       return await this.dataSource.transaction(async (tx) => {
-        await travarTelefoneDoCliente(tx, tenant, telefone);
+        if (telefone) await travarTelefoneDoCliente(tx, tenant, telefone);
+        if (dto.taxDocument) await travarDocumentoDoCliente(tx, tenant, dto.taxDocument);
         if (chave && impressao) {
           const repetido = await this.pedidoPelaChave(tx, tenant, chave, impressao);
           if (repetido) return repetido;
@@ -308,6 +329,7 @@ export class ConsumersService {
         const repetido = await this.pedidoPelaChave(this.dataSource.manager, tenant, chave, impressao);
         if (repetido) return repetido;
       }
+      if (isUniqueViolation(error, TAX_DOCUMENT_UNIQUE_INDEX)) throw documentoEmUso();
       throw error;
     }
   }
@@ -333,14 +355,14 @@ export class ConsumersService {
 
     const [original] = linhasDe<LinhaDoCliente>(
       await manager.query(
-        `SELECT id, name, whatsapp, email, merged_into_consumer_id FROM consumers WHERE tenant_id = $1 AND id = $2`,
+        `SELECT ${COLUNAS_DA_VIEW}, merged_into_consumer_id FROM consumers WHERE tenant_id = $1 AND id = $2`,
         [tenantId, pedido.consumer_id],
       ),
     );
     const resultado: CreateConsumerResult = { consumer: viewDaLinha(original), repeated: true };
     if (original.merged_into_consumer_id) {
       const [principal] = linhasDe<LinhaDoCliente>(
-        await manager.query(`SELECT id, name, whatsapp, email FROM consumers WHERE tenant_id = $1 AND id = $2`, [
+        await manager.query(`SELECT ${COLUNAS_DA_VIEW} FROM consumers WHERE tenant_id = $1 AND id = $2`, [
           tenantId,
           original.merged_into_consumer_id,
         ]),
@@ -359,36 +381,40 @@ export class ConsumersService {
    *
    * A autorização NÃO é refeita aqui: quem chama já provou o tenant. O
    * parâmetro é `tenantId` já autorizado, nunca o do caminho da requisição.
-   * Trava o telefone (repetir a trava na mesma transação não espera).
+   * Trava o telefone (repetir a trava na mesma transação não espera). A
+   * agenda sempre manda o telefone (o cliente novo dela recebe mensagens).
    */
   async createWith(
     manager: EntityManager,
     tenantId: string,
-    dto: Pick<CreateConsumerDto, 'name' | 'whatsapp' | 'email' | 'outraPessoa'>,
+    dto: { name: string; whatsapp: string; email?: string; outraPessoa?: boolean },
   ): Promise<ConsumerView> {
     const telefone = normalizePhone(dto.whatsapp);
     await travarTelefoneDoCliente(manager, tenantId, telefone);
     return this.gravarNovo(manager, tenantId, dto, telefone);
   }
 
-  /** Grava o cadastro, já sob a trava do telefone. Telefone de um cadastro
-   * ativo: 409 `TELEFONE_EM_USO`, a não ser com `outraPessoa: true`. */
+  /** Grava o cadastro, já sob as travas do telefone e do documento. Telefone
+   * de um cadastro ativo: 409 `TELEFONE_EM_USO`, a não ser com `outraPessoa:
+   * true`; documento de um cadastro ativo: 409 `DOCUMENTO_EM_USO`. */
   private async gravarNovo(
     manager: EntityManager,
     tenantId: string,
-    dto: Pick<CreateConsumerDto, 'name' | 'whatsapp' | 'email' | 'outraPessoa'>,
-    whatsappNormalized: string,
+    dto: DadosDoCadastro,
+    whatsappNormalized: string | null,
   ): Promise<ConsumerView> {
-    if (dto.outraPessoa !== true) await this.recusarTelefoneEmUso(manager, tenantId, whatsappNormalized);
+    if (whatsappNormalized && dto.outraPessoa !== true) await this.recusarTelefoneEmUso(manager, tenantId, whatsappNormalized);
+    if (dto.taxDocument) await this.recusarDocumentoEmUso(manager, tenantId, dto.taxDocument);
 
     try {
       const salvo = await manager.save(
         manager.create(Consumer, {
           tenantId,
           name: dto.name,
-          whatsapp: dto.whatsapp,
+          whatsapp: whatsappNormalized ? (dto.whatsapp ?? null) : null,
           whatsappNormalized,
           email: dto.email,
+          taxDocument: dto.taxDocument ?? null,
         }),
       );
       return toView(salvo);
@@ -410,7 +436,7 @@ export class ConsumersService {
   ): Promise<void> {
     const emUso = linhasDe<LinhaDoCliente>(
       await manager.query(
-        `SELECT id, name, whatsapp, email FROM consumers
+        `SELECT ${COLUNAS_DA_VIEW} FROM consumers
           WHERE tenant_id = $1 AND whatsapp_normalized = $2 AND merged_into_consumer_id IS NULL
             AND ($3::varchar IS NULL OR id <> $3)
           ORDER BY name_key, id
@@ -419,6 +445,21 @@ export class ConsumersService {
       ),
     );
     if (emUso.length > 0) throw telefoneEmUso(emUso.map(viewDaLinha));
+  }
+
+  /** 409 `DOCUMENTO_EM_USO` quando um cadastro ativo já tem o CPF/CNPJ
+   * (chamado sob a trava do documento), com esse cadastro para a tela
+   * oferecer "Usar este". */
+  private async recusarDocumentoEmUso(manager: EntityManager, tenantId: string, documento: string, exceto?: string): Promise<void> {
+    const emUso = linhasDe<LinhaDoCliente>(
+      await manager.query(
+        `SELECT ${COLUNAS_DA_VIEW} FROM consumers
+          WHERE tenant_id = $1 AND tax_document = $2 AND merged_into_consumer_id IS NULL
+            AND ($3::varchar IS NULL OR id <> $3)`,
+        [tenantId, documento, exceto ?? null],
+      ),
+    );
+    if (emUso.length > 0) throw documentoEmUso(emUso.map(viewDaLinha));
   }
 
   /**
@@ -435,7 +476,7 @@ export class ConsumersService {
   ): Promise<ConsumerView | null> {
     const [linha] = linhasDe<LinhaDoCliente>(
       await manager.query(
-        `SELECT id, name, whatsapp, email, merged_into_consumer_id FROM consumers
+        `SELECT ${COLUNAS_DA_VIEW}, merged_into_consumer_id FROM consumers
           WHERE tenant_id = $1 AND id = $2
           FOR SHARE`,
         [tenantId, consumerId],
@@ -456,7 +497,9 @@ export class ConsumersService {
    * público) e depois a linha (`FOR UPDATE`). Lápide: 409
    * `CLIENTE_UNIFICADO`. Versão lida diferente da atual: 409
    * `CLIENTE_ALTERADO`. Telefone de outro cadastro ativo: 409
-   * `TELEFONE_EM_USO`, a não ser com `outraPessoa: true`.
+   * `TELEFONE_EM_USO`, a não ser com `outraPessoa: true`. CPF/CNPJ (vazio
+   * apaga) de outro cadastro ativo: 409 `DOCUMENTO_EM_USO`, sob a trava do
+   * documento, tomada depois da do telefone. O telefone não é apagado aqui.
    */
   async update(
     userId: string,
@@ -475,9 +518,10 @@ export class ConsumersService {
     try {
       return await this.dataSource.transaction(async (tx) => {
         if (telefoneNovo) await travarTelefoneDoCliente(tx, tenant, telefoneNovo);
+        if (dto.taxDocument) await travarDocumentoDoCliente(tx, tenant, dto.taxDocument);
         const [atual] = linhasDe<LinhaDoCliente>(
           await tx.query(
-            `SELECT id, name, whatsapp, whatsapp_normalized, email, updated_at, merged_into_consumer_id
+            `SELECT id, name, whatsapp, whatsapp_normalized, email, tax_document, updated_at, merged_into_consumer_id
                FROM consumers WHERE tenant_id = $1 AND id = $2
                FOR UPDATE`,
             [tenant, consumerId],
@@ -494,27 +538,32 @@ export class ConsumersService {
           whatsapp: dto.whatsapp ?? atual.whatsapp,
           whatsappNormalized: telefoneNovo ?? atual.whatsapp_normalized,
           email: dto.email === undefined ? atual.email : dto.email,
+          taxDocument: dto.taxDocument === undefined ? (atual.tax_document ?? null) : dto.taxDocument,
         };
         const campos = [
           novo.name !== atual.name ? 'name' : null,
           novo.whatsapp !== atual.whatsapp || novo.whatsappNormalized !== atual.whatsapp_normalized ? 'whatsapp' : null,
           (novo.email ?? null) !== (atual.email ?? null) ? 'email' : null,
+          novo.taxDocument !== (atual.tax_document ?? null) ? 'taxDocument' : null,
         ].filter((campo): campo is string => campo !== null);
         if (campos.length === 0) {
           return { ...viewDaLinha(atual), updatedAt: new Date(atual.updated_at).toISOString() };
         }
 
-        if (novo.whatsappNormalized !== atual.whatsapp_normalized && dto.outraPessoa !== true) {
+        if (novo.whatsappNormalized && novo.whatsappNormalized !== atual.whatsapp_normalized && dto.outraPessoa !== true) {
           await this.recusarTelefoneEmUso(tx, tenant, novo.whatsappNormalized, consumerId);
+        }
+        if (novo.taxDocument && novo.taxDocument !== (atual.tax_document ?? null)) {
+          await this.recusarDocumentoEmUso(tx, tenant, novo.taxDocument, consumerId);
         }
 
         const [salvo] = linhasDe<LinhaDoCliente>(
           await tx.query(
             `UPDATE consumers
-                SET name = $3, whatsapp = $4, whatsapp_normalized = $5, email = $6, updated_at = now()
+                SET name = $3, whatsapp = $4, whatsapp_normalized = $5, email = $6, tax_document = $7, updated_at = now()
               WHERE tenant_id = $1 AND id = $2
-              RETURNING id, name, whatsapp, email, updated_at`,
-            [tenant, consumerId, novo.name, novo.whatsapp, novo.whatsappNormalized, novo.email ?? null],
+              RETURNING ${COLUNAS_DA_VIEW}, updated_at`,
+            [tenant, consumerId, novo.name, novo.whatsapp, novo.whatsappNormalized, novo.email ?? null, novo.taxDocument],
           ),
         );
         // Só os NOMES dos campos alterados: a auditoria registra quem mudou o
@@ -535,6 +584,7 @@ export class ConsumersService {
       });
     } catch (error) {
       if (isUniqueViolation(error, 'uq_consumers_tenant_whatsapp')) throw telefoneEmUso();
+      if (isUniqueViolation(error, TAX_DOCUMENT_UNIQUE_INDEX)) throw documentoEmUso();
       throw error;
     }
   }

@@ -115,15 +115,15 @@ describe.skipIf(!url)('conferência das migrations exigidas contra PostgreSQL de
     const erro = await problemaDe(checkRequiredMigrations(db));
     expect(erro.problem).toMatchObject({
       reason: 'missing-migrations',
-      missing: ['StockModule1794096000000', 'ConsumerAuditActions1794182400000', 'ConsumerIdentity1794268800000', 'ConsumerSharedPhone1794355200000', 'SelfServicePasswordReset1794441600000', 'SalesEnumValues1794528000000', 'SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000', 'CashEnumValues1794960000000', 'CashSessions1795046400000'],
-      required: 33,
+      missing: ['StockModule1794096000000', 'ConsumerAuditActions1794182400000', 'ConsumerIdentity1794268800000', 'ConsumerSharedPhone1794355200000', 'SelfServicePasswordReset1794441600000', 'SalesEnumValues1794528000000', 'SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000', 'CashEnumValues1794960000000', 'CashSessions1795046400000', 'ConsumerOptionalContact1795132800000'],
+      required: 34,
     });
 
     await registrar(REQUIRED_MIGRATIONS.slice(0, 22));
     const depois = await problemaDe(checkRequiredMigrations(db));
     expect(depois.problem).toMatchObject({
       reason: 'missing-migrations',
-      missing: ['ConsumerAuditActions1794182400000', 'ConsumerIdentity1794268800000', 'ConsumerSharedPhone1794355200000', 'SelfServicePasswordReset1794441600000', 'SalesEnumValues1794528000000', 'SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000', 'CashEnumValues1794960000000', 'CashSessions1795046400000'],
+      missing: ['ConsumerAuditActions1794182400000', 'ConsumerIdentity1794268800000', 'ConsumerSharedPhone1794355200000', 'SelfServicePasswordReset1794441600000', 'SalesEnumValues1794528000000', 'SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000', 'CashEnumValues1794960000000', 'CashSessions1795046400000', 'ConsumerOptionalContact1795132800000'],
     });
   });
 
@@ -139,8 +139,8 @@ describe.skipIf(!url)('conferência das migrations exigidas contra PostgreSQL de
     const erro = await problemaDe(checkRequiredMigrations(db));
     expect(erro.problem).toMatchObject({
       reason: 'missing-migrations',
-      missing: ['ConsumerSharedPhone1794355200000', 'SelfServicePasswordReset1794441600000', 'SalesEnumValues1794528000000', 'SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000', 'CashEnumValues1794960000000', 'CashSessions1795046400000'],
-      required: 33,
+      missing: ['ConsumerSharedPhone1794355200000', 'SelfServicePasswordReset1794441600000', 'SalesEnumValues1794528000000', 'SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000', 'CashEnumValues1794960000000', 'CashSessions1795046400000', 'ConsumerOptionalContact1795132800000'],
+      required: 34,
     });
   });
 
@@ -152,8 +152,8 @@ describe.skipIf(!url)('conferência das migrations exigidas contra PostgreSQL de
     const erro = await problemaDe(checkRequiredMigrations(db));
     expect(erro.problem).toMatchObject({
       reason: 'missing-migrations',
-      missing: ['SelfServicePasswordReset1794441600000', 'SalesEnumValues1794528000000', 'SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000', 'CashEnumValues1794960000000', 'CashSessions1795046400000'],
-      required: 33,
+      missing: ['SelfServicePasswordReset1794441600000', 'SalesEnumValues1794528000000', 'SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000', 'CashEnumValues1794960000000', 'CashSessions1795046400000', 'ConsumerOptionalContact1795132800000'],
+      required: 34,
     });
   });
 
@@ -165,14 +165,14 @@ describe.skipIf(!url)('conferência das migrations exigidas contra PostgreSQL de
     await registrar(REQUIRED_MIGRATIONS.slice(0, 26));
     expect((await problemaDe(checkRequiredMigrations(db))).problem).toMatchObject({
       reason: 'missing-migrations',
-      missing: ['SalesEnumValues1794528000000', 'SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000', 'CashEnumValues1794960000000', 'CashSessions1795046400000'],
-      required: 33,
+      missing: ['SalesEnumValues1794528000000', 'SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000', 'CashEnumValues1794960000000', 'CashSessions1795046400000', 'ConsumerOptionalContact1795132800000'],
+      required: 34,
     });
     await registrar(REQUIRED_MIGRATIONS.slice(0, 27));
     expect((await problemaDe(checkRequiredMigrations(db))).problem).toMatchObject({
       reason: 'missing-migrations',
-      missing: ['SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000', 'CashEnumValues1794960000000', 'CashSessions1795046400000'],
-      required: 33,
+      missing: ['SalesModule1794614400000', 'PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000', 'CashEnumValues1794960000000', 'CashSessions1795046400000', 'ConsumerOptionalContact1795132800000'],
+      required: 34,
     });
   });
 
@@ -185,44 +185,58 @@ describe.skipIf(!url)('conferência das migrations exigidas contra PostgreSQL de
     await registrar(REQUIRED_MIGRATIONS.slice(0, 28));
     expect((await problemaDe(checkRequiredMigrations(db))).problem).toMatchObject({
       reason: 'missing-migrations',
-      missing: ['PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000', 'CashEnumValues1794960000000', 'CashSessions1795046400000'],
-      required: 33,
+      missing: ['PermissionModelEnumValues1794700800000', 'PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000', 'CashEnumValues1794960000000', 'CashSessions1795046400000', 'ConsumerOptionalContact1795132800000'],
+      required: 34,
     });
     await registrar(REQUIRED_MIGRATIONS.slice(0, 29));
     expect((await problemaDe(checkRequiredMigrations(db))).problem).toMatchObject({
       reason: 'missing-migrations',
-      missing: ['PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000', 'CashEnumValues1794960000000', 'CashSessions1795046400000'],
-      required: 33,
+      missing: ['PermissionAccessModel1794787200000', 'ApprovalColumns1794873600000', 'CashEnumValues1794960000000', 'CashSessions1795046400000', 'ConsumerOptionalContact1795132800000'],
+      required: 34,
     });
   });
 
   // Autorização pontual, etapa 4 (docs/plans/permissoes-individuais.md, seção
   // 3.3): esta versão grava quem autorizou e exige a 31.
   it('2g. autorização pontual: em 30 recusa a inicialização com a 31 e as do caixa pendentes; completa, aprova', async () => {
-    expect(REQUIRED_MIGRATIONS.slice(-3, -2)).toEqual(['ApprovalColumns1794873600000']);
+    expect(REQUIRED_MIGRATIONS.slice(-4, -3)).toEqual(['ApprovalColumns1794873600000']);
     await registrar(REQUIRED_MIGRATIONS.slice(0, 30));
     expect((await problemaDe(checkRequiredMigrations(db))).problem).toMatchObject({
       reason: 'missing-migrations',
-      missing: ['ApprovalColumns1794873600000', 'CashEnumValues1794960000000', 'CashSessions1795046400000'],
-      required: 33,
+      missing: ['ApprovalColumns1794873600000', 'CashEnumValues1794960000000', 'CashSessions1795046400000', 'ConsumerOptionalContact1795132800000'],
+      required: 34,
     });
 
     await registrar(REQUIRED_MIGRATIONS);
-    await expect(checkRequiredMigrations(db)).resolves.toEqual({ required: 33, applied: 33, extra: [] });
+    await expect(checkRequiredMigrations(db)).resolves.toEqual({ required: 34, applied: 34, extra: [] });
   });
 
   // Caixa, etapa 5 (docs/plans/permissoes-individuais.md, seção 4): esta versão
   // lê o controle de caixa nos recebimentos e exige a 32 e a 33.
-  it('2h. caixa: em 31 recusa a inicialização; em 33, aprova', async () => {
-    expect(REQUIRED_MIGRATIONS.slice(-2)).toEqual(['CashEnumValues1794960000000', 'CashSessions1795046400000']);
+  it('2h. caixa: em 31 recusa a inicialização; completa, aprova', async () => {
+    expect(REQUIRED_MIGRATIONS.slice(-3, -1)).toEqual(['CashEnumValues1794960000000', 'CashSessions1795046400000']);
     await registrar(REQUIRED_MIGRATIONS.slice(0, 31));
     expect((await problemaDe(checkRequiredMigrations(db))).problem).toMatchObject({
       reason: 'missing-migrations',
-      missing: ['CashEnumValues1794960000000', 'CashSessions1795046400000'],
-      required: 33,
+      missing: ['CashEnumValues1794960000000', 'CashSessions1795046400000', 'ConsumerOptionalContact1795132800000'],
+      required: 34,
     });
     await registrar(REQUIRED_MIGRATIONS);
-    await expect(checkRequiredMigrations(db)).resolves.toEqual({ required: 33, applied: 33, extra: [] });
+    await expect(checkRequiredMigrations(db)).resolves.toEqual({ required: 34, applied: 34, extra: [] });
+  });
+
+  // Cadastro rápido de cliente no Balcão (docs/plans/pdv-balcao.md, seção
+  // 3.5): esta versão grava cliente sem telefone e com CPF/CNPJ e exige a 34.
+  it('2i. cliente sem telefone e com CPF/CNPJ: em 33 recusa a inicialização; em 34, aprova', async () => {
+    expect(REQUIRED_MIGRATIONS.at(-1)).toBe('ConsumerOptionalContact1795132800000');
+    await registrar(REQUIRED_MIGRATIONS.slice(0, 33));
+    expect((await problemaDe(checkRequiredMigrations(db))).problem).toMatchObject({
+      reason: 'missing-migrations',
+      missing: ['ConsumerOptionalContact1795132800000'],
+      required: 34,
+    });
+    await registrar(REQUIRED_MIGRATIONS);
+    await expect(checkRequiredMigrations(db)).resolves.toEqual({ required: 34, applied: 34, extra: [] });
   });
 
   it('3. anterior ausente, com a última registrada: recusa', async () => {

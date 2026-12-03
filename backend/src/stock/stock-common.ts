@@ -5,6 +5,7 @@ import { ConflictException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { resolveAuthorizedTenant, type AuthorizedTenant } from '../common/tenant-authorization.js';
 import { FeatureKey } from '../entities/enums/feature-key.enum.js';
+import { literalDeLike } from '../common/busca-sem-acento.js';
 import {
   canOperateStock,
   canViewStock,
@@ -77,5 +78,7 @@ export const iso = (valor: Date | string | null): string | null => (valor === nu
 
 /** `LIKE` com o termo literal (sem curingas do usuário). */
 export function termoDeBusca(q: string): string {
-  return `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  return `%${literalDeLike(q)}%`;
 }
+
+export { literalDeLike, nomeContemSemAcento } from '../common/busca-sem-acento.js';

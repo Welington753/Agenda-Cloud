@@ -35,9 +35,12 @@ export const ROTA_COMISSOES = "/conta/comissoes";
 /** As próprias comissões (funcionário, quando o dono libera). */
 export const ROTA_MINHAS_COMISSOES = "/conta/minha-agenda/comissoes";
 
-/** Vendas (adicional VENDAS; docs/plans/vendas-v1.md). Nova venda com o
- * adicional; a manutenção das vendas já registradas continua sem ele. */
+/** Vendas (adicional VENDAS; docs/plans/vendas-v1.md): as próprias
+ * operações e a consulta geral, que continuam sem o adicional. */
 export const ROTA_VENDAS = "/conta/vendas";
+/** Balcão (docs/plans/pdv-balcao.md, seção 9): a única tela que inicia uma
+ * venda de produtos (área `VENDAS_NOVA`). */
+export const ROTA_BALCAO = "/conta/balcao";
 /** Detalhe de uma venda (dentro de Vendas: o menu destaca Vendas). */
 export function rotaDaVenda(id: string): string {
   return `${ROTA_VENDAS}/${encodeURIComponent(id)}`;

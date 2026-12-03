@@ -54,6 +54,12 @@ export class SalesController {
     return this.sales.catalog(identidade(req).userId, tenantId, query);
   }
 
+  @Get('catalog/categories')
+  @Header('Cache-Control', 'private, no-store')
+  catalogCategories(@Req() req: AuthenticatedRequest, @Param('tenantId') tenantId: string) {
+    return this.sales.catalogCategories(identidade(req).userId, tenantId);
+  }
+
   @Get('consumers')
   @Header('Cache-Control', 'private, no-store')
   consumers(

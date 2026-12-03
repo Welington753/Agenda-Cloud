@@ -325,7 +325,7 @@ describe.skipIf(!DIRECT_URL)('clientes: identidade, ficha e duplicados contra Po
       });
       expect(
         await recusa(
-          s24.clientes.update(est.userId, est.tenantId, cliente.id, { whatsapp: outro.whatsapp, expectedUpdatedAt: editado.updatedAt }),
+          s24.clientes.update(est.userId, est.tenantId, cliente.id, { whatsapp: outro.whatsapp!, expectedUpdatedAt: editado.updatedAt }),
         ),
       ).toMatchObject({ status: 409, code: 'TELEFONE_EM_USO' });
 

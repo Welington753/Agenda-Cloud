@@ -37,16 +37,22 @@ export class Consumer {
   @Column({ type: 'varchar' })
   name!: string;
 
-  @Column({ type: 'varchar' })
-  whatsapp!: string;
+  // Opcional desde ConsumerOptionalContact (cadastro rápido do Balcão só com
+  // o nome); `whatsapp` e `whatsappNormalized` são nulos sempre juntos.
+  @Column({ type: 'varchar', nullable: true })
+  whatsapp!: string | null;
 
   // Índice cross-tenant deliberado (não lidera com tenant_id): suporta a
   // busca de plataforma "este telefone já foi usado, em qual tenant?" — uso
   // de Master, não do estabelecimento. Herdado do mapeamento original
   // (schema.prisma já tinha os dois índices separados).
   @Index('idx_consumers_whatsapp_normalized')
-  @Column({ type: 'varchar' })
-  whatsappNormalized!: string;
+  @Column({ type: 'varchar', nullable: true })
+  whatsappNormalized!: string | null;
+
+  /** CPF ou CNPJ normalizado (consumers/consumer-tax-document.ts); opcional. */
+  @Column({ type: 'varchar', length: 14, nullable: true })
+  taxDocument!: string | null;
 
   @Column({ type: 'varchar', nullable: true })
   email?: string;

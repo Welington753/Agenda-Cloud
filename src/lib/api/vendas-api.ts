@@ -29,12 +29,6 @@ export interface ProdutoParaVenda {
   balanceMilli?: number;
 }
 
-export interface CatalogoDeVenda {
-  products: ProdutoParaVenda[];
-  showsBalance: boolean;
-  nextCursor: string | null;
-}
-
 /** Resultado da busca limitada: nunca e-mail nem telefone inteiro. */
 export interface ClienteDaBusca {
   id: string;
@@ -145,16 +139,6 @@ export function ehProdutoParaVenda(v: unknown): v is ProdutoParaVenda {
     talvez(inteiro)(v.salePriceCents) &&
     typeof v.available === "boolean" &&
     (v.balanceMilli === undefined || inteiro(v.balanceMilli))
-  );
-}
-
-export function ehCatalogoDeVenda(v: unknown): v is CatalogoDeVenda {
-  return (
-    objeto(v) &&
-    Array.isArray(v.products) &&
-    v.products.every(ehProdutoParaVenda) &&
-    typeof v.showsBalance === "boolean" &&
-    talvez(texto)(v.nextCursor)
   );
 }
 
@@ -294,9 +278,6 @@ function consulta(parametros: Record<string, string | null | undefined>): string
   const s = busca.toString();
   return s ? `?${s}` : "";
 }
-
-export const caminhoCatalogo = (tenantId: string, q: string, cursor: string | null = null) =>
-  `${caminhoVendas(tenantId)}/catalog${consulta({ q: q.trim() || null, cursor })}`;
 
 export const caminhoBuscaDeClientes = (tenantId: string, q: string) =>
   `${caminhoVendas(tenantId)}/consumers${consulta({ q: q.trim() })}`;

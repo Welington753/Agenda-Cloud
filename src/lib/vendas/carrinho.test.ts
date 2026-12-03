@@ -94,6 +94,14 @@ describe("carrinho da nova venda", () => {
       expect(linhas[0].aviso).toMatch(/R\$\s?21,90/);
     });
 
+    it("PRODUTO_SEM_PRECO: a linha fica no carrinho, marcada, com preço e quantidade", () => {
+      const antes = alterarLinha([novaLinha(xampu)], "p1", { quantidade: "3" });
+      const linhas = aplicarRecusa(antes, "PRODUTO_SEM_PRECO", [{ productId: "p1" }], formatarQuantidade);
+      expect(linhas).toHaveLength(1);
+      expect(linhas[0]).toMatchObject({ productId: "p1", quantidade: "3", preco: antes[0].preco });
+      expect(linhas[0].aviso).toMatch(/Sem preço de venda no Estoque/);
+    });
+
     it("PRECO_ALTERADO: o preço digitado por quem pode alterar fica", () => {
       const digitado = alterarLinha([novaLinha(xampu)], "p1", { preco: "15,00" });
       const linhas = aplicarRecusa(digitado, "PRECO_ALTERADO", [{ productId: "p1", salePriceCents: 2190 }], formatarQuantidade);

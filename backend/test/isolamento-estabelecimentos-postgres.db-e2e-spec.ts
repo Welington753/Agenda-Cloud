@@ -789,6 +789,7 @@ describe.skipIf(!url)('isolamento entre estabelecimentos pela API contra Postgre
       ['GET /tenants/:tenantId/stock/counts', 'dono', (t) => `${p(t)}/stock/counts`, null, 200, false],
       // Vendas: nova venda (VENDAS e ESTOQUE) e manutenção (sem recurso).
       ['GET /tenants/:tenantId/sales/catalog', 'dono', (t) => `${p(t)}/sales/catalog`, null, 200, false],
+      ['GET /tenants/:tenantId/sales/catalog/categories', 'dono', (t) => `${p(t)}/sales/catalog/categories`, null, 200, false],
       ['GET /tenants/:tenantId/sales/consumers', 'dono', (t) => `${p(t)}/sales/consumers?q=Cliente`, null, 200, false],
       [
         'POST /tenants/:tenantId/sales',

@@ -13,6 +13,7 @@
 import { z } from 'zod';
 import { normalizePhone } from '../auth/phone-normalizer.js';
 import { idSchema, requestKeySchema } from '../accounts/accounts.dto.js';
+import { documentoValido, normalizarDocumento } from './consumer-tax-document.js';
 
 /** `varchar(30)` das colunas de id — limite da coluna, não de negócio. */
 const ID_MAXIMO = 30;
@@ -61,11 +62,33 @@ function conferirTelefone(whatsapp: string | undefined, ctx: z.RefinementCtx): v
   }
 }
 
+const MENSAGEM_DOCUMENTO = 'Informe um CPF ou CNPJ válido.';
+
+/** CPF ou CNPJ opcional: vazio vira ausência (nunca um documento inválido);
+ * com valor, normalizado (sem pontuação, maiúsculas) e com os dígitos
+ * verificadores conferidos. */
+const documentoOpcional = z
+  .string()
+  .trim()
+  .max(30)
+  .transform((valor) => (valor === '' ? undefined : normalizarDocumento(valor)))
+  .refine((valor) => valor === undefined || documentoValido(valor), { message: MENSAGEM_DOCUMENTO })
+  .optional();
+
+/** Na edição: vazio apaga o documento (`null`). */
+const documentoNaEdicao = z
+  .string()
+  .trim()
+  .max(30)
+  .transform((valor) => (valor === '' ? null : normalizarDocumento(valor)))
+  .refine((valor) => valor === null || documentoValido(valor), { message: MENSAGEM_DOCUMENTO })
+  .optional();
+
 const camposDoCliente = {
   name: z.string().trim().min(1).max(120),
   // O telefone entra como a pessoa digita e é normalizado AQUI, com a mesma
   // função do cadastro de estabelecimento — nunca duas convenções de
-  // telefone no mesmo banco.
+  // telefone no mesmo banco. A agenda exige; o cadastro pela tela, não.
   whatsapp: z.string().trim().min(1).max(30),
   // Opcional de verdade: string vazia vira ausência, nunca um e-mail "".
   // A string vazia é tratada ANTES da validação de e-mail — `.optional()`
@@ -90,6 +113,15 @@ export const consumerDataSchema = z
 export const createConsumerSchema = z
   .object({
     ...camposDoCliente,
+    // Opcional no cadastro pela tela (cadastro rápido do Balcão só com o
+    // nome): vazio vira ausência, nunca um telefone inválido.
+    whatsapp: z
+      .string()
+      .trim()
+      .max(30)
+      .transform((valor) => (valor === '' ? undefined : valor))
+      .optional(),
+    taxDocument: documentoOpcional,
     // Chave de pedido gerada pela tela a cada formulário aberto. Com ela, o
     // reenvio (rede caiu) devolve o cadastro já criado em vez de outro.
     // Opcional: o web anterior não manda.
@@ -140,13 +172,14 @@ export const updateConsumerSchema = z
       .union([z.literal(''), z.string().trim().max(160).email()])
       .transform((valor) => (valor === '' ? null : valor))
       .optional(),
+    taxDocument: documentoNaEdicao,
     expectedUpdatedAt: z.iso.datetime({ offset: true }),
     outraPessoa: outraPessoaSchema,
   })
   .strict()
   .superRefine((valor, ctx) => {
     conferirTelefone(valor.whatsapp, ctx);
-    if (valor.name === undefined && valor.whatsapp === undefined && valor.email === undefined) {
+    if (valor.name === undefined && valor.whatsapp === undefined && valor.email === undefined && valor.taxDocument === undefined) {
       ctx.addIssue({ code: 'custom', message: 'Nada para alterar.' });
     }
   });

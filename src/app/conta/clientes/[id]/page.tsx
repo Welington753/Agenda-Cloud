@@ -39,6 +39,7 @@ import { EdicaoCliente } from "./edicao-cliente";
 import { UnificacaoClientes } from "./unificacao-clientes";
 import { ComprasDoCliente } from "./compras-do-cliente";
 import { useAreas } from "@/lib/conta/use-areas";
+import { formatarDocumento } from "@/lib/clientes/documento";
 
 function rotuloDoStatus(status: string): string {
   return (ROTULO_STATUS as Record<string, string>)[status] ?? status;
@@ -175,8 +176,9 @@ export default function FichaDoClientePage() {
               <div className="min-w-0 space-y-1 text-sm text-ink-soft">
                 <p className="inline-flex items-center gap-1.5">
                   <MessageCircle size={14} aria-hidden="true" />
-                  {consumer.whatsapp}
+                  {consumer.whatsapp ?? "Sem telefone"}
                 </p>
+                {consumer.taxDocument && <p data-testid="ficha-documento">CPF/CNPJ: {formatarDocumento(consumer.taxDocument)}</p>}
                 {consumer.email && (
                   <p className="flex min-w-0 items-center gap-1.5">
                     <Mail size={14} aria-hidden="true" className="shrink-0" />
@@ -184,10 +186,10 @@ export default function FichaDoClientePage() {
                   </p>
                 )}
               </div>
-              <LinkWhatsappCliente nome={consumer.name} telefone={consumer.whatsapp} className="self-start sm:self-auto" />
+              {consumer.whatsapp && <LinkWhatsappCliente nome={consumer.name} telefone={consumer.whatsapp} className="self-start sm:self-auto" />}
             </div>
           )}
-          {!consumer.telefoneAgrupavel && (
+          {consumer.whatsapp && !consumer.telefoneAgrupavel && (
             <p className="text-xs text-ink-soft" data-testid="ficha-telefone-fora-do-padrao">
               Este WhatsApp não está num formato reconhecido, então cadastros parecidos não são sugeridos. Confira o número.
             </p>
@@ -249,7 +251,7 @@ export default function FichaDoClientePage() {
                     <Link href={rotaDaFichaDoCliente(outro.id)} className="font-semibold break-words text-ink underline-offset-2 hover:underline">
                       {outro.name}
                     </Link>
-                    <p className="text-ink-soft">{outro.whatsapp}</p>
+                    <p className="text-ink-soft">{outro.whatsapp ?? "Sem telefone"}</p>
                     <p className="text-xs text-ink-soft">{outro.relacoes.map((r) => ROTULO_RELACAO[r]).join(" · ")}</p>
                   </div>
                   {podeUnificar && !unificarCom && !editando && (

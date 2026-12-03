@@ -88,11 +88,11 @@ export function acoesDaVenda(
   };
 }
 
-/** Abas de `/conta/vendas` que a sessão vê, na ordem. */
-export type AbaDeVendas = "nova" | "minhas" | "todas" | "recebimentos";
+/** Abas de `/conta/vendas` que a sessão vê, na ordem. A nova venda mora no
+ * Balcão (`/conta/balcao`): uma tela só inicia a venda. */
+export type AbaDeVendas = "minhas" | "todas" | "recebimentos";
 
 export const ROTULO_ABA: Record<AbaDeVendas, string> = {
-  nova: "Nova venda",
   minhas: "Minhas operações",
   todas: "Vendas",
   recebimentos: "Recebimentos de vendas",
@@ -100,7 +100,6 @@ export const ROTULO_ABA: Record<AbaDeVendas, string> = {
 
 export function abasDisponiveis(tem: (area: AreaDoEstabelecimento) => boolean): AbaDeVendas[] {
   const abas: AbaDeVendas[] = [];
-  if (tem("VENDAS_NOVA")) abas.push("nova");
   if (tem("VENDAS_HISTORICO")) abas.push("minhas");
   if (tem("VENDAS_VER_TODAS")) abas.push("todas", "recebimentos");
   return abas;

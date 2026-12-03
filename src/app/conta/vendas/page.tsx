@@ -2,7 +2,8 @@
 
 // Vendas (`/conta/vendas`, adicional VENDAS; docs/plans/vendas-v1.md):
 //
-// - "Nova venda": quem registra vendas, com VENDAS e ESTOQUE ativos;
+// - a nova venda é no Balcão (`/conta/balcao`); o endereço antigo
+//   `?aba=nova` leva para lá;
 // - "Minhas operações": as vendas e os recebimentos que a própria pessoa
 //   registrou, com a situação de cada um (quem recebe, recebe dali);
 // - "Vendas" e "Recebimentos de vendas": a consulta geral, com os totais do
@@ -12,6 +13,7 @@
 // adicional (retirado), a nova venda some e a manutenção das vendas já
 // registradas continua. A tela só esconde: quem recusa é a API.
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import clsx from "clsx";
 import { useRealAuth } from "@/lib/auth/real-auth-context";
 import { PaginaConta } from "@/components/conta/pagina-conta";
@@ -20,14 +22,17 @@ import { Cartao, CartaoCorpo } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import { useAreas } from "@/lib/conta/use-areas";
 import { ROTULO_ABA, abaInicial, abasDisponiveis, type AbaDeVendas } from "@/lib/vendas/apresentacao";
+import { ROTA_BALCAO } from "@/lib/conta/rotas";
+import { LinkBotao } from "@/components/ui/button";
 import { ListaDeVendas } from "./lista-de-vendas";
-import { NovaVenda } from "./nova-venda";
 import { RecebimentosDeVendas } from "./recebimentos-de-vendas";
 
 export default function VendasPage() {
   const { estado: sessao } = useRealAuth();
   const tem = useAreas();
   const { notificar } = useToast();
+  const router = useRouter();
+  const vendeNoBalcao = tem("VENDAS_NOVA");
   const disponiveis = abasDisponiveis(tem);
   const chaveDasAbas = disponiveis.join(",");
   const [aba, setAba] = useState<AbaDeVendas | null>(null);
@@ -38,8 +43,12 @@ export default function VendasPage() {
   // Aba do endereço (`?aba=`), se a sessão a vê; senão a primeira.
   useEffect(() => {
     const pedida = new URLSearchParams(window.location.search).get("aba");
+    if (pedida === "nova" && vendeNoBalcao) {
+      router.replace(ROTA_BALCAO);
+      return;
+    }
     setAba((atual) => abaInicial(atual ?? pedida, chaveDasAbas ? (chaveDasAbas.split(",") as AbaDeVendas[]) : []));
-  }, [chaveDasAbas]);
+  }, [chaveDasAbas, vendeNoBalcao, router]);
 
   const escolher = useCallback((nova: AbaDeVendas) => {
     setAba(nova);
@@ -60,7 +69,17 @@ export default function VendasPage() {
 
   return (
     <ReautenticacaoProvider>
-      <PaginaConta titulo="Vendas" descricao="Registre vendas de produtos e acompanhe os recebimentos.">
+      <PaginaConta
+        titulo="Vendas"
+        descricao="Acompanhe as vendas e os recebimentos. A venda nova é registrada no Balcão."
+        acoes={
+          vendeNoBalcao ? (
+            <LinkBotao href={ROTA_BALCAO} className="min-h-11" data-testid="ir-ao-balcao">
+              Ir ao Balcão
+            </LinkBotao>
+          ) : undefined
+        }
+      >
         {disponiveis.length === 0 ? (
           <Cartao>
             <CartaoCorpo>
@@ -95,16 +114,6 @@ export default function VendasPage() {
               </nav>
             )}
 
-            {aba === "nova" && (
-              <NovaVenda
-                tenantId={tenantId}
-                podeAlterarPreco={tem("VENDAS_ALTERAR_PRECO")}
-                precoComAutorizacao={tem("VENDAS_ALTERAR_PRECO_COM_AUTORIZACAO")}
-                executor={sessao.status === "autenticado" ? sessao.sessao.user.name : ""}
-                podeReceber={tem("VENDAS_RECEBER")}
-                aoMudar={() => mudou()}
-              />
-            )}
             {aba === "minhas" && (
               <div className="space-y-8">
                 <div className="space-y-2">

@@ -28,6 +28,18 @@ export async function travarTelefoneDoCliente(
   ]);
 }
 
+/**
+ * Serializa quem grava o MESMO CPF/CNPJ no mesmo estabelecimento (cadastro e
+ * edição). Tomada sempre DEPOIS da trava do telefone, na mesma ordem em todo
+ * caminho. A garantia final é `uq_consumers_tenant_tax_document_active`.
+ */
+export async function travarDocumentoDoCliente(manager: EntityManager, tenantId: string, documento: string): Promise<void> {
+  await manager.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [`consumer-document:${tenantId}:${documento}`]);
+}
+
+export const DOCUMENTO_EM_USO_MESSAGE =
+  'Já existe um cliente com este CPF/CNPJ neste estabelecimento. Use o cadastro existente.';
+
 export const TELEFONE_EM_USO_MESSAGE =
   'Já existe um cliente com este WhatsApp neste estabelecimento. Busque por ele em vez de cadastrar de novo.';
 export const CHAVE_REUTILIZADA_MESSAGE =
@@ -42,8 +54,9 @@ export const CLIENTE_ALTERADO_MESSAGE =
 export interface CadastroDoTelefone {
   id: string;
   name: string;
-  whatsapp: string;
+  whatsapp: string | null;
   email: string | null;
+  taxDocument: string | null;
 }
 
 export function telefoneEmUso(consumers?: readonly CadastroDoTelefone[]): ConflictException {
@@ -53,6 +66,27 @@ export function telefoneEmUso(consumers?: readonly CadastroDoTelefone[]): Confli
     message: TELEFONE_EM_USO_MESSAGE,
     ...(consumers ? { consumers } : {}),
   });
+}
+
+/** Cadastro ativo com o mesmo CPF/CNPJ: a mesma pessoa, então não há
+ * "outra pessoa"; a tela oferece usar o existente. Só vai para quem já pode
+ * ver os clientes (cadastrar exige ver). */
+export function documentoEmUso(consumers?: readonly CadastroDoTelefone[]): ConflictException {
+  return new ConflictException({
+    statusCode: 409,
+    code: 'DOCUMENTO_EM_USO',
+    message: DOCUMENTO_EM_USO_MESSAGE,
+    ...(consumers ? { consumers } : {}),
+  });
+}
+
+export const CLIENTE_SEM_TELEFONE_MESSAGE =
+  'Este cliente não tem telefone cadastrado. Inclua o telefone na ficha do cliente antes de agendar.';
+
+/** Agendar exige telefone (lembretes e confirmação pelo WhatsApp); o cliente
+ * cadastrado só com o nome no Balcão precisa do telefone na ficha antes. */
+export function clienteSemTelefone(): ConflictException {
+  return new ConflictException({ statusCode: 409, code: 'CLIENTE_SEM_TELEFONE', message: CLIENTE_SEM_TELEFONE_MESSAGE });
 }
 
 export function chaveReutilizada(): ConflictException {
@@ -89,9 +123,11 @@ export function nomeAparado(nome: string): string {
 
 export interface PedidoDeCadastro {
   name: string;
-  whatsappNormalized: string;
+  /** `null`: cadastro sem telefone. */
+  whatsappNormalized: string | null;
   email: string | null | undefined;
   outraPessoa: boolean;
+  taxDocument?: string;
 }
 
 /**
@@ -108,6 +144,9 @@ export function impressaoDoPedido(pedido: PedidoDeCadastro): string {
         pedido.whatsappNormalized,
         pedido.email ? pedido.email.trim().toLowerCase() : null,
         pedido.outraPessoa,
+        // Só com documento: o pedido sem ele tem a mesma impressão de antes
+        // do campo existir.
+        ...(pedido.taxDocument ? [pedido.taxDocument] : []),
       ]),
     )
     .digest('hex');

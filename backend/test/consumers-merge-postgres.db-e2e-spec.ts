@@ -497,11 +497,11 @@ describe.skipIf(!DIRECT_URL)('clientes: telefone compartilhado e unificação co
     it.each([
       [
         'agendamento público do secundário (mesmo telefone e nome)',
-        async (est: Est, sec: { id: string; whatsapp: string }) => {
+        async (est: Est, sec: { id: string; whatsapp: string | null }) => {
           const telefone = `+55${sec.whatsapp}`;
           const id = await ds.transaction(async (tx) => {
             await travarTelefone(tx, est.tenantId, telefone);
-            return clienteDoTelefone(tx, est.tenantId, { nome: 'Gabi Nunes', whatsapp: sec.whatsapp, telefone });
+            return clienteDoTelefone(tx, est.tenantId, { nome: 'Gabi Nunes', whatsapp: sec.whatsapp!, telefone });
           });
           return { ok: id !== sec.id };
         },
@@ -575,7 +575,7 @@ describe.skipIf(!DIRECT_URL)('clientes: telefone compartilhado e unificação co
       const est = await estabelecimento();
       const principal = await cadastrar(est, 'Hana Lopes');
       const secundario = await cadastrar(est, 'Hana Lopes');
-      const evento = (c: { id: string; whatsapp: string }, kind: string) =>
+      const evento = (c: { id: string; whatsapp: string | null }, kind: string) =>
         q(
           `INSERT INTO whatsapp_consent_events (tenant_id, whatsapp_normalized, kind, source, occurred_at, consumer_id)
            VALUES ($1, $2, $3, 'TESTE', now(), $4)`,
@@ -583,7 +583,7 @@ describe.skipIf(!DIRECT_URL)('clientes: telefone compartilhado e unificação co
         );
       await evento(principal, 'OPT_IN');
       await evento(secundario, 'OPT_OUT');
-      const atual = async (c: { whatsapp: string }) =>
+      const atual = async (c: { whatsapp: string | null }) =>
         (await q<{ k: string | null }>(`SELECT whatsapp_consent_current($1, $2) AS k`, [est.tenantId, `+55${c.whatsapp}`]))[0].k;
       const p = await previa(est, secundario.id, principal.id);
       await unir(est, secundario.id, principal.id, p.versaoDaPrevia);
@@ -600,6 +600,15 @@ describe.skipIf(!DIRECT_URL)('clientes: telefone compartilhado e unificação co
       expect(await recusa(previa(est, a.id, a.id))).toMatchObject({ status: 400, code: 'MESMO_CADASTRO' });
       expect(await recusa(previa(est, a.id, estranho.id))).toMatchObject({ status: 409, code: 'NAO_SUGERIDO' });
       expect(await recusa(unir(est, a.id, estranho.id, 'c'.repeat(64)))).toMatchObject({ status: 409, code: 'NAO_SUGERIDO' });
+
+      // Cadastro sem telefone (cadastro rápido do Balcão) não fica como
+      // principal de um com telefone; o contrário segue.
+      const semTelefone = await clientes.create(est.userId, est.tenantId, { name: 'Ivo Reis' });
+      expect(await recusa(previa(est, a.id, semTelefone.id))).toMatchObject({ status: 409, code: 'PRINCIPAL_SEM_TELEFONE' });
+      expect(await recusa(unir(est, a.id, semTelefone.id, 'c'.repeat(64)))).toMatchObject({ status: 409, code: 'PRINCIPAL_SEM_TELEFONE' });
+      expect((await previa(est, semTelefone.id, a.id)).principal.id).toBe(a.id);
+      const [intacto] = await q<{ merged: string | null }>(`SELECT merged_into_consumer_id AS merged FROM consumers WHERE id = $1`, [a.id]);
+      expect(intacto.merged).toBeNull();
 
       const alheio = await estabelecimento();
       expect(await recusa(previa(alheio, a.id, b.id))).toMatchObject({ status: 404 });

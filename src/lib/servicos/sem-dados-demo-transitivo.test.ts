@@ -30,6 +30,7 @@ const PONTOS_DE_ENTRADA = [
   "src/components/auth",
   "src/components/administracao",
   "src/components/estoque",
+  "src/components/balcao",
   "src/components/caixa",
   "src/lib/api",
   "src/lib/clientes",
@@ -42,6 +43,7 @@ const PONTOS_DE_ENTRADA = [
   "src/lib/administracao",
   "src/lib/estoque",
   "src/lib/vendas",
+  "src/lib/balcao",
   "src/lib/caixa",
 ];
 

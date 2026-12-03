@@ -203,9 +203,15 @@ function criacoesDeVenda(page: Page, tenantId: string): string[] {
 const ehCriacaoDeVenda = (tenantId: string) => (url: URL) => url.pathname === `/tenants/${tenantId}/sales`;
 const ehRecebimento = (tenantId: string) => (url: URL) => new RegExp(`^/tenants/${tenantId}/sales/[^/]+/payments$`).test(url.pathname);
 
-/** Venda de balcão pela tela, com Pomada (2) e Shampoo (1): R$ 80,00. */
+/** Balcão aberto na categoria "Cabelo" (a única, sem subcategorias). */
+async function abrirCabeloNoBalcao(page: Page) {
+  await page.goto("/conta/balcao");
+  await page.getByTestId("bloco-do-catalogo").filter({ hasText: "Cabelo" }).click();
+}
+
+/** Venda sem cliente pelo Balcão, com Pomada (2) e Shampoo (1): R$ 80,00. */
 async function montarVendaDeBalcao(page: Page) {
-  await page.goto("/conta/vendas");
+  await abrirCabeloNoBalcao(page);
   await expect(page.getByTestId("catalogo").getByTestId("produto-venda")).toHaveCount(2);
   await page.getByRole("button", { name: "Adicionar Pomada modeladora" }).click();
   await page.getByTestId("linha-venda").filter({ hasText: "Pomada modeladora" }).getByTestId("quantidade-linha").fill("2");
@@ -237,7 +243,9 @@ test("vendas: dono, recepcionista, gerente e adicional retirado com a manutenç�
     const loja = await prepararLoja(page, db, "Dona Fictícia das Vendas");
     const { marca, tenantId, api } = loja;
     const pomada = await loja.produto("Pomada modeladora", "VENDA", 10_000, 2500);
-    await loja.produto("Óleo para barba", "VENDA", null, null);
+    // Sem saldo (com preço) e sem preço (fica só no Estoque, fora do Balcão).
+    await loja.produto("Óleo para barba", "VENDA", null, 1200);
+    await loja.produto("Toalha sem preço", "VENDA", 5_000, null);
     await loja.produto("Álcool 70", "CONSUMO_INTERNO", 5_000, null);
     const maria1 = id();
     const maria2 = id();
@@ -256,19 +264,35 @@ test("vendas: dono, recepcionista, gerente e adicional retirado com a manutenç�
     const vendasNoBanco = () => loja.contar("SELECT count(*)::int AS n FROM sales WHERE tenant_id = $1");
     const postsDeVenda = criacoesDeVenda(page, tenantId);
 
-    // ------------------------------------------- dono: nova venda
-    await page.goto("/conta/visao-geral");
-    await navConta(page).getByRole("link", { name: "Vendas", exact: true }).click();
-    await expect(page).toHaveURL(/\/conta\/vendas$/);
+    // ------------------------------------------- dono: Vendas não inicia venda
+    await page.goto("/conta/vendas");
     await expect(page.getByRole("heading", { level: 1, name: "Vendas" })).toBeVisible();
-    for (const aba of ["nova", "minhas", "todas", "recebimentos"]) await expect(page.getByTestId(`aba-${aba}`)).toBeVisible();
+    for (const aba of ["minhas", "todas", "recebimentos"]) await expect(page.getByTestId(`aba-${aba}`)).toBeVisible();
+    await expect(page.getByTestId("aba-nova")).toHaveCount(0);
+    await expect(page.getByTestId("ir-ao-balcao")).toBeVisible();
+    // O endereço antigo da nova venda leva ao Balcão.
+    await page.goto("/conta/vendas?aba=nova");
+    await expect(page).toHaveURL(/\/conta\/balcao$/);
+
+    // ------------------------------------------- dono: nova venda no Balcão
+    await page.goto("/conta/visao-geral");
+    await navConta(page).getByRole("link", { name: "Balcão", exact: true }).click();
+    await expect(page).toHaveURL(/\/conta\/balcao$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Balcão" })).toBeVisible();
+    // Categorias: só "Cabelo", com os 2 produtos de venda com preço (consumo
+    // interno e produto sem preço fora, também da contagem).
+    const blocos = page.getByTestId("bloco-do-catalogo");
+    await expect(blocos).toHaveCount(1);
+    await expect(blocos.first()).toContainText("Cabelo");
+    await expect(blocos.first()).toContainText("2 produtos");
+    await blocos.first().click();
     const catalogo = page.getByTestId("catalogo");
     await expect(catalogo.getByTestId("produto-venda")).toHaveCount(2);
     await expect(catalogo).not.toContainText("Álcool 70");
     const noCatalogo = (nome: string) => catalogo.getByTestId("produto-venda").filter({ hasText: nome });
     await expect(noCatalogo("Pomada modeladora")).toContainText("Disponível: 10 UN");
     await expect(noCatalogo("Óleo para barba")).toContainText("Sem saldo");
-    await expect(noCatalogo("Óleo para barba")).toContainText("Sem preço sugerido");
+    await expect(catalogo).not.toContainText("Toalha sem preço");
 
     await page.getByRole("button", { name: "Adicionar Pomada modeladora" }).click();
     const linha = (nome: string) => page.getByTestId("linha-venda").filter({ hasText: nome });
@@ -277,13 +301,13 @@ test("vendas: dono, recepcionista, gerente e adicional retirado com a manutenç�
     await expect(page.getByTestId("total-previa")).toHaveText(reais("50,00"));
 
     // Cliente ambíguo: os dois cadastros lado a lado, nada escolhido sozinho.
-    // Com "Cliente cadastrado" marcado e nada tocado, a venda não confirma
-    // (nem vira balcão sozinha).
+    // Com "Vincular cliente" aberto e nada tocado, a venda não confirma (nem
+    // vira venda sem cliente sozinha).
     const confirmarVenda = page.getByTestId("confirmar-venda");
-    await expect(page.getByTestId("resumo-cliente")).toHaveText("Venda de balcão, sem cliente.");
-    await page.getByTestId("modo-cliente").check();
+    await expect(page.getByTestId("sem-cliente")).toHaveText("Sem cliente");
+    await page.getByTestId("vincular-cliente").click();
     await expect(page.getByTestId("cliente-pendente")).toHaveText("Selecione um cliente.");
-    await expect(page.getByTestId("resumo-cliente")).toHaveCount(0);
+    await expect(page.getByTestId("sem-cliente")).toHaveCount(0);
     await expect(confirmarVenda).toBeDisabled();
     await page.getByLabel("Procurar cliente").fill("Maria");
     const resultados = page.getByTestId("resultado-cliente");
@@ -296,30 +320,32 @@ test("vendas: dono, recepcionista, gerente e adicional retirado com a manutenç�
     await confirmarVenda.click({ force: true });
     await page.getByLabel("Procurar cliente").press("Enter");
     expect(postsDeVenda).toHaveLength(0);
-    await alcancavelNoCelular(page, [page.getByTestId("modo-cliente"), resultados.first(), confirmarVenda]);
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.getByTestId("vista-carrinho").click();
+    await alcancavelNoCelular(page, [page.getByLabel("Procurar cliente"), resultados.first(), confirmarVenda]);
     await capturar(page, "cliente-ambiguo");
     await capturarAreaVisivel(page, "cliente-sem-selecao", page.getByTestId("cliente-pendente"));
 
-    // Escolha pelo ID do resultado tocado; "Trocar cliente" volta ao bloqueio;
-    // balcão só quando marcado.
+    // Escolha pelo ID do resultado tocado; "Trocar" volta ao bloqueio; sem
+    // cliente só por "Cancelar" ou "Remover".
     await resultados.filter({ hasText: "final 1111" }).click();
-    await expect(page.getByTestId("cliente-escolhido")).toContainText("Maria Souza · final 1111");
-    await expect(page.getByTestId("resumo-cliente")).toHaveText("Cliente: Maria Souza · final 1111.");
+    await expect(page.getByTestId("cliente-escolhido")).toHaveText("Maria Souza · final 1111");
     await expect(confirmarVenda).toBeEnabled();
     await page.getByRole("button", { name: "Trocar cliente" }).click();
     await expect(page.getByTestId("cliente-escolhido")).toHaveCount(0);
     await expect(page.getByTestId("cliente-pendente")).toBeVisible();
     await expect(confirmarVenda).toBeDisabled();
-    await page.getByTestId("modo-balcao").check();
-    await expect(page.getByTestId("resumo-cliente")).toHaveText("Venda de balcão, sem cliente.");
+    await page.getByTestId("cancelar-cliente").click();
+    await expect(page.getByTestId("sem-cliente")).toHaveText("Sem cliente");
     await expect(confirmarVenda).toBeEnabled();
-    await page.getByTestId("modo-cliente").check();
+    await page.getByTestId("vincular-cliente").click();
     await expect(confirmarVenda).toBeDisabled();
     await expect(resultados).toHaveCount(2);
     await resultados.filter({ hasText: "final 2222" }).click();
     await expect(page.getByTestId("cliente-escolhido")).toContainText("Maria Souza · final 2222");
 
     // Sem saldo: a venda inteira é recusada, nada é gravado.
+    // As capturas acima terminam no computador (1280 px), com catálogo e carrinho lado a lado.
     await page.getByRole("button", { name: "Adicionar Óleo para barba" }).click();
     await linha("Óleo para barba").getByTestId("preco-linha").fill("12,00");
     await expect(page.getByTestId("total-previa")).toHaveText(reais("62,00"));
@@ -436,21 +462,24 @@ test("vendas: dono, recepcionista, gerente e adicional retirado com a manutenç�
     rp.on("pageerror", (e) => erros.push(e.message));
     await rp.goto("/login");
     await entrarPeloFormulario(rp, loginRecepcao, SENHA_RECEPCAO);
-    await expect(rp).toHaveURL(/\/conta\/vendas/);
-    await expect(navConta(rp).getByRole("link")).toHaveText(["Vendas", "Configurações"]);
-    await expect(rp.getByTestId("aba-nova")).toBeVisible();
-    await expect(rp.getByTestId("aba-minhas")).toBeVisible();
-    await expect(rp.getByTestId("aba-todas")).toHaveCount(0);
+    await expect(rp).toHaveURL(/\/conta\/balcao/);
+    await expect(navConta(rp).getByRole("link")).toHaveText(["Balcão", "Vendas", "Configurações"]);
+    await rp.getByTestId("bloco-do-catalogo").filter({ hasText: "Cabelo" }).click();
     const catalogoR = rp.getByTestId("catalogo");
     // Disponibilidade sem saldo numérico.
     await expect(catalogoR.getByTestId("produto-venda").filter({ hasText: "Pomada modeladora" }).getByText("Disponível", { exact: true })).toBeVisible();
     await expect(catalogoR).not.toContainText("10 UN");
     await rp.getByRole("button", { name: "Adicionar Pomada modeladora" }).click();
     await expect(rp.getByTestId("preco-linha")).toHaveCount(0);
-    // Produto sem preço sugerido: sem "alterar preço", a venda não segue.
-    await rp.getByRole("button", { name: "Adicionar Óleo para barba" }).click();
-    await expect(rp.getByTestId("confirmar-venda")).toBeDisabled();
-    await rp.getByRole("button", { name: "Remover Óleo para barba" }).click();
+    // Produto sem preço de venda não aparece para ninguém.
+    await expect(catalogoR).not.toContainText("Toalha sem preço");
+    // Sem permissão de cadastrar clientes: escolhe cliente pela busca ou vende
+    // sem cliente; "Cadastrar cliente" não aparece.
+    await rp.getByTestId("vincular-cliente").click();
+    await rp.getByLabel("Procurar cliente").fill("Ninguém Assim");
+    await expect(rp.getByTestId("sem-clientes")).toHaveText("Nenhum cliente ativo encontrado. Cancele para vender sem cliente.");
+    await expect(rp.getByTestId("cadastrar-cliente")).toHaveCount(0);
+    await rp.getByTestId("cancelar-cliente").click();
     await expect(rp.getByTestId("total-previa")).toHaveText(reais("25,00"));
     await rp.getByTestId("confirmar-venda").click();
     const concluidaR = rp.getByTestId("venda-concluida");
@@ -463,6 +492,10 @@ test("vendas: dono, recepcionista, gerente e adicional retirado com a manutenç�
     await expect(rp.getByTestId("situacao-recebimento")).toHaveText("Recebida");
     await expect(rp.getByTestId("estornar-recebimento-venda")).toHaveCount(0);
     await expect(rp.getByTestId("cancelar-venda")).toHaveCount(0);
+    // Vendas com uma aba só (as próprias operações): sem barra de abas.
+    await rp.goto("/conta/vendas");
+    await expect(rp.getByRole("heading", { name: "Vendas que você registrou" })).toBeVisible();
+    await expect(rp.getByTestId("aba-todas")).toHaveCount(0);
     // A API recusa a consulta geral e o estoque.
     expect((await rp.request.get(api("/sales?scope=all"))).status()).toBe(403);
     expect((await rp.request.get(api("/stock/products"))).status()).toBe(403);
@@ -501,6 +534,9 @@ test("vendas: dono, recepcionista, gerente e adicional retirado com a manutenç�
     await expect(page.getByTestId("aba-minhas")).toBeVisible();
     await expect(page.getByTestId("aba-nova")).toHaveCount(0);
     await expect(navConta(page).getByRole("link", { name: "Vendas", exact: true })).toBeVisible();
+    await expect(navConta(page).getByRole("link", { name: "Balcão", exact: true })).toHaveCount(0);
+    await page.goto("/conta/balcao");
+    await expect(page.getByTestId("balcao-indisponivel")).toBeVisible();
     await page.goto(`/conta/vendas/${vendaR.id}`);
     await corrigir(page, "estornar-recebimento-venda", "Troco conferido errado", SENHA);
     await expect(page.getByTestId("situacao-recebimento")).toHaveText("Recebimento estornado");

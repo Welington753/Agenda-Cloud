@@ -136,7 +136,7 @@ export default function ClientesPage() {
         resultado.falha.tipo === "duplicado" || resultado.falha.tipo === "falha_comunicacao";
       setErroCadastro({
         mensagem: mensagemFalhaCadastro(resultado.falha),
-        whatsapp: comPesquisa ? dados.whatsapp : null,
+        whatsapp: comPesquisa ? (dados.whatsapp ?? null) : null,
         cadastros: resultado.falha.tipo === "duplicado" ? (resultado.falha.cadastros ?? []) : [],
         dados,
       });
@@ -145,7 +145,7 @@ export default function ClientesPage() {
 
     setCadastrado(resultado.dados);
     setFormularioAberto(false);
-    pesquisarWhatsapp(resultado.dados.whatsapp);
+    if (resultado.dados.whatsapp) pesquisarWhatsapp(resultado.dados.whatsapp);
   }
 
   const buscaBloqueada = lista.status === "falha" && lista.falha.tipo === "sem_permissao";
