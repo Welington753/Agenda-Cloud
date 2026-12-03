@@ -36,6 +36,7 @@
   "sales/sales-access.ts#canReceiveSales",
   "sales/sales-access.ts#canRefundSalePayments",
   "sales/sales-access.ts#canRegisterSales",
+  "sales/sales-access.ts#canTypeSales",
   "sales/sales-access.ts#canViewAllSales",
   "services/service-access.ts#canManageServices",
   "services/service-access.ts#canViewServices",
@@ -263,6 +264,7 @@
   "sales/sales-access.ts#canOverrideSalePrice",
   "sales/sales-access.ts#canReceiveSales",
   "sales/sales-access.ts#canRegisterSales",
+  "sales/sales-access.ts#canTypeSales",
   "sales/sales-access.ts#canViewAllSales",
   "sales/sales-access.ts#inReceivableScope",
   "sales/sales-access.ts#receivableScope",
@@ -316,6 +318,7 @@
   "common/approval-access.ts#isApprovableAction",
   "common/approval-access.ts#isAuthorizePermission",
   "sales/sales-access.ts#canReceiveOthersSales",
+  "sales/sales-access.ts#canTypeSales",
   "stock/stock-access.ts#canOperateStock",
   "team/staff-access.ts#canManageTeam"
  ],

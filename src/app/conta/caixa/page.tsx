@@ -24,7 +24,7 @@ import { useLeituraPlataforma } from "@/lib/administracao/use-leitura-plataforma
 import { caminhoConferencia, caminhoFecharMeuCaixa, caminhoMeuCaixa, ehConferencia, ehMeuCaixa, type MeuCaixa } from "@/lib/api/caixa-api";
 import { rotuloDaSangria } from "@/lib/caixa/caixa";
 import { formatarMoeda } from "@/lib/format";
-import { ROTA_BALCAO, ROTA_CAIXAS } from "@/lib/conta/rotas";
+import { ROTA_BALCAO, ROTA_CAIXAS, ROTA_VENDA_DIGITADA } from "@/lib/conta/rotas";
 import { useAreas } from "@/lib/conta/use-areas";
 
 type Painel = null | "movimento" | "fechar";
@@ -199,11 +199,18 @@ function Conteudo({
         </CartaoCorpo>
       </Cartao>
       <NumerosDoCaixa resumo={r} />
-      {tem("VENDAS_NOVA") && (
+      {(tem("VENDAS_NOVA") || tem("VENDAS_DIGITAR")) && (
         <div className="flex flex-wrap gap-2">
-          <LinkBotao href={ROTA_BALCAO} variante="secundaria" className="min-h-11">
-            Nova venda no Balcão
-          </LinkBotao>
+          {tem("VENDAS_NOVA") && (
+            <LinkBotao href={ROTA_BALCAO} variante="secundaria" className="min-h-11">
+              Nova venda no Balcão
+            </LinkBotao>
+          )}
+          {tem("VENDAS_DIGITAR") && (
+            <LinkBotao href={ROTA_VENDA_DIGITADA} variante="secundaria" className="min-h-11">
+              Venda digitada
+            </LinkBotao>
+          )}
         </div>
       )}
       <IndicadoresDoCaixa resumo={r} acoes={botoes} />

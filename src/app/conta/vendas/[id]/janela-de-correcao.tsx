@@ -19,6 +19,7 @@ import { acaoAdministrativa, type ResultadoAcao } from "@/lib/administracao/api-
 import { caminhoCancelarVenda, caminhoEstornarRecebimento, ehRecebimentoGravado, ehVendaGravada, type Venda } from "@/lib/api/vendas-api";
 import { formatarMoeda } from "@/lib/format";
 import { mensagemDaRecusa } from "@/lib/vendas/apresentacao";
+import { CANCELAMENTO_NO_ESTOQUE } from "@/lib/vendas/venda-digitada";
 
 export function JanelaDeCorrecao({
   operacao,
@@ -71,7 +72,7 @@ export function JanelaDeCorrecao({
       aoConcluir(
         operacao === "cancelar"
           ? criado
-            ? "Venda cancelada. As quantidades voltaram ao estoque."
+            ? `Venda cancelada. ${CANCELAMENTO_NO_ESTOQUE[venda.kind].feito}`
             : "Esta venda já estava cancelada com este motivo."
           : criado
             ? "Recebimento estornado. O registro original continua no histórico."
@@ -104,7 +105,7 @@ export function JanelaDeCorrecao({
       <div className="space-y-3">
         <p>
           {operacao === "cancelar"
-            ? `A venda de ${formatarMoeda(venda.totalCents)} fica cancelada e as quantidades voltam ao estoque. O registro não é apagado.`
+            ? `A venda de ${formatarMoeda(venda.totalCents)} fica cancelada${CANCELAMENTO_NO_ESTOQUE[venda.kind].aviso}. O registro não é apagado.`
             : `O estorno é do valor inteiro e entra no período de hoje. A venda continua ativa e volta a aguardar recebimento.`}
         </p>
         <label className="block text-sm font-medium">

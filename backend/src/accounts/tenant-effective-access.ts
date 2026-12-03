@@ -43,6 +43,7 @@ import {
   canReceiveSales,
   canRefundSalePayments,
   canRegisterSales,
+  canTypeSales,
   canViewAllSales,
 } from '../sales/sales-access.js';
 
@@ -90,6 +91,9 @@ export const TENANT_AREAS: readonly { key: string; label: string; policy: Politi
   // VENDAS_ALTERAR_PRECO pedem os adicionais VENDAS e ESTOQUE; as demais são
   // a manutenção das vendas já registradas (auth/session-areas.ts).
   { key: 'VENDAS_NOVA', label: 'Registrar vendas', policy: canRegisterSales },
+  // Venda digitada (docs/plans/pdv-balcao.md, seção 3.3): os mesmos adicionais
+  // da nova venda.
+  { key: 'VENDAS_DIGITAR', label: 'Registrar venda digitada', policy: canTypeSales },
   { key: 'VENDAS_ALTERAR_PRECO', label: 'Alterar o preço numa venda nova', policy: canOverrideSalePrice },
   { key: 'VENDAS_HISTORICO', label: 'Consultar as próprias vendas', policy: canAccessSalesHistory },
   { key: 'VENDAS_VER_TODAS', label: 'Consultar todas as vendas', policy: canViewAllSales },
@@ -159,6 +163,7 @@ export const EFFECTIVE_TENANT_PERMISSIONS: readonly Permission[] = [
   Permission.VENDAS_VISUALIZAR,
   Permission.VENDAS_CANCELAR,
   Permission.VENDAS_ESTORNAR_RECEBIMENTO,
+  Permission.VENDAS_DIGITAR,
 ];
 
 export interface AreaAccess {

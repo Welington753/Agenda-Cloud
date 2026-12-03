@@ -25,6 +25,7 @@ import {
   ROTA_SOLICITACOES,
   ROTA_VENDAS,
   ROTA_BALCAO,
+  ROTA_VENDA_DIGITADA,
   ROTA_MEU_CAIXA,
   ROTA_CAIXAS,
   emAreaSobConfiguracoes,
@@ -51,8 +52,13 @@ const ITEM_VENDAS: ItemNavegacaoConta = { href: ROTA_VENDAS, rotulo: "Vendas" };
 
 /** Balcão: a nova venda de produtos, com a área `VENDAS_NOVA`. */
 const ITEM_BALCAO: ItemNavegacaoConta = { href: ROTA_BALCAO, rotulo: "Balcão" };
-const comBalcao = (contexto: Pick<TenantContextReal, "role" | "areas"> | null | undefined) =>
-  contexto?.areas?.includes("VENDAS_NOVA") ? [ITEM_BALCAO] : [];
+/** Venda digitada: a venda por valor informado, com a área `VENDAS_DIGITAR`
+ * (permissão própria, nunca concedida sozinha). Logo depois do Balcão. */
+const ITEM_VENDA_DIGITADA: ItemNavegacaoConta = { href: ROTA_VENDA_DIGITADA, rotulo: "Venda digitada" };
+const comBalcao = (contexto: Pick<TenantContextReal, "role" | "areas"> | null | undefined) => [
+  ...(contexto?.areas?.includes("VENDAS_NOVA") ? [ITEM_BALCAO] : []),
+  ...(contexto?.areas?.includes("VENDAS_DIGITAR") ? [ITEM_VENDA_DIGITADA] : []),
+];
 
 /** Caixa (etapa 5): "Meu caixa" com a área `CAIXA_MEU` (controle ativo e quem
  * pode abrir, ou tem caixa aberto); "Caixas" só para o dono (`CAIXAS_VER`). */
@@ -176,9 +182,9 @@ export interface GrupoNavegacaoConta {
 const GRUPOS: readonly { titulo: string; hrefs: readonly string[] }[] = [
   { titulo: "Atendimento", hrefs: [ROTA_AGENDA, ROTA_SOLICITACOES, ROTA_MINHA_AGENDA, ROTA_CLIENTES] },
   // PDV (docs/plans/pdv-balcao.md, seção 9), na ordem do protótipo: o próprio
-  // caixa, o Balcão, Vendas (histórico e recebimentos) e, para o dono, os
-  // caixas da equipe.
-  { titulo: "PDV", hrefs: [ROTA_MEU_CAIXA, ROTA_BALCAO, ROTA_VENDAS, ROTA_CAIXAS] },
+  // caixa, o Balcão, a venda digitada, Vendas (histórico e recebimentos) e,
+  // para o dono, os caixas da equipe.
+  { titulo: "PDV", hrefs: [ROTA_MEU_CAIXA, ROTA_BALCAO, ROTA_VENDA_DIGITADA, ROTA_VENDAS, ROTA_CAIXAS] },
   { titulo: "Gestão do negócio", hrefs: [ROTA_PROFISSIONAIS, ROTA_SERVICOS, ROTA_COMISSOES, ROTA_RECEBIMENTOS] },
   { titulo: "Estoque", hrefs: ITENS_DO_ESTOQUE.map((i) => i.href) },
   { titulo: "Administração", hrefs: [ROTA_EQUIPE, ROTA_CONFIGURACOES] },

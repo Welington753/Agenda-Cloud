@@ -7,7 +7,8 @@
 // - receber (integral, sem valor digitado);
 // - estornar o recebimento ativo (motivo + senha confirmada há pouco);
 // - cancelar a venda (motivo + senha; só sem recebimento ativo: estorne
-//   antes). O cancelamento devolve as quantidades ao estoque.
+//   antes). O cancelamento devolve as quantidades ao estoque; a venda
+//   digitada (sem produto) não mexe no estoque.
 //
 // Estorno e cancelamento repetidos com o MESMO motivo devolvem o registro já
 // gravado; por isso, sem resposta, o motivo fica travado e "Repetir" reenvia
@@ -26,10 +27,10 @@ import { useToast } from "@/components/ui/toast";
 import { useLeituraPlataforma } from "@/lib/administracao/use-leitura-plataforma";
 import { ROTULO_FORMA } from "@/lib/api/recebimentos-api";
 import { caminhoDaVenda, ehVenda } from "@/lib/api/vendas-api";
-import { formatarQuantidade } from "@/lib/estoque/quantidade";
 import { formatarMoeda } from "@/lib/format";
 import { dataCurta } from "@/lib/conta/inicio";
 import { ROTA_VENDAS } from "@/lib/conta/rotas";
+import { CANCELAMENTO_NO_ESTOQUE, ROTULO_VENDA_DIGITADA, rotuloDoItem } from "@/lib/vendas/venda-digitada";
 import { useAreas } from "@/lib/conta/use-areas";
 import {
   ROTULO_SITUACAO_DA_VENDA,
@@ -107,8 +108,8 @@ function Detalhe() {
 
   return (
     <PaginaConta
-      titulo={`Venda de ${dataCurta(venda.localDate)}`}
-      descricao={venda.consumer ? `Cliente: ${venda.consumer.name}` : "Venda de balcão, sem cliente."}
+      titulo={`${venda.kind === "DIGITADA" ? ROTULO_VENDA_DIGITADA : "Venda"} de ${dataCurta(venda.localDate)}`}
+      descricao={venda.consumer ? `Cliente: ${venda.consumer.name}` : venda.kind === "DIGITADA" ? "Sem cliente." : "Venda de balcão, sem cliente."}
       voltar={voltar}
       acoes={
         <Botao type="button" variante="secundaria" className="min-h-11" onClick={recarregar}>
@@ -120,6 +121,11 @@ function Detalhe() {
       <Cartao>
         <CartaoCorpo className="space-y-4" data-testid="detalhe-venda">
           <div className="flex flex-wrap items-center gap-2">
+            {venda.kind === "DIGITADA" && (
+              <Badge cor="neutro" data-testid="tipo-venda">
+                {ROTULO_VENDA_DIGITADA}
+              </Badge>
+            )}
             <Badge cor={venda.status === "ATIVA" ? "info" : "neutro"} data-testid="situacao-venda">
               {ROTULO_SITUACAO_DA_VENDA[venda.status]}
             </Badge>
@@ -146,18 +152,22 @@ function Detalhe() {
             </div>
           </dl>
           <div>
-            <h2 className="text-sm font-semibold text-ink">Itens</h2>
+            <h2 className="text-sm font-semibold text-ink">{venda.kind === "DIGITADA" ? "Descrição" : "Itens"}</h2>
             <ul className="mt-1 divide-y divide-border text-sm" data-testid="itens-venda">
               {venda.items.map((i) => (
                 <li key={i.position} className="flex flex-col gap-1 py-2 sm:flex-row sm:justify-between">
-                  <span className="min-w-0 break-words text-ink">
-                    {formatarQuantidade(i.quantityMilli, i.unit)} · {i.productName}
-                  </span>
-                  <span className="text-ink-soft tabular-nums">
-                    {formatarMoeda(i.unitPriceCents)} / {i.unit}
-                    {i.suggestedPriceCents !== null && i.suggestedPriceCents !== i.unitPriceCents && ` (sugerido ${formatarMoeda(i.suggestedPriceCents)})`}
-                    {i.suggestedPriceCents === null && " (sem preço sugerido)"} · <strong className="text-ink">{formatarMoeda(i.lineTotalCents)}</strong>
-                  </span>
+                  <span className="min-w-0 break-words text-ink">{rotuloDoItem(i)}</span>
+                  {i.kind === "DIGITADA" ? (
+                    <span className="text-ink-soft">
+                      Valor informado, sem produto e sem estoque · <strong className="text-ink tabular-nums">{formatarMoeda(i.lineTotalCents)}</strong>
+                    </span>
+                  ) : (
+                    <span className="text-ink-soft tabular-nums">
+                      {formatarMoeda(i.unitPriceCents)} / {i.unit}
+                      {i.suggestedPriceCents !== null && i.suggestedPriceCents !== i.unitPriceCents && ` (sugerido ${formatarMoeda(i.suggestedPriceCents)})`}
+                      {i.suggestedPriceCents === null && " (sem preço sugerido)"} · <strong className="text-ink">{formatarMoeda(i.lineTotalCents)}</strong>
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -165,7 +175,7 @@ function Detalhe() {
           {venda.cancellation && (
             <p className="rounded-lg bg-paper-muted p-3 text-sm text-ink" data-testid="cancelamento">
               Cancelada em {new Date(venda.cancellation.cancelledAt).toLocaleDateString("pt-BR")} por {venda.cancellation.cancelledBy.name}:{" "}
-              {venda.cancellation.reason}. As quantidades voltaram ao estoque.
+              {venda.cancellation.reason}. {CANCELAMENTO_NO_ESTOQUE[venda.kind].feito}
               {venda.cancellation.approvedBy && ` Autorizado por ${venda.cancellation.approvedBy.name}.`}
             </p>
           )}

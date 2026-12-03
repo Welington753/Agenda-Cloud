@@ -10,6 +10,7 @@ import { dateSchema } from '../appointments/appointment.dto.js';
 import { MAIOR_PERIODO_DO_PAINEL_EM_DIAS } from '../dashboard/dashboard.dto.js';
 import { PAYMENT_METHODS } from '../migrations/1793059200000-AppointmentPayments.js';
 import { STOCK_UNITS, MAX_MOVEMENT_MILLI, quantidadeValidaNaUnidade } from '../stock/stock-quantity.js';
+import { TYPED_SALE_DESCRIPTION_MAX } from '../migrations/1795305600000-TypedSale.js';
 import { MAX_SALE_ITEMS, MAX_SALE_TOTAL_CENTS, MAX_UNIT_PRICE_CENTS, totalDaVenda } from './sale-math.js';
 
 export const saleIdSchema = idSchema;
@@ -76,6 +77,31 @@ export const createSaleSchema = z
     if (total > MAX_SALE_TOTAL_CENTS) ctx.addIssue({ code: 'custom', path: ['items'], message: 'O total passa do limite de uma venda.' });
   });
 export type CreateSaleDto = z.infer<typeof createSaleSchema>;
+
+/** Maior valor de uma venda digitada: o da linha única (`ck_sale_items_price`),
+ * que já cabe no teto da venda. */
+export const MAX_TYPED_SALE_CENTS = Math.min(MAX_UNIT_PRICE_CENTS, MAX_SALE_TOTAL_CENTS);
+
+/** Venda digitada (docs/plans/pdv-balcao.md, seção 3.3): um valor positivo em
+ * centavos, descrição e cliente opcionais. Nunca produto, quantidade, linha,
+ * total, tipo ou autorização: o servidor monta a linha única. Descrição vazia
+ * vira ausência (o servidor grava "Venda digitada"). */
+export const createTypedSaleSchema = z
+  .object({
+    requestKey: requestKeySchema,
+    consumerId: idSchema.nullable(),
+    description: z
+      .string()
+      .trim()
+      .max(TYPED_SALE_DESCRIPTION_MAX)
+      .transform((v) => (v === '' ? null : v.replace(/\s+/g, ' ')))
+      .nullable()
+      .optional()
+      .transform((v) => v ?? null),
+    amountCents: z.number().int().positive().max(MAX_TYPED_SALE_CENTS),
+  })
+  .strict();
+export type CreateTypedSaleDto = z.infer<typeof createTypedSaleSchema>;
 
 /** `approval`: autorização pontual de outra pessoa, quando quem cancela tem
  * a ação em "somente com autorização" (sem ela, a senha recente própria). */

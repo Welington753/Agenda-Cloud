@@ -2,12 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   cancelSaleSchema,
+  MAX_TYPED_SALE_CENTS,
   createSaleSchema,
+  createTypedSaleSchema,
   recordSalePaymentSchema,
   saleConsumerSearchSchema,
   saleListQuerySchema,
 } from './sales.dto.js';
-import { impressaoDaVenda, mesmoMotivo, mesmoRecebimento } from './sale-request-fingerprint.js';
+import { impressaoDaVenda, impressaoDaVendaDigitada, mesmoMotivo, mesmoRecebimento } from './sale-request-fingerprint.js';
 import { MAX_SALE_ITEMS, MAX_UNIT_PRICE_CENTS } from './sale-math.js';
 
 const CHAVE = 'chave-de-teste-0001';
@@ -110,5 +112,51 @@ describe('impressão digital', () => {
   it('cancelamento e estorno repetidos: mesmo motivo', () => {
     expect(mesmoMotivo('Cliente desistiu', ' Cliente  desistiu')).toBe(true);
     expect(mesmoMotivo('Cliente desistiu', 'Produto com defeito')).toBe(false);
+  });
+});
+
+describe('createTypedSaleSchema (venda digitada)', () => {
+  const digitada = (extra: Record<string, unknown> = {}) => ({ requestKey: CHAVE, consumerId: null, amountCents: 2500, ...extra });
+
+  it('valor positivo em centavos; descrição e cliente opcionais; descrição vazia vira ausência', () => {
+    expect(createTypedSaleSchema.parse(digitada())).toEqual({ requestKey: CHAVE, consumerId: null, description: null, amountCents: 2500 });
+    expect(createTypedSaleSchema.parse(digitada({ description: '   ' })).description).toBeNull();
+    expect(createTypedSaleSchema.parse(digitada({ description: null })).description).toBeNull();
+    expect(createTypedSaleSchema.parse(digitada({ description: '  Corte   e barba ' })).description).toBe('Corte e barba');
+    expect(createTypedSaleSchema.parse(digitada({ consumerId: 'cons_1' })).consumerId).toBe('cons_1');
+    expect(createTypedSaleSchema.parse(digitada({ amountCents: MAX_TYPED_SALE_CENTS })).amountCents).toBe(MAX_TYPED_SALE_CENTS);
+  });
+
+  it('recusa valor zero, negativo, fracionado, acima do teto ou em texto; descrição longa; cliente ausente', () => {
+    for (const amountCents of [0, -1, 10.5, MAX_TYPED_SALE_CENTS + 1, '2500', null]) {
+      expect(createTypedSaleSchema.safeParse(digitada({ amountCents })).success, String(amountCents)).toBe(false);
+    }
+    expect(createTypedSaleSchema.safeParse(digitada({ description: 'x'.repeat(81) })).success).toBe(false);
+    expect(createTypedSaleSchema.safeParse(digitada({ description: 'x'.repeat(80) })).success).toBe(true);
+    const { consumerId: _, ...semCliente } = digitada();
+    expect(createTypedSaleSchema.safeParse(semCliente).success).toBe(false);
+  });
+
+  it('corpo estrito: nunca produto, itens, total, tipo, preço sugerido ou autorização', () => {
+    for (const extra of [
+      { productId: 'prod_1' },
+      { items: [] },
+      { totalCents: 2500 },
+      { kind: 'DIGITADA' },
+      { expectedSuggestedPriceCents: null },
+      { approval: { approverMembershipId: 'm1', password: 'x' } },
+      { tenantId: 't1' },
+    ]) {
+      expect(createTypedSaleSchema.safeParse(digitada(extra)).success, JSON.stringify(extra)).toBe(false);
+    }
+  });
+
+  it('impressão: cliente, descrição e valor; nunca igual à de uma venda de produtos', () => {
+    const base = { consumerId: null, description: 'Venda digitada', amountCents: 2500 };
+    expect(impressaoDaVendaDigitada(base)).toBe(impressaoDaVendaDigitada({ ...base, description: ' Venda  digitada ' }));
+    expect(impressaoDaVendaDigitada(base)).not.toBe(impressaoDaVendaDigitada({ ...base, amountCents: 2501 }));
+    expect(impressaoDaVendaDigitada(base)).not.toBe(impressaoDaVendaDigitada({ ...base, description: 'Outra' }));
+    expect(impressaoDaVendaDigitada(base)).not.toBe(impressaoDaVendaDigitada({ ...base, consumerId: 'cons_1' }));
+    expect(impressaoDaVendaDigitada(base)).not.toBe(impressaoDaVenda({ consumerId: null, items: [] }));
   });
 });

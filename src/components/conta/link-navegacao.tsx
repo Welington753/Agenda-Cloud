@@ -17,6 +17,7 @@ import {
   KeyRound,
   LayoutDashboard,
   Package,
+  ReceiptText,
   Settings,
   ShoppingBag,
   ShoppingCart,
@@ -44,6 +45,7 @@ import {
   ROTA_SOLICITACOES,
   ROTA_VENDAS,
   ROTA_BALCAO,
+  ROTA_VENDA_DIGITADA,
   ROTA_MEU_CAIXA,
   ROTA_CAIXAS,
 } from "@/lib/conta/rotas";
@@ -66,6 +68,7 @@ export const ICONE_POR_HREF: Record<string, LucideIcon> = {
   [ROTA_RECEBIMENTOS]: Wallet,
   [ROTA_VENDAS]: ShoppingBag,
   [ROTA_BALCAO]: ShoppingCart,
+  [ROTA_VENDA_DIGITADA]: ReceiptText,
   [ROTA_MEU_CAIXA]: Banknote,
   [ROTA_CAIXAS]: Archive,
 };

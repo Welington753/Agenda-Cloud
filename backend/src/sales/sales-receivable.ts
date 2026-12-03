@@ -12,7 +12,7 @@ import type { ReceivableScope } from './sales-access.js';
 import { dataLocalDe } from '../availability/time-zone.js';
 import { iso, numero } from '../stock/stock-common.js';
 import type { StockUnit } from '../stock/stock-quantity.js';
-import type { SaleView } from './sales-views.js';
+import type { SaleKind, SaleView } from './sales-views.js';
 
 /** Venda elegível para receber (alias `s` de `sales`). */
 export const VENDA_A_RECEBER_SQL = `s.status = 'ATIVA' AND NOT EXISTS (
@@ -40,6 +40,8 @@ export interface ReceivableItemView {
 /** Linha da lista "A receber". */
 export interface ReceivableSaleView {
   id: string;
+  /** `DIGITADA`: um item com a descrição, 1 UN. */
+  kind: SaleKind;
   totalCents: number;
   recordedAt: string;
   localDate: string;
@@ -48,7 +50,7 @@ export interface ReceivableSaleView {
   items: ReceivableItemView[];
 }
 
-export const SELECT_A_RECEBER = `SELECT s.id, s.total_cents::text AS total_cents, s.recorded_at, s.recorded_by_user_id,
+export const SELECT_A_RECEBER = `SELECT s.id, s.kind, s.total_cents::text AS total_cents, s.recorded_at, s.recorded_by_user_id,
     ru.name AS recorded_by_name, s.consumer_id, c.name AS consumer_name, t.timezone,
     (SELECT json_agg(json_build_object('productName', i.product_name, 'unit', i.unit, 'quantityMilli', i.quantity_milli,
                                        'unitPriceCents', i.unit_price_cents, 'lineTotalCents', i.line_total_cents)
@@ -61,6 +63,7 @@ export const SELECT_A_RECEBER = `SELECT s.id, s.total_cents::text AS total_cents
 
 export interface ReceivableRow {
   id: string;
+  kind: SaleKind;
   total_cents: string;
   recorded_at: Date;
   recorded_by_user_id: string;
@@ -82,6 +85,7 @@ export interface ReceivableRow {
 export function toReceivableView(l: ReceivableRow): ReceivableSaleView {
   return {
     id: l.id,
+    kind: l.kind,
     totalCents: numero(l.total_cents),
     recordedAt: iso(l.recorded_at)!,
     localDate: dataLocalDe(new Date(l.recorded_at), l.timezone),

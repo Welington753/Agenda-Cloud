@@ -15,7 +15,8 @@
 // falta preço; resposta perdida trava a tela e "Enviar de novo" repete a
 // MESMA chave com o MESMO conteúdo; preço "somente com autorização" pede quem
 // autoriza e a senha só no envio; o servidor confere saldo, preço e cliente.
-// Venda digitada e espera são as próximas entregas: nenhum botão delas aqui.
+// A venda digitada tem tela própria (venda-digitada.tsx); a espera é outra
+// entrega: nenhum botão dela aqui.
 import { useLayoutEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import type { EscolhaDeAutorizacao } from "@/components/conta/autorizacao-pontual";

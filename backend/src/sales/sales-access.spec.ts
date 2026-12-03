@@ -15,6 +15,7 @@ import {
   canReceiveSale,
   canRefundSalePayments,
   canRegisterSales,
+  canTypeSales,
   canViewAllSales,
 } from './sales-access.js';
 import { SALES_PERMISSIONS } from '../migrations/1794528000000-SalesEnumValues.js';
@@ -132,5 +133,25 @@ describe('matriz de vendas', () => {
 
   it('PROFISSIONAL: nunca, nem com tudo concedido', () => {
     expect(matriz(PROFISSIONAL, TODAS)).toMatchObject({ ...NADA, estoque: false });
+  });
+});
+
+describe('venda digitada (docs/plans/pdv-balcao.md, seção 3.3)', () => {
+  const individual = { role: GERENTE, accessModel: 'INDIVIDUAL' } as const;
+
+  it('INDIVIDUAL: só por concessão explícita, sempre com registrar vendas; registrar nunca a traz', () => {
+    expect(canTypeSales(individual, g('VENDAS_REGISTRAR'))).toBe(false);
+    expect(canTypeSales(individual, g('VENDAS_DIGITAR'))).toBe(false);
+    expect(canTypeSales(individual, g('VENDAS_DIGITAR', 'VENDAS_REGISTRAR'))).toBe(true);
+    expect(canTypeSales(individual, g(...SALES_PERMISSIONS))).toBe(false);
+  });
+
+  it('LEGADO: o dono (salvo DENIED nela ou em registrar); gerente e recepcionista nunca, nem com a linha gravada', () => {
+    expect(canTypeSales(legacySubject(DONO), [])).toBe(true);
+    expect(canTypeSales(legacySubject(DONO), n('VENDAS_DIGITAR'))).toBe(false);
+    expect(canTypeSales(legacySubject(DONO), n('VENDAS_REGISTRAR'))).toBe(false);
+    for (const role of [GERENTE, RECEPCIONISTA, PROFISSIONAL]) {
+      expect(canTypeSales(legacySubject(role), g('VENDAS_DIGITAR', ...SALES_PERMISSIONS)), role).toBe(false);
+    }
   });
 });

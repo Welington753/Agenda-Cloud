@@ -7,8 +7,12 @@ import { dataLocalDe } from '../availability/time-zone.js';
 import { linhasDe } from '../common/linhas-de.js';
 import { iso, numero } from '../stock/stock-common.js';
 import type { StockUnit } from '../stock/stock-quantity.js';
+import type { SaleKind } from '../migrations/1795305600000-TypedSale.js';
 
 export type SaleStatus = 'ATIVA' | 'CANCELADA';
+/** `PRODUTOS` (Balcão) ou `DIGITADA` (valor informado, uma linha sem produto;
+ * migration TypedSale1795305600000). */
+export type { SaleKind };
 
 export interface Pessoa {
   id: string;
@@ -17,9 +21,13 @@ export interface Pessoa {
 
 export interface SaleItemView {
   position: number;
-  productId: string;
+  /** O tipo da linha é sempre o da venda. */
+  kind: SaleKind;
+  /** `null` só na linha DIGITADA (sem produto e sem estoque). */
+  productId: string | null;
   /** Nome, unidade e preços congelados na venda: mudar o cadastro depois não
-   * muda a venda. */
+   * muda a venda. Na linha DIGITADA, a descrição ("Venda digitada" quando não
+   * informada), com quantidade 1 UN. */
   productName: string;
   unit: StockUnit;
   quantityMilli: number;
@@ -59,6 +67,7 @@ export interface SalePaymentView {
 
 export interface SaleView {
   id: string;
+  kind: SaleKind;
   status: SaleStatus;
   totalCents: number;
   recordedAt: string;
@@ -83,6 +92,7 @@ export interface SaleView {
  * estornado, quando não há ativo). */
 export interface SaleSummaryView {
   id: string;
+  kind: SaleKind;
   status: SaleStatus;
   totalCents: number;
   recordedAt: string;
@@ -95,6 +105,7 @@ export interface SaleSummaryView {
 
 interface VendaRow {
   id: string;
+  kind: SaleKind;
   status: SaleStatus;
   total_cents: string;
   recorded_at: Date;
@@ -113,7 +124,7 @@ interface VendaRow {
   timezone: string;
 }
 
-const SELECT_VENDA = `SELECT s.id, s.status, s.total_cents::text AS total_cents, s.recorded_at, s.recorded_by_user_id,
+const SELECT_VENDA = `SELECT s.id, s.kind, s.status, s.total_cents::text AS total_cents, s.recorded_at, s.recorded_by_user_id,
     ru.name AS recorded_by_name, s.consumer_id, c.name AS consumer_name, s.cancelled_at, s.cancelled_by_user_id,
     cu.name AS cancelled_by_name, s.cancel_reason, s.cancel_approved_by_user_id, cau.name AS cancel_approved_by_name,
     s.price_approved_by_user_id, pau.name AS price_approved_by_name, t.timezone
@@ -126,7 +137,7 @@ const SELECT_VENDA = `SELECT s.id, s.status, s.total_cents::text AS total_cents,
   LEFT JOIN users pau ON pau.id = s.price_approved_by_user_id`;
 
 /** Lista de vendas: o mesmo SELECT com os itens resumidos e o recebimento. */
-export const SELECT_RESUMO = `SELECT s.id, s.status, s.total_cents::text AS total_cents, s.recorded_at, s.recorded_by_user_id,
+export const SELECT_RESUMO = `SELECT s.id, s.kind, s.status, s.total_cents::text AS total_cents, s.recorded_at, s.recorded_by_user_id,
     ru.name AS recorded_by_name, s.consumer_id, c.name AS consumer_name, t.timezone,
     (SELECT json_agg(json_build_object('productName', i.product_name, 'quantityMilli', i.quantity_milli, 'unit', i.unit)
                      ORDER BY i.position)
@@ -145,6 +156,7 @@ export const SELECT_RESUMO = `SELECT s.id, s.status, s.total_cents::text AS tota
 
 export interface ResumoRow {
   id: string;
+  kind: SaleKind;
   status: SaleStatus;
   total_cents: string;
   recorded_at: Date;
@@ -164,6 +176,7 @@ export interface ResumoRow {
 export function toSummaryView(l: ResumoRow): SaleSummaryView {
   return {
     id: l.id,
+    kind: l.kind,
     status: l.status,
     totalCents: numero(l.total_cents),
     recordedAt: iso(l.recorded_at)!,
@@ -258,7 +271,8 @@ export async function vendaPorId(manager: EntityManager, tenantId: string, saleI
   if (!v) throw VENDA_NAO_ENCONTRADA();
   const itens = linhasDe<{
     position: number;
-    product_id: string;
+    kind: SaleKind;
+    product_id: string | null;
     product_name: string;
     unit: StockUnit;
     quantity_milli: string;
@@ -267,7 +281,7 @@ export async function vendaPorId(manager: EntityManager, tenantId: string, saleI
     line_total_cents: string;
   }>(
     await manager.query(
-      `SELECT position, product_id, product_name, unit, quantity_milli::text AS quantity_milli,
+      `SELECT position, kind, product_id, product_name, unit, quantity_milli::text AS quantity_milli,
               unit_price_cents::text AS unit_price_cents, suggested_price_cents::text AS suggested_price_cents,
               line_total_cents::text AS line_total_cents
          FROM sale_items WHERE tenant_id = $1 AND sale_id = $2 ORDER BY position`,
@@ -279,6 +293,7 @@ export async function vendaPorId(manager: EntityManager, tenantId: string, saleI
   ).map(toPaymentView);
   return {
     id: v.id,
+    kind: v.kind,
     status: v.status,
     totalCents: numero(v.total_cents),
     recordedAt: iso(v.recorded_at)!,
@@ -287,6 +302,7 @@ export async function vendaPorId(manager: EntityManager, tenantId: string, saleI
     consumer: v.consumer_id ? { id: v.consumer_id, name: v.consumer_name ?? '' } : null,
     items: itens.map((i) => ({
       position: Number(i.position),
+      kind: i.kind,
       productId: i.product_id,
       productName: i.product_name,
       unit: i.unit,

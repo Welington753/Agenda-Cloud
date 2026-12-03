@@ -51,6 +51,9 @@ const CAIXA_ENUMS = 'CashEnumValues1794960000000';
 const CAIXA = 'CashSessions1795046400000';
 /** Cadastro rápido do Balcão: os serviços de clientes leem `tax_document`, então a coleta roda depois dela. */
 const CLIENTE_OPCIONAL = 'ConsumerOptionalContact1795132800000';
+/** Venda digitada: os serviços de vendas leem `sales.kind`, então a coleta roda depois dela. */
+const DIGITADA_ENUMS = 'TypedSaleEnumValues1795219200000';
+const DIGITADA = 'TypedSale1795305600000';
 const OPCOES = { agora: new Date('2026-11-27T15:00:00.000Z'), de: '2026-11-01', ate: '2026-11-30', dia: '2026-11-28' };
 
 type Opcoes = ConstructorParameters<typeof DataSource>[0];
@@ -324,7 +327,7 @@ describe.skipIf(!url)('migrations das permissões individuais (etapa 2) contra P
       const depois = await estado(banco);
       conferirAplicada(depois, antes);
       expect(depois.modelos).toEqual([{ access_model: 'LEGADO', job_title: null, n: 12 }]);
-      expect(await migrar(banco, CLIENTE_OPCIONAL)).toEqual([AUTORIZACAO, CAIXA_ENUMS, CAIXA, CLIENTE_OPCIONAL]);
+      expect(await migrar(banco, DIGITADA)).toEqual([AUTORIZACAO, CAIXA_ENUMS, CAIXA, CLIENTE_OPCIONAL, DIGITADA_ENUMS, DIGITADA]);
       const alcanceDepois = await coletar(banco, tenantId);
       expect(alcanceDepois.vinculos).toHaveLength(12);
       expect(JSON.stringify(alcanceDepois)).not.toContain('QueryFailedError');

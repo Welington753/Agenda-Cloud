@@ -14,6 +14,7 @@ import { STOCK_PERMISSIONS } from '../../migrations/1794009600000-StockEnumValue
 import { SALES_PERMISSIONS } from '../../migrations/1794528000000-SalesEnumValues.js';
 import { APPROVAL_PERMISSION_MODE, PERMISSION_MODEL_PERMISSIONS } from '../../migrations/1794700800000-PermissionModelEnumValues.js';
 import { CASH_PERMISSIONS } from '../../migrations/1794960000000-CashEnumValues.js';
+import { TYPED_SALE_PERMISSIONS } from '../../migrations/1795219200000-TypedSaleEnumValues.js';
 import { MANAGER_PERMISSIONS } from '../../common/manager-permissions.js';
 import { STAFF_PERMISSIONS } from '../../common/staff-permissions.js';
 import { EFFECTIVE_TENANT_PERMISSIONS } from '../../accounts/tenant-effective-access.js';
@@ -30,7 +31,7 @@ function valoresIniciais(): string[] {
 }
 
 describe('Permission e o enum permission do banco', () => {
-  it('só estas sete migrations, além da inicial, acrescentam valores ao enum permission', () => {
+  it('só estas oito migrations, além da inicial, acrescentam valores ao enum permission', () => {
     const quemAltera = globSync(path.join(MIGRATIONS, '*.ts'))
       .filter((f) => !f.endsWith('.spec.ts'))
       .filter((f) => /ALTER TYPE permission ADD VALUE/.test(readFileSync(f, 'utf8')))
@@ -44,10 +45,11 @@ describe('Permission e o enum permission do banco', () => {
       '1794528000000-SalesEnumValues.ts',
       '1794700800000-PermissionModelEnumValues.ts',
       '1794960000000-CashEnumValues.ts',
+      '1795219200000-TypedSaleEnumValues.ts',
     ]);
   });
 
-  it('tem exatamente os valores das migrations, nem mais nem menos (51)', () => {
+  it('tem exatamente os valores das migrations, nem mais nem menos (52)', () => {
     const doBanco = [
       ...valoresIniciais(),
       ...NEW_TEAM_PERMISSIONS,
@@ -57,10 +59,11 @@ describe('Permission e o enum permission do banco', () => {
       ...SALES_PERMISSIONS,
       ...PERMISSION_MODEL_PERMISSIONS,
       ...CASH_PERMISSIONS,
+      ...TYPED_SALE_PERMISSIONS,
     ];
     expect(new Set(doBanco).size).toBe(doBanco.length);
     expect(Object.values(Permission).sort()).toEqual([...doBanco].sort());
-    expect(Object.values(Permission)).toHaveLength(51);
+    expect(Object.values(Permission)).toHaveLength(52);
     // Nome do membro igual ao valor, como no resto do enum.
     for (const [nome, valor] of Object.entries(Permission)) expect(nome).toBe(valor);
   });
@@ -72,7 +75,9 @@ describe('Permission e o enum permission do banco', () => {
     // amplia. Tamanhos fixados aqui para que isso fique visível.
     expect(MANAGER_PERMISSIONS).toHaveLength(24);
     expect(STAFF_PERMISSIONS).toHaveLength(4);
-    expect(EFFECTIVE_TENANT_PERMISSIONS).toHaveLength(23);
+    // 24: VENDAS_DIGITAR (venda digitada) entrou como restrição possível do
+    // dono pelo portal.
+    expect(EFFECTIVE_TENANT_PERMISSIONS).toHaveLength(24);
   });
 
   it('os valores da etapa 2 não entram em nenhuma lista de concessão nem de restrição', () => {

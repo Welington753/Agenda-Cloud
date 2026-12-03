@@ -71,7 +71,7 @@ export default function VendasPage() {
     <ReautenticacaoProvider>
       <PaginaConta
         titulo="Vendas"
-        descricao="Acompanhe as vendas e os recebimentos. A venda nova é registrada no Balcão."
+        descricao={`Acompanhe as vendas e os recebimentos. A venda nova é registrada no Balcão${tem("VENDAS_DIGITAR") ? " ou, pelo valor, em Venda digitada" : ""}.`}
         acoes={
           vendeNoBalcao ? (
             <LinkBotao href={ROTA_BALCAO} className="min-h-11" data-testid="ir-ao-balcao">

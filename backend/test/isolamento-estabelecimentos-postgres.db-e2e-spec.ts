@@ -803,6 +803,14 @@ describe.skipIf(!url)('isolamento entre estabelecimentos pela API contra Postgre
         200,
         true,
       ],
+      [
+        'POST /tenants/:tenantId/sales/typed',
+        'dono',
+        (t) => `${p(t)}/sales/typed`,
+        () => ({ requestKey: chave(), consumerId: null, description: 'Venda digitada do isolamento', amountCents: 1500 }),
+        200,
+        false,
+      ],
       ['GET /tenants/:tenantId/sales', 'dono', (t) => `${p(t)}/sales?scope=all`, null, 200, false],
       ['GET /tenants/:tenantId/sales/:saleId', 'dono', (t, r) => `${p(t)}/sales/${r.vendas.cancelar}`, null, 200, true],
       [

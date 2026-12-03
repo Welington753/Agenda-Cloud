@@ -174,6 +174,30 @@ describe("vendas no menu e no começo", () => {
     expect(redirecionamentoDoPerfil("recepcionista", "/conta/balcao", semNova)).toBe("/conta/vendas");
   });
 
+  it("venda digitada: só com VENDAS_DIGITAR, logo depois do Balcão; sem ela, o endereço fecha", () => {
+    const r = recepcionista(["VENDAS_NOVA", "VENDAS_DIGITAR", "VENDAS_HISTORICO"]);
+    expect(itensDaNavegacao({ comEstabelecimento: true, perfil: "recepcionista", contexto: r }).map((i) => i.href)).toEqual([
+      "/conta/balcao",
+      "/conta/venda-digitada",
+      "/conta/vendas",
+      "/conta/configuracoes",
+    ]);
+    expect(inicioDoPerfil("recepcionista", r)).toBe("/conta/balcao");
+    expect(redirecionamentoDoPerfil("recepcionista", "/conta/venda-digitada", r)).toBeNull();
+    const semDigitar = recepcionista(["VENDAS_NOVA", "VENDAS_HISTORICO"]);
+    expect(redirecionamentoDoPerfil("recepcionista", "/conta/venda-digitada", semDigitar)).toBe("/conta/balcao");
+    expect(itensDaNavegacao({ comEstabelecimento: true, perfil: "recepcionista", contexto: semDigitar }).map((i) => i.href)).not.toContain(
+      "/conta/venda-digitada",
+    );
+    // Gerente: a página abre com a área; sem ela, volta ao começo dele.
+    const g = { role: "GERENTE" as const, areas: ["CLIENTES_VER", "VENDAS_NOVA", "VENDAS_DIGITAR", "VENDAS_HISTORICO"] };
+    expect(redirecionamentoDoPerfil("gerente", "/conta/venda-digitada", g)).toBeNull();
+    expect(redirecionamentoDoPerfil("gerente", "/conta/venda-digitada", { ...g, areas: ["CLIENTES_VER"] })).toBe("/conta/clientes");
+    // Dono sem a área (restrição do portal ou adicional retirado): sem o item.
+    const dono = itensDaNavegacao({ comEstabelecimento: true, perfil: "dono", contexto: { role: "DONO", areas: ["VENDAS_NOVA", "VENDAS_HISTORICO"] } });
+    expect(dono.map((i) => i.rotulo)).not.toContain("Venda digitada");
+  });
+
   it("recepcionista sem concessão: só Configurações", () => {
     const r = recepcionista([]);
     expect(inicioDoPerfil("recepcionista", r)).toBe("/conta/configuracoes");

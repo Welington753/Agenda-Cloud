@@ -19,7 +19,7 @@ const ITEM = { productId: 'p1', quantityMilli: 2000, expectedUnit: 'UN', expecte
 
 describe('rotas de vendas (e2e)', () => {
   let app: INestApplication<App>;
-  const vendas = { catalog: vi.fn(), catalogCategories: vi.fn(), searchConsumers: vi.fn(), create: vi.fn(), list: vi.fn(), get: vi.fn(), cancel: vi.fn(), purchases: vi.fn(), receivable: vi.fn() };
+  const vendas = { catalog: vi.fn(), catalogCategories: vi.fn(), searchConsumers: vi.fn(), create: vi.fn(), createTyped: vi.fn(), list: vi.fn(), get: vi.fn(), cancel: vi.fn(), purchases: vi.fn(), receivable: vi.fn() };
   const recebimentos = { record: vi.fn(), refund: vi.fn(), list: vi.fn() };
 
   beforeEach(async () => {
@@ -116,6 +116,32 @@ describe('rotas de vendas (e2e)', () => {
   ])('POST venda com %s: 400', async (_, corpo) => {
     await servidor().post('/tenants/t1/sales').send(corpo).expect(400);
     expect(vendas.create).not.toHaveBeenCalled();
+  });
+
+  it('POST venda digitada: rota própria, corpo estrito, sem cache; nunca cai em :saleId', async () => {
+    const corpo = { requestKey: CHAVE, consumerId: null, description: '  Corte  avulso ', amountCents: 4500 };
+    const r = await servidor().post('/tenants/t1/sales/typed').send(corpo).expect(200);
+    expect(r.headers['cache-control']).toBe('private, no-store');
+    expect(vendas.createTyped).toHaveBeenCalledWith('user_1', 't1', { ...corpo, description: 'Corte avulso' });
+    await servidor().post('/tenants/t1/sales/typed').send({ requestKey: CHAVE, consumerId: 'c1', amountCents: 1 }).expect(200);
+    expect(vendas.createTyped).toHaveBeenLastCalledWith('user_1', 't1', { requestKey: CHAVE, consumerId: 'c1', description: null, amountCents: 1 });
+    for (const ruim of [
+      { requestKey: CHAVE, consumerId: null, amountCents: 0 },
+      { requestKey: CHAVE, consumerId: null, amountCents: -100 },
+      { requestKey: CHAVE, consumerId: null, amountCents: 10.5 },
+      { requestKey: CHAVE, consumerId: null, amountCents: '45,00' },
+      { requestKey: CHAVE, consumerId: null, amountCents: 100, items: [ITEM] },
+      { requestKey: CHAVE, consumerId: null, amountCents: 100, productId: 'p1' },
+      { requestKey: CHAVE, consumerId: null, amountCents: 100, kind: 'PRODUTOS' },
+      { requestKey: CHAVE, consumerId: null, amountCents: 100, approval: { approverMembershipId: 'm1', password: 'x' } },
+      { consumerId: null, amountCents: 100 },
+    ]) {
+      await servidor().post('/tenants/t1/sales/typed').send(ruim).expect(400);
+    }
+    expect(vendas.createTyped).toHaveBeenCalledTimes(2);
+    expect(vendas.create).not.toHaveBeenCalled();
+    vendas.createTyped.mockRejectedValueOnce(new ForbiddenException({ code: 'X', message: 'sem permissão' }));
+    await servidor().post('/tenants/t1/sales/typed').send(corpo).expect(403);
   });
 
   it('cancelamento e estorno levam a sessão (senha confirmada há pouco)', async () => {

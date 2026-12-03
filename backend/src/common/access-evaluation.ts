@@ -19,7 +19,8 @@
 // Uma ação exige a permissão dela e as dependências de
 // `MANAGER_PERMISSION_REQUIRES`, como em `managerCan`/`receptionistCan`. Os
 // códigos novos valem quando as ações equivalentes de hoje valem (seção 5.2):
-// uma linha gravada com um código novo nunca é lida no LEGADO.
+// uma linha gravada com um código novo nunca é lida no LEGADO. Os códigos que
+// só o INDIVIDUAL concede (`VENDAS_DIGITAR`) nunca valem no LEGADO fora do dono.
 //
 // INDIVIDUAL = só as concessões explícitas do catálogo novo, com as
 // dependências técnicas dele (common/individual-permissions.ts). Sem teto por
@@ -54,9 +55,11 @@ import {
 import {
   INDIVIDUAL_GRANTS,
   INDIVIDUAL_PERMISSION_REQUIRES,
+  INDIVIDUAL_ONLY_OWNER_DENIALS,
   LEGACY_EQUIVALENTS,
   OWN_AGENDA_PERMISSION,
   isIndividualGrant,
+  isIndividualOnlyPermission,
   type IndividualGrant,
   type ModelPermission,
   type OwnAgendaPermission,
@@ -188,6 +191,7 @@ export function requiredFor(permissao: ManagerPermission): readonly ManagerPermi
 /** Os `DENIED` que barram o dono numa ação: a permissão de hoje e as
  * dependências; num código novo, os das ações equivalentes de hoje. */
 function ownerDenialsFor(permissao: ModelPermission): readonly Permission[] {
+  if (isIndividualOnlyPermission(permissao)) return INDIVIDUAL_ONLY_OWNER_DENIALS[permissao] as readonly string[] as Permission[];
   const legadas = isManagerPermission(permissao) ? [permissao] : LEGACY_EQUIVALENTS[permissao];
   return [...new Set(legadas.flatMap((p) => requiredFor(p)))] as readonly string[] as Permission[];
 }
@@ -201,6 +205,8 @@ export function accessCan(access: EffectiveAccess, permissao: ModelPermission): 
     return [permissao, ...INDIVIDUAL_PERMISSION_REQUIRES[permissao]].every((p) => access.granted.has(p));
   }
   if (isManagerPermission(permissao)) return requiredFor(permissao).every((p) => access.granted.has(p));
+  // Só o INDIVIDUAL concede: no LEGADO, ninguém além do dono.
+  if (isIndividualOnlyPermission(permissao)) return false;
   return LEGACY_EQUIVALENTS[permissao].every((p) => accessCan(access, p));
 }
 

@@ -86,6 +86,7 @@ import {
   canOverrideSalePrice,
   canReceiveSales,
   canRegisterSales,
+  canTypeSales,
   canViewAllSales,
   inReceivableScope,
   receivableScope,
@@ -100,10 +101,12 @@ import {
   type ReceivableSaleView,
 } from './sales-receivable.js';
 import { totalDaLinha } from './sale-math.js';
-import { impressaoDaVenda, mesmoMotivo } from './sale-request-fingerprint.js';
+import { impressaoDaVenda, impressaoDaVendaDigitada, mesmoMotivo } from './sale-request-fingerprint.js';
+import { TYPED_SALE_DEFAULT_DESCRIPTION } from '../migrations/1795305600000-TypedSale.js';
 import type {
   CancelSaleDto,
   CreateSaleDto,
+  CreateTypedSaleDto,
   PurchaseListQueryDto,
   ReceivableListQueryDto,
   SaleCatalogQueryDto,
@@ -532,6 +535,77 @@ export class SalesService {
     return saleId;
   }
 
+  /** Venda digitada (docs/plans/pdv-balcao.md, seção 3.3): um valor, com
+   * descrição e cliente opcionais, sem produto e sem estoque. Permissão
+   * própria (`VENDAS_DIGITAR`), os mesmos recursos da nova venda, o mesmo
+   * caixa e a mesma chave de pedido; nunca autorização de preço (não há
+   * preço sugerido). Receber, cancelar e estornar seguem as rotas de
+   * qualquer venda. */
+  async createTyped(userId: string, tenantId: string, dto: CreateTypedSaleDto, now = new Date()): Promise<{ created: boolean; sale: SaleView }> {
+    const manager = this.dataSource.manager;
+    const a = await autorizarVendas(manager, userId, tenantId, canTypeSales, SALES_NEW_SALE_FEATURES);
+    const descricao = dto.description ?? TYPED_SALE_DEFAULT_DESCRIPTION;
+    const impressao = impressaoDaVendaDigitada({ consumerId: dto.consumerId, description: descricao, amountCents: dto.amountCents });
+    const repetida = await this.repeticao(manager, a.tenantId, userId, dto.requestKey, impressao);
+    if (repetida) return { created: false, sale: repetida };
+    try {
+      const id = await this.dataSource.transaction(async (tx) => {
+        const aa = await autorizarVendas(tx, userId, tenantId, canTypeSales, SALES_NEW_SALE_FEATURES);
+        return this.gravarVendaDigitada(tx, aa, userId, { consumerId: dto.consumerId, descricao, valor: dto.amountCents, chave: dto.requestKey }, impressao, now);
+      });
+      return { created: true, sale: await vendaPorId(manager, a.tenantId, id) };
+    } catch (error) {
+      if (isUniqueViolation(error, 'uq_sales_request_key')) {
+        const outra = await this.repeticao(manager, a.tenantId, userId, dto.requestKey, impressao);
+        if (outra) return { created: false, sale: outra };
+        throw CHAVE_EM_USO();
+      }
+      const principal = principalDoErroDeUnificado(error);
+      if (principal !== undefined) throw clienteUnificado(principal);
+      throw error;
+    }
+  }
+
+  private async gravarVendaDigitada(
+    tx: EntityManager,
+    a: AuthorizedTenant,
+    userId: string,
+    venda: { consumerId: string | null; descricao: string; valor: number; chave: string },
+    impressao: string,
+    now: Date,
+  ): Promise<string> {
+    const t = a.tenantId;
+    if (venda.consumerId) await travarCliente(tx, t, venda.consumerId);
+    // O mesmo caixa da venda de produtos: o aberto de quem registra, se houver.
+    const caixa = (await controleDeCaixa(tx, t, false)) ? await caixaAbertoOpcional(tx, t, a.membershipId) : null;
+    const saleId = generateId();
+    await tx.query(
+      `INSERT INTO sales (id, tenant_id, kind, consumer_id, total_cents, recorded_by_user_id, recorded_at, request_key, request_fingerprint, cash_session_id)
+       VALUES ($1, $2, 'DIGITADA', $3, $4, $5, $6, $7, $8, $9)`,
+      [saleId, t, venda.consumerId, venda.valor, userId, now, venda.chave, impressao, caixa],
+    );
+    // A linha única: sem produto, sem baixa e sem preço sugerido; 1 UN pelo
+    // valor (ck_sale_items_kind_columns e ck_sale_items_line).
+    await tx.query(
+      `INSERT INTO sale_items (id, tenant_id, sale_id, kind, position, product_id, stock_movement_id, product_name, unit,
+          quantity_milli, unit_price_cents, suggested_price_cents, line_total_cents)
+       VALUES ($1, $2, $3, 'DIGITADA', 1, NULL, NULL, $4, 'UN', 1000, $5, NULL, $5)`,
+      [generateId(), t, saleId, venda.descricao, venda.valor],
+    );
+    await recordAudit(
+      tx,
+      {
+        action: 'SALE_RECORDED',
+        actor: await loadActor(tx, userId),
+        tenantId: t,
+        summary: `Venda digitada de ${(venda.valor / 100).toFixed(2)} registrada.`,
+        newData: { saleId, kind: 'DIGITADA', consumerId: venda.consumerId, totalCents: venda.valor, description: venda.descricao },
+      },
+      now,
+    );
+    return saleId;
+  }
+
   /** Venda já gravada com esta chave por esta pessoa: a mesma venda devolve
    * a original; outra venda, 409. A chave é única por pessoa em qualquer
    * estabelecimento: a usada noutro não devolve aquela venda daqui. */
@@ -685,9 +759,9 @@ export class SalesService {
         if (!comAutorizacao) await requireRecentReauth(tx, sessionId, now);
         const a = await autorizarVendas(tx, userId, tenantId, comAutorizacao ? podeCancelarComAutorizacao : canCancelSales, SALES_MAINTENANCE_FEATURES);
         const t = a.tenantId;
-        const [venda] = linhasDe<{ status: string; cancel_reason: string | null; total_cents: string; recorded_by_user_id: string }>(
+        const [venda] = linhasDe<{ kind: string; status: string; cancel_reason: string | null; total_cents: string; recorded_by_user_id: string }>(
           await tx.query(
-            `SELECT status, cancel_reason, total_cents::text AS total_cents, recorded_by_user_id
+            `SELECT kind, status, cancel_reason, total_cents::text AS total_cents, recorded_by_user_id
                FROM sales WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
             [t, saleId],
           ),
@@ -717,6 +791,8 @@ export class SalesService {
             WHERE tenant_id = $1 AND id = $2`,
           [t, saleId, now, userId, dto.reason, aprovado?.userId ?? null],
         );
+        // A venda digitada não tem baixa: nada volta ao estoque (o gatilho
+        // `sales_consistency` recusa estorno numa venda DIGITADA).
         const baixas = linhasDe<{ id: string; product_id: string; quantity_milli: string }>(
           await tx.query(
             `SELECT id, product_id, quantity_milli::text AS quantity_milli FROM stock_movements
@@ -744,7 +820,10 @@ export class SalesService {
             action: 'SALE_CANCELLED',
             actor: await loadActor(tx, userId),
             tenantId: t,
-            summary: `Venda de ${(numero(venda.total_cents) / 100).toFixed(2)} cancelada; ${baixas.length} ${baixas.length === 1 ? 'item devolvido' : 'itens devolvidos'} ao estoque.`,
+            summary:
+              venda.kind === 'DIGITADA'
+                ? `Venda digitada de ${(numero(venda.total_cents) / 100).toFixed(2)} cancelada; nada a devolver ao estoque.`
+                : `Venda de ${(numero(venda.total_cents) / 100).toFixed(2)} cancelada; ${baixas.length} ${baixas.length === 1 ? 'item devolvido' : 'itens devolvidos'} ao estoque.`,
             previousData: { saleId, status: 'ATIVA' },
             newData: {
               saleId,

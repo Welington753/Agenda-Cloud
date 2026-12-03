@@ -38,6 +38,7 @@ import {
 import { LEGACY_MANIFEST } from './legacy-manifest.js';
 import { PERMISSION_MODEL_PERMISSIONS } from '../../src/migrations/1794700800000-PermissionModelEnumValues.js';
 import { CASH_PERMISSIONS } from '../../src/migrations/1794960000000-CashEnumValues.js';
+import { TYPED_SALE_PERMISSIONS } from '../../src/migrations/1795219200000-TypedSaleEnumValues.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(AQUI, '../../src');
@@ -102,9 +103,13 @@ describe('impressão geral: a referência congelada e o inventário', () => {
     ];
     expect(TODAS_AS_PERMISSOES).toEqual(BANCO);
     // O enum vivo, alinhado ao banco, tem esse conjunto mais os dez da etapa 2.
-    // E os cinco do caixa (etapa 5), que o LEGADO nunca lê.
-    expect(Object.values(Permission).sort()).toEqual([...BANCO, ...PERMISSION_MODEL_PERMISSIONS, ...CASH_PERMISSIONS].sort());
+    // E os cinco do caixa (etapa 5), que o LEGADO nunca lê, e o da venda
+    // digitada (AREAS_NOVAS.VENDAS_DIGITAR: no LEGADO, só o dono).
+    expect(Object.values(Permission).sort()).toEqual(
+      [...BANCO, ...PERMISSION_MODEL_PERMISSIONS, ...CASH_PERMISSIONS, ...TYPED_SALE_PERMISSIONS].sort(),
+    );
     expect(TODAS_AS_PERMISSOES.some((p) => (CASH_PERMISSIONS as readonly string[]).includes(p))).toBe(false);
+    expect(TODAS_AS_PERMISSOES.some((p) => (TYPED_SALE_PERMISSIONS as readonly string[]).includes(p))).toBe(false);
     expect(TODAS_AS_PERMISSOES.some((p) => (PERMISSION_MODEL_PERMISSIONS as readonly string[]).includes(p))).toBe(false);
     // A cópia congelada não reexporta o enum vivo.
     const copia = readFileSync(path.join(AQUI, 'legacy/entities/enums/permission.enum.ts'), 'utf8');
@@ -162,6 +167,7 @@ describe('impressão geral: a referência congelada e o inventário', () => {
       'common/manager-permissions.ts#isReceptionistPermission': 'catálogo; validarConcessoes',
       'sales/sales-access.ts#receivableScope': 'base de canReceiveSale e canReceiveOthersSales; vendas.receber',
       'sales/sales-access.ts#inReceivableScope': 'base de canReceiveSale; vendas.receber',
+      'sales/sales-access.ts#canTypeSales': 'política da área VENDAS_DIGITAR (sessao.nova, portal.acesso.nova e portal.padrao-do-papel.nova)',
     };
     const faltam: string[] = [];
     for (const modulo of MODULOS_COMPARADOS) {
@@ -197,8 +203,14 @@ describe('impressão geral: a referência congelada e o inventário', () => {
     // As áreas novas (AREAS_NOVAS) são comparadas uma a uma pela impressão;
     // a lista sem elas é a do piloto, na mesma ordem.
     const AREAS = 'accounts/tenant-effective-access.ts';
+    // A restrição possível do dono pelo portal ganhou só VENDAS_DIGITAR, no fim.
     const semAsNovas = (modulo: string, nome: string, valor: unknown) =>
-      modulo === AREAS && nome === 'TENANT_AREAS' ? (valor as { key: string }[]).filter((a) => !(a.key in AREAS_NOVAS)) : valor;
+      modulo === AREAS && nome === 'TENANT_AREAS'
+        ? (valor as { key: string }[]).filter((a) => !(a.key in AREAS_NOVAS))
+        : modulo === AREAS && nome === 'EFFECTIVE_TENANT_PERMISSIONS'
+          ? (valor as string[]).filter((p) => p !== 'VENDAS_DIGITAR')
+          : valor;
+    expect((depois.modulos[AREAS].EFFECTIVE_TENANT_PERMISSIONS as string[]).at(-1)).toBe('VENDAS_DIGITAR');
     const areasNovas = (depois.modulos[AREAS].TENANT_AREAS as { key: string }[]).map((a) => a.key).filter((k) => k in AREAS_NOVAS);
     expect(areasNovas).toEqual(Object.keys(AREAS_NOVAS));
     for (const modulo of MODULOS_COMPARADOS) {
@@ -532,7 +544,7 @@ describe('impressão geral: mutantes apanhados', () => {
         politica(r, o).filter((a: { key: string }) => a.key !== 'EQUIPE'),
       );
     },
-    // As cinco áreas novas: cada uma liberada por uma regra errada e plausível.
+    // As seis áreas novas: cada uma liberada por uma regra errada e plausível.
     // O esperado sai da cópia congelada do piloto (AREAS_NOVAS sobre as áreas
     // dele), nunca da função avaliada.
     ...Object.fromEntries(
@@ -543,6 +555,8 @@ describe('impressão geral: mutantes apanhados', () => {
           ['ESTOQUE_ESTORNAR', 'ESTOQUE_VER'],
           ['ESTOQUE_CONFERIR', 'ESTOQUE_VER'],
           ['VENDAS_RECEBER_OUTRAS', 'VENDAS_RECEBER'],
+          // Venda digitada: registrar vendas nunca a traz (gerente e recepcionista).
+          ['VENDAS_DIGITAR', 'VENDAS_NOVA'],
         ] as const
       ).map(([area, errada]) => [
         `área ${area} liberada por ${errada}`,

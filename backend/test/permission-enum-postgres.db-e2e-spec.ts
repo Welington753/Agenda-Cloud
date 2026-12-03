@@ -32,8 +32,9 @@ describe.skipIf(!url)('enum permission: TypeScript e banco migrado', () => {
         WHERE t.typname = 'permission' ORDER BY e.enumsortorder`,
     );
     const doBanco = rows.map((r) => r.valor);
-    // 46 até a migration 31; mais as cinco do caixa (CashEnumValues1794960000000).
-    expect(doBanco).toHaveLength(51);
+    // 46 até a migration 31; mais as cinco do caixa (CashEnumValues1794960000000)
+    // e a venda digitada (TypedSaleEnumValues1795219200000).
+    expect(doBanco).toHaveLength(52);
     expect(new Set(doBanco).size).toBe(doBanco.length);
     expect(Object.values(Permission).sort()).toEqual([...doBanco].sort());
   });
