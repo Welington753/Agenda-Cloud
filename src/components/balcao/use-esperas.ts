@@ -165,11 +165,22 @@ export function useEsperaNaTela({
   useEffect(() => {
     if (iniciou.current) return;
     iniciou.current = true;
-    if (inicio.espera || inicio.lista) window.history.replaceState(window.history.state, "", window.location.pathname);
     if (inicio.espera) void retomar(inicio.espera, false);
     // Só ao abrir a tela.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Tira `?espera=`/`?esperas=1` do endereço (recarregar não retoma de novo).
+  // Só depois de uma resposta do servidor: na montagem, a navegação que
+  // trouxe o endereço ainda grava o histórico depois dos efeitos desta tela
+  // e desfaria a troca.
+  const [enderecoLimpo, setEnderecoLimpo] = useState(!(inicio.espera || inicio.lista));
+  const listaCarregada = esperas.esperas !== null || esperas.erroDaLista !== null;
+  useEffect(() => {
+    if (enderecoLimpo || retomando || !listaCarregada) return;
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+    setEnderecoLimpo(true);
+  }, [enderecoLimpo, retomando, listaCarregada]);
 
   /** A referência da espera na confirmação da venda. */
   const referencia: ReferenciaDaEspera | undefined = aberta ? { id: aberta.id, version: aberta.version } : undefined;
