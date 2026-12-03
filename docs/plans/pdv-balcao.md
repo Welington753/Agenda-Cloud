@@ -143,6 +143,11 @@ Nenhum item do PDV exige o controle de caixa.
 
 - **Venda digitada (etapa P4, 03/12/2026):** entregue antes do P2, com as próprias migrations, só aditivas: a 35, `TypedSaleEnumValues1795219200000` (só `VENDAS_DIGITAR` no enum, confirmada sozinha pelo 55P04), e a 36, `TypedSale1795305600000` (`sales.kind`, `sale_items.kind`, `product_id` e `stock_movement_id` aceitando NULL, `ck_sale_items_kind_columns` e os três gatilhos reescritos). A API anterior continua gravando sobre o schema novo (o padrão de `kind` é PRODUTOS). `VENDAS_ESPERA_OUTRAS`, as esperas e `pdv_available` ficam para as migrations das etapas delas. Dependem da 34 (`ConsumerOptionalContact`, P1): o P1 é mesclado e publicado antes.
   - **Retorno:** com zero vendas `DIGITADA` e zero linhas `VENDAS_DIGITAR` em `membership_permission_overrides` (a única coluna do tipo `permission`), o par anterior lê tudo. Com qualquer uma acima de zero, só para frente: o web anterior recusa a venda digitada ao validar `productId` como texto, e a API anterior não conhece o valor do enum. O `down` da 36 recusa nesses casos e só serve a bancos descartáveis; o da 35 não remove o valor do enum (o PostgreSQL não permite).
+  - **Essas duas contagens são adicionais** (esclarecido em 03/12/2026). Sozinhas, só liberam a volta ao par imediatamente anterior, o do P1 (banco na 34). Uma versão de destino mais antiga exige também todas as condições de retorno das etapas publicadas entre ela e esta, somadas:
+    - par anterior ao P1 (banco na 33): também zero clientes sem telefone e zero com CPF/CNPJ (seção 3.6, migration 34);
+    - par anterior ao caixa ou às permissões individuais, até o que está no piloto hoje (`8f71335`, banco na 28): também as contagens das seções 6.1 e 6.2 de `docs/plans/permissoes-individuais.md`, cada uma a partir da etapa em que passa a valer, e o ensaio da seção 5.5 de lá com a aplicação anterior sobre o banco migrado.
+  - **Zero é necessário, não suficiente:** o ensaio do par de destino sobre uma cópia restaurada continua no roteiro de cada publicação.
+  - **Retorno real é só trocar API e web** para o par de destino, com o banco como está. Nunca se usa `down` em ambiente real (piloto ou produção), nem se restaura backup antigo sobre ele: as colunas, os gatilhos e os valores de enum novos ficam no banco, e o par anterior os tolera.
   - **Consulta das contagens** (somente leitura): `SELECT (SELECT count(*) FROM sales WHERE kind = 'DIGITADA') AS digitadas, (SELECT count(*) FROM membership_permission_overrides WHERE permission::text = 'VENDAS_DIGITAR') AS permissoes;`
 - **Migration do PDV** (o restante), separada das migrations do plano de permissões e só aditiva:
   - enum: VENDAS_DIGITAR e VENDAS_ESPERA_OUTRAS, numa migration própria;
@@ -216,12 +221,17 @@ O protótipo é referência visual e de navegação. Segurança, permissões e p
 
 ## 10. Estado e retomada
 
-Atualizado em 03/12/2026.
+Atualizado em 03/12/2026 (fim do dia).
 
-**Etapa P4, venda digitada (PR próprio, branch `feat/venda-digitada`, empilhada sobre `feat/pdv-balcao` em `5c6aa83`; migrations 35 e 36, seção 6):**
+**P1 mesclado:** o #172 entrou na integração como `7d78cc7` (merge commit, branch `feat/pdv-balcao` preservada) depois da revisão final e do CI verde no head `5c6aa83736adc1b74abf30dd44ef582bd0b0d224`: `test-frontend-auth` (run 46954238059) e `test-migration-lote6b2` (run 46954238545). Entre `ef64007` e `5c6aa83` só mudou a recusa `PRINCIPAL_SEM_TELEFONE` na unificação (seção 3.6). Auto-Deploy desligado na API e no web, conferido no Render antes do merge. Nada publicado: o piloto segue no par `8f71335`, banco na 28.
+
+**Etapa P4, venda digitada (PR #173, branch `feat/venda-digitada`, base `integration/nestjs-typeorm-frontend` desde 03/12/2026; migrations 35 e 36, seção 6):**
 
 - **Feito:** API (`POST sales/typed`, `canTypeSales`, área da sessão, restrição do portal, matriz individual com dependência em `VENDAS_REGISTRAR`), leitores com `kind` e `productId` nulo, tela `/conta/venda-digitada`, menu PDV, Vendas, detalhe, compras do cliente e cancelamento sem estoque (seção 3.3). Nada de espera nem de comissão.
-- **Base e ordem de merge:** o PR do P1 (#172) é mesclado primeiro; depois este PR é reapontado para `integration/nestjs-typeorm-frontend` (ou atualizado com ela), com o CI verde no head final.
+- **Base:** reapontado para a integração depois do merge do #172, sem conflito (a integração é o merge do head do P1, que já era base deste PR). O diff ficou só com os 6 commits da venda digitada, em 70 arquivos.
+- **Revisão de ponta a ponta (03/12/2026):** sem pendência de código. O roteiro de retorno da seção 6 deixa explícito que as contagens de `DIGITADA` e `VENDAS_DIGITAR` se somam às das etapas anteriores e que nunca se usa `down` em ambiente real.
+- **Levantamento de gerentes:** depois de `test/typed-sale.db-e2e-spec.ts`, num banco novo, nenhum estabelecimento entra no levantamento de `pilot-team-manager-check`: zero com gerente ativo e zero acima do limite. Os vínculos do spec voltam a LEGADO como recepcionista, e a suíte de navegador `venda-digitada` só cria o dono. Rodado duas vezes seguidas, o teste corrigido deixa só os próprios gerentes suspensos.
+- **Falta:** a validação visual do responsável. O merge só acontece depois dela.
 - **Testes executados em 03/12/2026** (cluster PostgreSQL 18 descartável com TLS e locale C, bancos novos migrados até a 36):
   - backend: `npm run test` (2.552), `test:e2e` (227), `typecheck`, `lint` e `tsc -p tsconfig.build.json` limpos;
   - db-e2e novo `test/typed-sale.db-e2e-spec.ts` (9): registro com uma linha e sem movimento, cliente e descrição, cliente de outro estabelecimento, repetição em paralelo com a mesma chave (uma venda) e `CHAVE_REUTILIZADA` entre os tipos, permissões (LEGADO e INDIVIDUAL, restrição do portal, sem o recurso), histórico, "A receber", detalhe limitado e compras, receber, estornar e cancelar sem mexer no estoque, isolamento, caixa ativo (venda no caixa aberto, entregue e troco, resumo do caixa) e os gatilhos (tipo da linha, colunas por tipo, consistência, baixa de estoque ligada a venda digitada, transição);
@@ -231,7 +241,7 @@ Atualizado em 03/12/2026.
   - navegador, cada suíte em invocação própria: `venda-digitada` (nova, passo próprio no CI), `vendas` (4), `balcao` (2), `autorizacao`, `equipe-individual`, `layout-temas`, `services` (7) e `caixa`, todas verdes.
 - **Versão local de teste:** `%USERPROFILE%\AgendaCloud-operacoes\teste-venda-digitada` (`iniciar.ps1`, `parar.ps1`, `LEIA-ME.txt`, `semear-venda-digitada.mjs`, `capturar-venda-digitada.mjs`, capturas `capturas/vd-*.png`, fora do repositório). Cópia dos dados de `teste-pdv-balcao` (que não mudou e segue na 34), migrada até a 36 num PostgreSQL próprio na porta 55455, com backup anterior em `pg/`. Ana (cargo "Caixa") ganhou a venda digitada; Bruno não tem. Três vendas digitadas a receber. Portas 3000 e 3001, uma versão local por vez.
 - **Só neste computador:** as duas versões locais e as capturas.
-- **Próximo passo:** revisão deste PR depois do #172. Antes de publicar: roteiro com as contagens da seção 6 (35 e 36 só depois da 34) e o ensaio do par anterior. Depois, P2/P3 (disponível no PDV) e P5 (espera).
+- **Próximo passo:** validação visual do #173 pelo responsável, na versão local de teste; depois, o merge com CI verde no head final. Antes de publicar: roteiro com as contagens da seção 6, somadas às das etapas anteriores ainda não publicadas (29 a 34), e o ensaio do par anterior. Depois, P2/P3 (disponível no PDV) e P5 (espera, não iniciada).
 
 (Registro anterior, de 02/12/2026.)
 
