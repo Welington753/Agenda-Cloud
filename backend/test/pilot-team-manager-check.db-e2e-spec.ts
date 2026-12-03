@@ -75,8 +75,14 @@ describe.skipIf(!url)('conferência de TeamManagerAccess contra PostgreSQL desca
         `INSERT INTO plans (id, code, name, short_description, max_professionals, max_units) VALUES ($1, $2, 'Plano 2', '', 2, 1)`,
         [plano, marca],
       );
+      // O levantamento lista no máximo MAXIMO_DE_DETALHES_GERENTE (50)
+      // estabelecimentos, pela data de criação. O banco é dividido com os
+      // outros specs e, na segunda passada do CI, com o resíduo das suítes de
+      // navegador: criado agora, este estabelecimento ficaria depois de dezenas
+      // de outros com gerente e sairia da lista. A data antiga o põe no começo.
       await c.query(
-        `INSERT INTO tenants (id, slug, category, timezone, plan_id, status, access_legacy_since) VALUES ($1, $2, 'OTHER', 'America/Sao_Paulo', $3, 'ACTIVE', now())`,
+        `INSERT INTO tenants (id, slug, category, timezone, plan_id, status, access_legacy_since, created_at)
+         VALUES ($1, $2, 'OTHER', 'America/Sao_Paulo', $3, 'ACTIVE', now(), timestamptz '2000-01-01 00:00:00+00')`,
         [tenant, marca, plano],
       );
       for (const [i, pessoa] of pessoas.entries()) {
@@ -108,28 +114,35 @@ describe.skipIf(!url)('conferência de TeamManagerAccess contra PostgreSQL desca
       );
     });
 
-    const impacto = await comLeitor(lerImpactoDoGerente);
-    const meu = impacto.detalhes.find((d) => d.tenantId === tenant);
-    expect(meu).toMatchObject({ limite: 2, acessosDeProfissional: 0, gerentesAtivos: 2, convitesPendentes: 0, vagasAntes: 0, vagasDepois: 2 });
-    expect(impacto.passamAoLimite).toBeGreaterThanOrEqual(1);
-    expect(impacto.gerentesComAjustesConcedidos).toBeGreaterThanOrEqual(1);
-    expect(impacto.colisoesCruzadas).toBe(0);
-    const linhas = descreverImpactoDoGerente(impacto);
-    expect(linhas.find((l) => l.includes(`tenant=${tenant}`))).toContain('antes=0 depois=2');
-    // Só ids, slug e contagens: nenhum e-mail sai.
-    expect(linhas.join('\n')).not.toContain('@example.test');
+    try {
+      const impacto = await comLeitor(lerImpactoDoGerente);
+      const meu = impacto.detalhes.find((d) => d.tenantId === tenant);
+      expect(meu).toMatchObject({ limite: 2, acessosDeProfissional: 0, gerentesAtivos: 2, convitesPendentes: 0, vagasAntes: 0, vagasDepois: 2 });
+      expect(impacto.passamAoLimite).toBeGreaterThanOrEqual(1);
+      expect(impacto.gerentesComAjustesConcedidos).toBeGreaterThanOrEqual(1);
+      expect(impacto.colisoesCruzadas).toBe(0);
+      const linhas = descreverImpactoDoGerente(impacto);
+      expect(linhas.find((l) => l.includes(`tenant=${tenant}`))).toContain('antes=0 depois=2');
+      // Só ids, slug e contagens: nenhum e-mail sai.
+      expect(linhas.join('\n')).not.toContain('@example.test');
 
-    // A consulta do runbook dá o mesmo resultado e não escreve.
-    const sql = readFileSync(CONSULTA, 'utf8');
-    const resultado = await comCliente(async (c) => {
-      const respostas = (await c.query(sql)) as unknown as { command: string; rows: Record<string, unknown>[] }[];
-      return respostas;
-    });
-    const comandos = resultado.map((r) => r.command);
-    expect(comandos[0]).toBe('BEGIN');
-    expect(comandos.at(-1)).toBe('ROLLBACK');
-    expect(comandos.filter((c) => !['BEGIN', 'SELECT', 'ROLLBACK', 'SET'].includes(c))).toEqual([]);
-    const porEstabelecimento = resultado.flatMap((r) => r.rows).find((linha) => linha.tenant_id === tenant);
-    expect(porEstabelecimento).toMatchObject({ limite: 2, gerentes_ativos: 2, vagas_antes: 0, vagas_depois: 2, situacao_das_vagas: 'passa_ao_limite' });
+      // A consulta do runbook dá o mesmo resultado e não escreve.
+      const sql = readFileSync(CONSULTA, 'utf8');
+      const resultado = await comCliente(async (c) => {
+        const respostas = (await c.query(sql)) as unknown as { command: string; rows: Record<string, unknown>[] }[];
+        return respostas;
+      });
+      const comandos = resultado.map((r) => r.command);
+      expect(comandos[0]).toBe('BEGIN');
+      expect(comandos.at(-1)).toBe('ROLLBACK');
+      expect(comandos.filter((c) => !['BEGIN', 'SELECT', 'ROLLBACK', 'SET'].includes(c))).toEqual([]);
+      const porEstabelecimento = resultado.flatMap((r) => r.rows).find((linha) => linha.tenant_id === tenant);
+      expect(porEstabelecimento).toMatchObject({ limite: 2, gerentes_ativos: 2, vagas_antes: 0, vagas_depois: 2, situacao_das_vagas: 'passa_ao_limite' });
+    } finally {
+      // Não deixa gerente ativo para os specs seguintes (o mesmo levantamento).
+      await comCliente((c) =>
+        c.query(`UPDATE memberships SET status = 'SUSPENDED' WHERE tenant_id = $1 AND role = 'GERENTE'`, [tenant]),
+      );
+    }
   });
 });
