@@ -179,7 +179,8 @@ test("Venda em espera: guardar, retomar, atualizar, conflito, confirmar, descart
     await expect(abrirLista).toHaveText("Em espera (1)");
 
     // ---------------- 6. resposta perdida ao guardar: a mesma espera
-    await page.getByTestId("bloco-do-catalogo").filter({ hasText: "Cabelo" }).click();
+    // "Nova venda" não mexe no catálogo: ele continua dentro de Cabelo.
+    await expect(page.getByTestId("bloco-do-catalogo").filter({ hasText: "Cabelo" })).toHaveCount(0);
     await adicionar("Cera capilar");
     let perdeu = false;
     await page.route(`**/tenants/${tenantId}/sales/drafts`, async (route) => {
