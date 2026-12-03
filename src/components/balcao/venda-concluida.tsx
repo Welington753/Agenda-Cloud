@@ -1,6 +1,6 @@
 "use client";
 
-// Venda confirmada no Balcão: o que o servidor devolveu (nunca a prévia da
+// Venda confirmada no Balcão ou na venda digitada: o que o servidor devolveu (nunca a prévia da
 // tela) e, à parte, "Receber agora" para quem pode receber. Se o recebimento
 // falhar, a venda continua gravada e só ele é repetido (aqui ou depois, em
 // Vendas › Minhas operações).
@@ -10,9 +10,9 @@ import { Botao } from "@/components/ui/button";
 import { ReceberVenda } from "@/app/conta/vendas/receber-venda";
 import type { RecebimentoDeVenda, Venda } from "@/lib/api/vendas-api";
 import { rotaDaVenda } from "@/lib/conta/rotas";
-import { formatarQuantidade } from "@/lib/estoque/quantidade";
 import { formatarMoeda } from "@/lib/format";
 import { hojeParaRecebimento } from "@/lib/vendas/apresentacao";
+import { ROTULO_VENDA_DIGITADA, rotuloDoItem } from "@/lib/vendas/venda-digitada";
 
 export function VendaConcluida({
   tenantId,
@@ -35,7 +35,7 @@ export function VendaConcluida({
     <section aria-labelledby="titulo-venda-concluida" className="space-y-4 p-3.5" data-testid="venda-concluida">
       <h2 id="titulo-venda-concluida" tabIndex={-1} className="flex items-center gap-2 text-base font-semibold text-ink">
         <CheckCircle2 size={18} aria-hidden="true" className="text-[color:var(--color-success)]" />
-        {criada ? "Venda registrada" : "Esta venda já estava registrada"}
+        {criada ? (venda.kind === "DIGITADA" ? `${ROTULO_VENDA_DIGITADA} registrada` : "Venda registrada") : "Esta venda já estava registrada"}
       </h2>
       {!criada && <p className="text-sm text-ink-soft">O pedido repetido devolveu a venda original; nenhuma venda nova foi criada.</p>}
       <dl className="grid gap-2 text-sm sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
@@ -58,8 +58,8 @@ export function VendaConcluida({
       </dl>
       <ul className="max-h-40 overflow-y-auto text-sm text-ink-soft">
         {venda.items.map((i) => (
-          <li key={i.position} className="break-words">
-            {formatarQuantidade(i.quantityMilli, i.unit)} · {i.productName} · {formatarMoeda(i.lineTotalCents)}
+          <li key={i.position} className="break-words" data-testid="item-concluido">
+            {rotuloDoItem(i)} · {formatarMoeda(i.lineTotalCents)}
           </li>
         ))}
       </ul>

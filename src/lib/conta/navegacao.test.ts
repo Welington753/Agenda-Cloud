@@ -257,6 +257,14 @@ describe("grupo PDV e caixa (etapa 5)", () => {
     expect(resumo(gerente)).toContainEqual(["PDV", ["Meu caixa", "Balcão", "Vendas"]]);
   });
 
+  it("venda digitada no grupo PDV, entre o Balcão e Vendas, só com VENDAS_DIGITAR", () => {
+    const itens = itensDoDono({ ...DONO_COM_COMISSOES, areas: [...DONO_COM_COMISSOES.areas, "VENDAS_NOVA", "VENDAS_DIGITAR", "CAIXA_MEU", "CAIXAS_VER"] });
+    expect(resumo(itens)).toContainEqual(["PDV", ["Meu caixa", "Balcão", "Venda digitada", "Vendas", "Caixas"]]);
+    expect(itens.find((i) => i.rotulo === "Venda digitada")?.href).toBe("/conta/venda-digitada");
+    const gerente = itensDaNavegacao({ comEstabelecimento: true, perfil: "gerente", contexto: { role: "GERENTE", areas: ["VENDAS_NOVA", "VENDAS_DIGITAR"] } });
+    expect(resumo(gerente)).toContainEqual(["PDV", ["Balcão", "Venda digitada", "Vendas"]]);
+  });
+
   it("Balcão só com a nova venda: sem VENDAS_NOVA (adicional retirado ou sem concessão), só Vendas", () => {
     const soHistorico = itensDaNavegacao({ comEstabelecimento: true, perfil: "gerente", contexto: { role: "GERENTE", areas: ["VENDAS_HISTORICO"] } });
     expect(soHistorico.map((i) => i.rotulo)).toEqual(["Vendas", "Configurações"]);

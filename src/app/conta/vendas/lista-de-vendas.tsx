@@ -17,10 +17,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest } from "@/lib/api/http-client";
 import { useLeituraPlataforma } from "@/lib/administracao/use-leitura-plataforma";
 import { caminhoListaDeVendas, ehListaDeVendas, type EscopoDeVendas, type ResumoDeVenda } from "@/lib/api/vendas-api";
-import { formatarQuantidade } from "@/lib/estoque/quantidade";
 import { formatarMoeda } from "@/lib/format";
 import { dataCurta, mesDe, rotuloDoPeriodo, type PeriodoLocal } from "@/lib/conta/inicio";
 import { rotaDaVenda } from "@/lib/conta/rotas";
+import { descricaoDosItens } from "@/lib/vendas/venda-digitada";
 import { deslocar } from "@/lib/profissionais/calendario";
 import { hojeNoFuso } from "@/lib/profissionais/agenda-visual";
 import {
@@ -151,9 +151,9 @@ export function ListaDeVendas({
                           <span className={v.status === "CANCELADA" ? "line-through decoration-1" : undefined} data-testid="venda-total">
                             {formatarMoeda(v.totalCents)}
                           </span>{" "}
-                          · {v.consumer ? v.consumer.name : "Balcão"}
+                          · {v.consumer ? v.consumer.name : v.kind === "DIGITADA" ? "Sem cliente" : "Balcão"}
                         </p>
-                        <p className="break-words text-ink-soft">{v.items.map((i) => `${formatarQuantidade(i.quantityMilli, i.unit)} ${i.productName}`).join(", ")}</p>
+                        <p className="break-words text-ink-soft" data-testid="venda-itens">{descricaoDosItens(v)}</p>
                         <p className="text-ink-soft">
                           {dataCurta(v.localDate)}
                           {escopo === "all" ? ` · registrada por ${v.recordedBy.name}` : ""}

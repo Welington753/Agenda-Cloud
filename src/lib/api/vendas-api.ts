@@ -11,6 +11,8 @@ import type { UnidadeEstoque } from "@/lib/estoque/quantidade";
 import { FORMAS_DE_PAGAMENTO, type FormaDePagamento } from "./recebimentos-api";
 
 export type SituacaoDaVenda = "ATIVA" | "CANCELADA";
+/** Venda de produtos (Balcão) ou digitada (valor informado, sem produto nem estoque). */
+export type TipoDeVenda = "PRODUTOS" | "DIGITADA";
 export type EscopoDeVendas = "mine" | "all";
 
 export interface Pessoa {
@@ -37,8 +39,9 @@ export interface ClienteDaBusca {
 }
 
 export interface ItemDaVenda {
+  kind: TipoDeVenda;
   position: number;
-  productId: string;
+  productId: string | null; // `null` só na venda digitada, que não tem produto.
   productName: string;
   unit: UnidadeEstoque;
   quantityMilli: number;
@@ -65,6 +68,7 @@ export interface RecebimentoDeVenda {
 
 export interface Venda {
   id: string;
+  kind: TipoDeVenda;
   status: SituacaoDaVenda;
   totalCents: number;
   recordedAt: string;
@@ -82,6 +86,7 @@ export interface Venda {
 
 export interface ResumoDeVenda {
   id: string;
+  kind: TipoDeVenda;
   status: SituacaoDaVenda;
   totalCents: number;
   recordedAt: string;
@@ -124,6 +129,7 @@ const texto = (v: unknown): v is string => typeof v === "string";
 const inteiro = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v);
 const talvez = <T>(guarda: (v: unknown) => v is T) => (v: unknown): v is T | null => v === null || guarda(v);
 const SITUACOES: readonly unknown[] = ["ATIVA", "CANCELADA"];
+const TIPOS: readonly unknown[] = ["PRODUTOS", "DIGITADA"];
 const UNIDADES: readonly unknown[] = ["UN", "CX", "PCT", "FR", "G", "ML", "KG", "L"];
 const ehForma = (v: unknown): v is FormaDePagamento => (FORMAS_DE_PAGAMENTO as readonly unknown[]).includes(v);
 const ehPessoa = (v: unknown): v is Pessoa => objeto(v) && texto(v.id) && texto(v.name);
@@ -169,8 +175,9 @@ export function ehRecebimentoDeVenda(v: unknown): v is RecebimentoDeVenda {
 function ehItemDaVenda(v: unknown): v is ItemDaVenda {
   return (
     objeto(v) &&
+    TIPOS.includes(v.kind) &&
     inteiro(v.position) &&
-    texto(v.productId) &&
+    (v.kind === "DIGITADA" ? v.productId === null : texto(v.productId)) &&
     texto(v.productName) &&
     UNIDADES.includes(v.unit) &&
     inteiro(v.quantityMilli) &&
@@ -184,6 +191,7 @@ export function ehVenda(v: unknown): v is Venda {
   return (
     objeto(v) &&
     texto(v.id) &&
+    TIPOS.includes(v.kind) &&
     SITUACOES.includes(v.status) &&
     inteiro(v.totalCents) &&
     texto(v.recordedAt) &&
@@ -191,7 +199,7 @@ export function ehVenda(v: unknown): v is Venda {
     ehPessoa(v.recordedBy) &&
     talvez(ehPessoa)(v.consumer) &&
     Array.isArray(v.items) &&
-    v.items.every(ehItemDaVenda) &&
+    v.items.every((i) => ehItemDaVenda(i) && i.kind === v.kind) &&
     Array.isArray(v.payments) &&
     v.payments.every(ehRecebimentoDeVenda) &&
     talvez(texto)(v.activePaymentId) &&
@@ -203,6 +211,7 @@ export function ehResumoDeVenda(v: unknown): v is ResumoDeVenda {
   return (
     objeto(v) &&
     texto(v.id) &&
+    TIPOS.includes(v.kind) &&
     SITUACOES.includes(v.status) &&
     inteiro(v.totalCents) &&
     texto(v.recordedAt) &&
@@ -297,6 +306,8 @@ export const caminhoListaDeVendas = (
 export const caminhoRecebimentosDeVendas = (tenantId: string, filtro: { scope: EscopoDeVendas; periodo?: { from: string; to: string } | null }) =>
   `${caminhoVendas(tenantId)}/payments${consulta({ scope: filtro.scope, from: filtro.periodo?.from, to: filtro.periodo?.to })}`;
 
+/** Venda digitada (`POST`): rota própria, nunca a da venda de produtos. */
+export const caminhoVendaDigitada = (tenantId: string) => `${caminhoVendas(tenantId)}/typed`;
 export const caminhoDaVenda = (tenantId: string, saleId: string) => `${caminhoVendas(tenantId)}/${id(saleId)}`;
 export const caminhoCancelarVenda = (tenantId: string, saleId: string) => `${caminhoDaVenda(tenantId, saleId)}/cancel`;
 export const caminhoReceberVenda = (tenantId: string, saleId: string) => `${caminhoDaVenda(tenantId, saleId)}/payments`;
@@ -319,6 +330,14 @@ export interface CorpoDaVenda {
   }[];
   /** Autorização pontual do preço diferente do sugerido. */
   approval?: { approverMembershipId: string; password: string };
+}
+
+/** Venda digitada: o valor informado; descrição e cliente opcionais. */
+export interface CorpoDaVendaDigitada {
+  requestKey: string;
+  consumerId: string | null;
+  description: string | null; // `null`: a venda fica com "Venda digitada".
+  amountCents: number;
 }
 
 export interface CorpoDoRecebimento {

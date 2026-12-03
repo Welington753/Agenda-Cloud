@@ -6,6 +6,7 @@ import {
   caminhoListaDeVendas,
   caminhoReceberVenda,
   caminhoRecebimentosDeVendas,
+  caminhoVendaDigitada,
   ehBuscaDeClientes,
   ehProdutoParaVenda,
   ehListaDeRecebimentosDeVendas,
@@ -29,6 +30,7 @@ const recebimento = {
 };
 const venda = {
   id: "s1",
+  kind: "PRODUTOS",
   status: "ATIVA",
   totalCents: 1999,
   recordedAt: "2026-11-25T12:00:00.000Z",
@@ -36,7 +38,7 @@ const venda = {
   recordedBy: pessoa,
   consumer: null,
   items: [
-    { position: 1, productId: "p1", productName: "Xampu", unit: "UN", quantityMilli: 1000, unitPriceCents: 1999, suggestedPriceCents: 1999, lineTotalCents: 1999 },
+    { kind: "PRODUTOS", position: 1, productId: "p1", productName: "Xampu", unit: "UN", quantityMilli: 1000, unitPriceCents: 1999, suggestedPriceCents: 1999, lineTotalCents: 1999 },
   ],
   payments: [recebimento],
   activePaymentId: "r1",
@@ -64,6 +66,19 @@ describe("forma das respostas de vendas", () => {
     expect(ehRecebimentoGravado({ created: true, payment: { ...recebimento, method: "CHEQUE" } })).toBe(false);
   });
 
+  it("venda digitada: item sem produto, do mesmo tipo da venda; tipo desconhecido ou ausente é recusado", () => {
+    const item = { ...venda.items[0], kind: "DIGITADA", productId: null, productName: "Venda digitada", suggestedPriceCents: null };
+    const digitada = { ...venda, kind: "DIGITADA", items: [item] };
+    expect(ehVenda(digitada)).toBe(true);
+    // Sem produto só na venda digitada; com produto, nunca nela.
+    expect(ehVenda({ ...venda, items: [{ ...venda.items[0], productId: null }] })).toBe(false);
+    expect(ehVenda({ ...digitada, items: [{ ...item, productId: "p1" }] })).toBe(false);
+    // Item de um tipo numa venda de outro.
+    expect(ehVenda({ ...venda, items: [item] })).toBe(false);
+    expect(ehVenda({ ...venda, kind: "OUTRA" })).toBe(false);
+    expect(ehVenda({ ...venda, kind: undefined })).toBe(false);
+  });
+
   it("listas com os totais do período", () => {
     expect(
       ehListaDeVendas({
@@ -71,7 +86,10 @@ describe("forma das respostas de vendas", () => {
         timezone: "America/Sao_Paulo",
         period: { from: "2026-11-01", to: "2026-11-30" },
         summary: { activeSales: 1, soldCents: 1999, cancelledSales: 0 },
-        sales: [{ ...venda, items: [{ productName: "Xampu", quantityMilli: 1000, unit: "UN" }], payment: { id: "r1", amountCents: 1999, method: "PIX", receivedOn: "2026-11-25", refunded: false } }],
+        sales: [
+          { ...venda, items: [{ productName: "Xampu", quantityMilli: 1000, unit: "UN" }], payment: { id: "r1", amountCents: 1999, method: "PIX", receivedOn: "2026-11-25", refunded: false } },
+          { ...venda, id: "s2", kind: "DIGITADA", items: [{ productName: "Venda digitada", quantityMilli: 1000, unit: "UN" }], payment: null },
+        ],
         nextCursor: null,
       }),
     ).toBe(true);
@@ -99,5 +117,6 @@ describe("caminhos", () => {
     expect(caminhoReceberVenda("t", "s 1")).toBe("/tenants/t/sales/s%201/payments");
     expect(caminhoEstornarRecebimento("t", "r1")).toBe("/tenants/t/sales/payments/r1/refund");
     expect(caminhoComprasDoCliente("t", "c1", "abc")).toBe("/tenants/t/consumers/c1/purchases?cursor=abc");
+    expect(caminhoVendaDigitada("t 1")).toBe("/tenants/t%201/sales/typed");
   });
 });

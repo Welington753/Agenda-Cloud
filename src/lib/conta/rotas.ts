@@ -41,6 +41,10 @@ export const ROTA_VENDAS = "/conta/vendas";
 /** Balcão (docs/plans/pdv-balcao.md, seção 9): a única tela que inicia uma
  * venda de produtos (área `VENDAS_NOVA`). */
 export const ROTA_BALCAO = "/conta/balcao";
+/** Venda digitada (docs/plans/pdv-balcao.md, seção 3.3): uma venda por valor
+ * informado, sem produto e sem estoque (área `VENDAS_DIGITAR`). Separada do
+ * Balcão: nunca se mistura com produtos. */
+export const ROTA_VENDA_DIGITADA = "/conta/venda-digitada";
 /** Detalhe de uma venda (dentro de Vendas: o menu destaca Vendas). */
 export function rotaDaVenda(id: string): string {
   return `${ROTA_VENDAS}/${encodeURIComponent(id)}`;

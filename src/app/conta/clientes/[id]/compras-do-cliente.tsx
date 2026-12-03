@@ -13,10 +13,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest } from "@/lib/api/http-client";
 import { useLeituraPlataforma } from "@/lib/administracao/use-leitura-plataforma";
 import { caminhoComprasDoCliente, ehComprasDoCliente, type ResumoDeVenda } from "@/lib/api/vendas-api";
-import { formatarQuantidade } from "@/lib/estoque/quantidade";
 import { formatarMoeda } from "@/lib/format";
 import { dataCurta } from "@/lib/conta/inicio";
 import { rotaDaVenda } from "@/lib/conta/rotas";
+import { descricaoDosItens } from "@/lib/vendas/venda-digitada";
 import {
   ROTULO_SITUACAO_DA_VENDA,
   ROTULO_SITUACAO_DO_RECEBIMENTO,
@@ -69,7 +69,7 @@ export function ComprasDoCliente({ tenantId, consumerId }: { tenantId: string; c
                       {dataCurta(c.localDate)} ·{" "}
                       <span className={c.status === "CANCELADA" ? "line-through decoration-1" : undefined}>{formatarMoeda(c.totalCents)}</span>
                     </p>
-                    <p className="break-words text-ink-soft">{c.items.map((i) => `${formatarQuantidade(i.quantityMilli, i.unit)} ${i.productName}`).join(", ")}</p>
+                    <p className="break-words text-ink-soft">{descricaoDosItens(c)}</p>
                     <Link href={rotaDaVenda(c.id)} className="inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--color-accent-hover)] underline">
                       Ver venda
                     </Link>
