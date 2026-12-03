@@ -238,7 +238,7 @@ Atualizado em 03/12/2026 (noite).
 
 **P4 mesclado:** validação do responsável, nestas palavras: "Testei a demonstração da venda digitada e deu certo." O #173 entrou na integração como `e52ec29` (merge commit em 03/12/2026, 14:12 UTC, branch `feat/venda-digitada` preservada), no head aprovado `aebd99ccda19833aa598c5ebbb58081f409c51fb`, com o CI verde nele: `test-frontend-auth` (run 47118225514) e `test-migration-lote6b2` (run 47118225533). Auto-Deploy desligado na API e no web, conferido no Render antes do merge. Nada publicado: o piloto segue no par `8f71335`, banco na 28.
 
-**Etapa P5, venda em espera (branch `feat/venda-espera`, worktree `C:\wt\venda-espera`, base `integration/nestjs-typeorm-frontend` em `e52ec29`; migrations 37 e 38, seções 3.4 e 6):**
+**Etapa P5, venda em espera (branch `feat/venda-em-espera`, PR #174, worktree `C:\wt\venda-espera`, base `integration/nestjs-typeorm-frontend` em `e52ec29`; migrations 37 e 38, seções 3.4 e 6):**
 
 - **Feito:** API (rotas `sales/drafts`, `canHandleSaleDraft`, `VENDAS_ESPERA_OUTRAS` só individual na matriz, consumo da espera na venda e na venda digitada com versão, repetição pela chave, auditoria do descarte), tela (barra e lista no Balcão e na Venda digitada, computador e celular, "Guardar atual e retomar", faixa da retomada com as mudanças, "Abrir a versão atual" no 409, atalho no Meu caixa) e documentação (seções 3.4, 6, 7 e 8; mapa técnico). Pagamento parcial ou dividido continua fora (seção 5).
 - **Testes executados em 03/12/2026** (cluster PostgreSQL 18 descartável com TLS, bancos novos migrados até a 38):
@@ -247,8 +247,9 @@ Atualizado em 03/12/2026 (noite).
   - `test:db-e2e` completo num banco novo: 671 aprovados e 1 pulado (61 arquivos aprovados e 1 pulado), com as listas de migrations em 38, a matriz de isolamento com as cinco rotas novas e a recepcionista LEGADO;
   - web: `npm run test` (1.410, com `src/lib/vendas/espera.test.ts` e `src/lib/api/esperas-api.test.ts`), `lint`, `lint:types`, `next typegen` + `tsc` e `build` limpos;
   - `test:migration-e2e` não roda neste Windows; o CI do primeiro head (`c67bf0a`) reprovou só a contagem de tabelas do baseline (70, agora 73 com as três tabelas da espera), corrigida e conferida num banco migrado até a 38;
-  - navegador: suíte nova `venda-espera` (passo próprio no CI). Não rodou neste computador: as portas 3000 e 3001 estavam com a versão local da venda digitada, que não foi encerrada; a execução que vale é a do CI do PR.
-- **Falta:** CI do PR verde no head final e a validação visual do responsável. Sem merge até lá.
+  - navegador: suíte nova `venda-espera` (passo próprio no CI). Não rodou neste computador: as portas 3000 e 3001 estavam com a versão local da venda digitada, que não foi encerrada; a execução que vale é a do CI do PR. Ela pegou dois defeitos, corrigidos: o passo 6 clicava em "Cabelo" com o catálogo já dentro dessa categoria; e a espera digitada retomada pela lista do Balcão abria a Venda digitada vazia, porque a tela nova renderiza antes de o Next trocar o endereço e lia `?espera=` cedo demais. Agora o endereço é lido no efeito de montagem e limpo com `router.replace`, como o atalho de Agendamentos;
+  - CI no head `2f97cb5f941020a5e4c715757dc0f4c93f8081b4`: as duas execuções verdes (47168348866, com `venda-espera` e `venda-digitada`; 47168348773, migration). Uma execução anterior da migration falhou por instabilidade do runner ("database system is shutting down") e passou ao ser repetida.
+- **Falta:** a validação visual do responsável e o CI verde no head final (o desta revisão, só documentação). Sem merge até lá.
 - **Só neste computador:** a versão local de teste da espera e as anteriores (`teste-venda-digitada` continua como estava).
 - **Próximo passo:** validação visual do P5 pela versão local de teste; depois, merge com o CI verde no head final. Antes de publicar: as contagens da seção 6 (P5 somado ao P4 e às etapas anteriores ainda não publicadas) e o ensaio do par anterior. Depois, P2/P3 (disponível no PDV).
 
