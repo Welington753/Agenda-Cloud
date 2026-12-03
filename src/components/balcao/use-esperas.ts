@@ -172,13 +172,15 @@ export function useEsperaNaTela({
 
   // Tira `?espera=`/`?esperas=1` do endereço (recarregar não retoma de novo).
   // Só depois de uma resposta do servidor: na montagem, a navegação que
-  // trouxe o endereço ainda grava o histórico depois dos efeitos desta tela
-  // e desfaria a troca.
+  // trouxe o endereço ainda grava o histórico depois dos efeitos desta tela.
+  // Estado `null` (como na documentação do Next): o roteador copia o estado
+  // interno e passa a conhecer o endereço novo. Repassar `history.state`
+  // pularia essa sincronia e o roteador devolveria o endereço antigo.
   const [enderecoLimpo, setEnderecoLimpo] = useState(!(inicio.espera || inicio.lista));
   const listaCarregada = esperas.esperas !== null || esperas.erroDaLista !== null;
   useEffect(() => {
     if (enderecoLimpo || retomando || !listaCarregada) return;
-    window.history.replaceState(window.history.state, "", window.location.pathname);
+    window.history.replaceState(null, "", window.location.pathname);
     setEnderecoLimpo(true);
   }, [enderecoLimpo, retomando, listaCarregada]);
 
