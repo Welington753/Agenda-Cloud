@@ -14,6 +14,7 @@
 //   em outra tela (409) não sobrescreve nada: a pessoa abre a versão atual.
 //   Espera que não existe mais (404): a tela solta a espera e avisa que
 //   confirmar de novo registra uma venda nova.
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { acaoAdministrativa, mensagemDoResultado, novaChaveDeFormulario, type ResultadoAcao } from "@/lib/administracao/api-contas";
 import { useLeituraPlataforma } from "@/lib/administracao/use-leitura-plataforma";
@@ -90,14 +91,6 @@ export function useEsperas(tenantId: string) {
 
 export type Esperas = ReturnType<typeof useEsperas>;
 
-/** `?espera=<id>` (retomar ao abrir) e `?esperas=1` (abrir a lista), lidos
- * uma vez. A tela só monta no navegador, depois da sessão. */
-function lerEndereco(): { espera: string | null; lista: boolean } {
-  if (typeof window === "undefined") return { espera: null, lista: false };
-  const p = new URLSearchParams(window.location.search);
-  return { espera: p.get("espera"), lista: p.get("esperas") === "1" };
-}
-
 export function useEsperaNaTela({
   tenantId,
   tipo,
@@ -118,11 +111,11 @@ export function useEsperaNaTela({
   avisar: (texto: string | null) => void;
 }) {
   const esperas = useEsperas(tenantId);
-  const [inicio] = useState(lerEndereco);
+  const router = useRouter();
   const [aberta, setAberta] = useState<EsperaAberta | null>(null);
   const [faixa, setFaixa] = useState<string | null>(null);
-  const [listaAberta, setListaAberta] = useState(inicio.lista);
-  const [retomando, setRetomando] = useState(inicio.espera !== null);
+  const [listaAberta, setListaAberta] = useState(false);
+  const [retomando, setRetomando] = useState(false);
   const iniciou = useRef(false);
 
   function soltar() {
@@ -162,27 +155,24 @@ export function useEsperaNaTela({
     if (!guardarAntes) avisar(null);
   }
 
+  // `?espera=<id>` (retomar ao abrir) e `?esperas=1` (abrir a lista), lidos
+  // uma vez, ao abrir a tela, e tirados do endereço (recarregar não retoma de
+  // novo), como o atalho de Agendamentos. Lidos no efeito, não na
+  // renderização: vindo de outra tela, a nova renderiza antes de o Next
+  // trocar o endereço.
   useEffect(() => {
     if (iniciou.current) return;
     iniciou.current = true;
-    if (inicio.espera) void retomar(inicio.espera, false);
+    const p = new URLSearchParams(window.location.search);
+    const id = p.get("espera");
+    const lista = p.get("esperas") === "1";
+    if (!id && !lista) return;
+    router.replace(window.location.pathname);
+    if (lista) setListaAberta(true);
+    if (id) void retomar(id, false);
     // Só ao abrir a tela.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Tira `?espera=`/`?esperas=1` do endereço (recarregar não retoma de novo).
-  // Só depois de uma resposta do servidor: na montagem, a navegação que
-  // trouxe o endereço ainda grava o histórico depois dos efeitos desta tela.
-  // Estado `null` (como na documentação do Next): o roteador copia o estado
-  // interno e passa a conhecer o endereço novo. Repassar `history.state`
-  // pularia essa sincronia e o roteador devolveria o endereço antigo.
-  const [enderecoLimpo, setEnderecoLimpo] = useState(!(inicio.espera || inicio.lista));
-  const listaCarregada = esperas.esperas !== null || esperas.erroDaLista !== null;
-  useEffect(() => {
-    if (enderecoLimpo || retomando || !listaCarregada) return;
-    window.history.replaceState(null, "", window.location.pathname);
-    setEnderecoLimpo(true);
-  }, [enderecoLimpo, retomando, listaCarregada]);
 
   /** A referência da espera na confirmação da venda. */
   const referencia: ReferenciaDaEspera | undefined = aberta ? { id: aberta.id, version: aberta.version } : undefined;
