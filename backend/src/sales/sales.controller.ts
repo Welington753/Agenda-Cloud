@@ -11,6 +11,7 @@ import { SalesService } from './sales.service.js';
 import {
   cancelSaleSchema,
   createSaleSchema,
+  createTypedSaleSchema,
   purchaseListQuerySchema,
   receivableListQuerySchema,
   recordSalePaymentSchema,
@@ -22,6 +23,7 @@ import {
   salePaymentListQuerySchema,
   type CancelSaleDto,
   type CreateSaleDto,
+  type CreateTypedSaleDto,
   type PurchaseListQueryDto,
   type ReceivableListQueryDto,
   type RecordSalePaymentDto,
@@ -124,6 +126,18 @@ export class SalesController {
     @Body(new ZodValidationPipe(createSaleSchema)) dto: CreateSaleDto,
   ) {
     return this.sales.create(identidade(req).userId, tenantId, dto);
+  }
+
+  /** Venda digitada (`VENDAS_DIGITAR`): valor, descrição e cliente opcionais. */
+  @Post('typed')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  createTyped(
+    @Req() req: AuthenticatedRequest,
+    @Param('tenantId') tenantId: string,
+    @Body(new ZodValidationPipe(createTypedSaleSchema)) dto: CreateTypedSaleDto,
+  ) {
+    return this.sales.createTyped(identidade(req).userId, tenantId, dto);
   }
 
   @Get(':saleId')

@@ -82,4 +82,8 @@ export enum Permission {
   CAIXA_ENTRADA = 'CAIXA_ENTRADA',
   CAIXA_SANGRIA = 'CAIXA_SANGRIA',
   CAIXA_SANGRIA_AUTORIZAR = 'CAIXA_SANGRIA_AUTORIZAR',
+  // Venda digitada (migration TypedSaleEnumValues1795219200000;
+  // docs/plans/pdv-balcao.md, seção 3.3). Só o modelo INDIVIDUAL a concede; no
+  // LEGADO, só o dono a tem (common/individual-permissions.ts).
+  VENDAS_DIGITAR = 'VENDAS_DIGITAR',
 }

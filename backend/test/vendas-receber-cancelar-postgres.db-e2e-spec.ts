@@ -98,7 +98,9 @@ describe.skipIf(!url)('permissões individuais, etapa 3, bloco 2: receber, cance
       expect(ids).not.toContain(cancelada.id);
       expect(ids).not.toContain(daVizinha.id);
       const linha = lista.sales.find((s) => s.id === aberta.id)!;
-      expect(Object.keys(linha).sort()).toEqual(['consumer', 'id', 'items', 'localDate', 'recordedAt', 'recordedBy', 'totalCents']);
+      // `kind` (PRODUTOS ou DIGITADA) desde a venda digitada; nada mais.
+      expect(Object.keys(linha).sort()).toEqual(['consumer', 'id', 'items', 'kind', 'localDate', 'recordedAt', 'recordedBy', 'totalCents']);
+      expect(linha.kind).toBe('PRODUTOS');
       expect(linha.consumer).toEqual({ id: cliente, name: 'Ana Fictícia' });
       expect(linha.items).toEqual([{ productName: 'Pomada', unit: 'UN', quantityMilli: 1_000, unitPriceCents: 2_000, lineTotalCents: 2_000 }]);
       expect(linha.totalCents).toBe(2_000);

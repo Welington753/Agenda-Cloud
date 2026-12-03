@@ -26,6 +26,13 @@
 // exige a consulta geral, então as duas dão o mesmo resultado de antes; no
 // INDIVIDUAL a própria venda não exige a consulta geral (escolha 6).
 //
+// VENDA DIGITADA (docs/plans/pdv-balcao.md, seção 3.3): `VENDAS_DIGITAR`,
+// com a dependência técnica em `VENDAS_REGISTRAR`. No LEGADO só o dono (salvo
+// `DENIED` numa das duas); no INDIVIDUAL só por concessão explícita. Registrar
+// produtos nunca dá a venda digitada, e a venda digitada usa os mesmos
+// recursos da nova venda (VENDAS e ESTOQUE). Receber, cancelar e estornar
+// seguem as regras de qualquer venda.
+//
 // MODELO INDIVIDUAL (etapa 3): as mesmas perguntas, avaliadas pela base
 // comum com o catálogo novo e sem o teto por papel.
 //
@@ -58,6 +65,12 @@ function pode(subject: AccessSubject, overrides: readonly PermissionOverrideLike
  * consultar as próprias operações. */
 export function canRegisterSales(subject: AccessSubject, overrides: readonly PermissionOverrideLike[] = []): boolean {
   return pode(subject, overrides, 'VENDAS_REGISTRAR');
+}
+
+/** Registrar uma venda digitada (valor informado, sem produto e sem
+ * estoque). */
+export function canTypeSales(subject: AccessSubject, overrides: readonly PermissionOverrideLike[] = []): boolean {
+  return pode(subject, overrides, 'VENDAS_DIGITAR');
 }
 
 /** Preço diferente do sugerido (ou produto sem sugerido) numa venda NOVA. */

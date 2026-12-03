@@ -65,6 +65,7 @@ export const PERMISSOES_ESTABELECIMENTO: Record<string, string> = {
   VENDAS_VISUALIZAR: "Consultar todas as vendas e recebimentos de vendas",
   VENDAS_CANCELAR: "Cancelar vendas",
   VENDAS_ESTORNAR_RECEBIMENTO: "Estornar recebimentos de vendas",
+  VENDAS_DIGITAR: "Registrar venda digitada",
 };
 
 export const ACOES_HISTORICO: Record<string, string> = {

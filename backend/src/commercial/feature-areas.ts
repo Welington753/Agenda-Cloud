@@ -8,7 +8,12 @@
 import { FeatureKey } from '../entities/enums/feature-key.enum.js';
 
 /** Áreas de nova venda: pedem os dois adicionais (VENDAS exige ESTOQUE). */
-export const NEW_SALE_AREAS: readonly string[] = ['VENDAS_NOVA', 'VENDAS_ALTERAR_PRECO', 'VENDAS_ALTERAR_PRECO_COM_AUTORIZACAO'];
+export const NEW_SALE_AREAS: readonly string[] = [
+  'VENDAS_NOVA',
+  'VENDAS_DIGITAR',
+  'VENDAS_ALTERAR_PRECO',
+  'VENDAS_ALTERAR_PRECO_COM_AUTORIZACAO',
+];
 
 /** Manutenção das vendas já registradas: sem recurso, mas só aparecem com
  * VENDAS ligado ou com alguma venda no estabelecimento (session-areas.ts). */

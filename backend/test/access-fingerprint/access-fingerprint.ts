@@ -356,18 +356,28 @@ export const ACOES: readonly {
  * repete no LEGADO: as quatro operações do estoque valem como
  * "Operar o estoque" (ESTOQUE_GERENCIAR), e receber vendas de outras
  * pessoas vale com receber e a consulta geral. A impressão separa essas
- * áreas da lista e compara cada uma com a regra do piloto. */
-export const AREAS_NOVAS: Readonly<Record<string, (areas: ReadonlySet<string>) => boolean>> = {
+ * áreas da lista e compara cada uma com a regra do piloto.
+ *
+ * VENDAS_DIGITAR (venda digitada, docs/plans/pdv-balcao.md, seção 3.3) não
+ * repete regra do piloto: é a única área nova de propósito, e a regra aqui é
+ * a aprovada para o LEGADO, escrita à parte do código avaliado: só o dono,
+ * quando ele registra vendas (VENDAS_NOVA: mesma dependência e os mesmos
+ * recursos). VENDAS_DIGITAR fica fora do universo congelado das permissões,
+ * então nenhum caso a nega; a recusa por DENIED nela está em
+ * src/sales/sales-access.spec.ts. Gerente e recepcionista nunca a têm. */
+export const AREAS_NOVAS: Readonly<Record<string, (areas: ReadonlySet<string>, role: EstablishmentRole) => boolean>> = {
   ESTOQUE_PRODUTOS: (a) => a.has('ESTOQUE_GERENCIAR'),
   ESTOQUE_MOVIMENTAR: (a) => a.has('ESTOQUE_GERENCIAR'),
   ESTOQUE_ESTORNAR: (a) => a.has('ESTOQUE_GERENCIAR'),
   ESTOQUE_CONFERIR: (a) => a.has('ESTOQUE_GERENCIAR'),
+  // Na ordem de TENANT_AREAS.
+  VENDAS_DIGITAR: (a, role) => role === EstablishmentRole.DONO && a.has('VENDAS_NOVA'),
   VENDAS_RECEBER_OUTRAS: (a) => a.has('VENDAS_RECEBER') && a.has('VENDAS_VER_TODAS'),
 };
 
 /** A lista de áreas sem as novas, e um par por área nova: no código atual,
  * se ela está na lista; no piloto, pela regra que ela repete. */
-function paresDeAreas(impl: Implementacao, prefixo: string, chaves: readonly string[]): string[] {
+function paresDeAreas(impl: Implementacao, prefixo: string, chaves: readonly string[], role: EstablishmentRole): string[] {
   const areasDoModulo = impl.modulos['accounts/tenant-effective-access.ts'].TENANT_AREAS as readonly { key: string }[];
   const presentes = areasDoModulo.filter((a) => a.key in AREAS_NOVAS).length;
   // Ou todas (código atual: vale a lista) ou nenhuma (cópia do piloto: vale a
@@ -379,7 +389,7 @@ function paresDeAreas(impl: Implementacao, prefixo: string, chaves: readonly str
   const conjunto = new Set(chaves);
   const pares = [`${prefixo}=${chaves.filter((k) => !(k in AREAS_NOVAS)).join(',')}`];
   for (const [area, doPiloto] of Object.entries(AREAS_NOVAS)) {
-    pares.push(`${prefixo}.nova.${area}=${(temAsNovas ? conjunto.has(area) : doPiloto(conjunto)) ? 'sim' : 'nao'}`);
+    pares.push(`${prefixo}.nova.${area}=${(temAsNovas ? conjunto.has(area) : doPiloto(conjunto, role)) ? 'sim' : 'nao'}`);
   }
   return pares;
 }
@@ -538,8 +548,8 @@ export async function accessFingerprint(impl: Implementacao, c: Cenario): Promis
     'accounts/tenant-effective-access.ts',
     'tenantEffectiveAccess',
   );
-  pares.push(...paresDeAreas(impl, 'portal.acesso', efetivo(c.role, valem).filter((a) => a.allowed).map((a) => a.key)));
-  pares.push(...paresDeAreas(impl, 'portal.padrao-do-papel', efetivo(c.role, []).filter((a) => a.allowed).map((a) => a.key)));
+  pares.push(...paresDeAreas(impl, 'portal.acesso', efetivo(c.role, valem).filter((a) => a.allowed).map((a) => a.key), c.role));
+  pares.push(...paresDeAreas(impl, 'portal.padrao-do-papel', efetivo(c.role, []).filter((a) => a.allowed).map((a) => a.key), c.role));
 
   // Sessão: as áreas do menu, pela composição real com o gerenciador simulado.
   const areas = await impl.sessionAreas(gerenciadorSimulado(c), {
@@ -548,7 +558,7 @@ export async function accessFingerprint(impl: Implementacao, c: Cenario): Promis
     role: c.role,
     professionalId: c.profissional === 'sem' ? null : PROFISSIONAL_ID,
   });
-  pares.push(...paresDeAreas(impl, 'sessao', areas));
+  pares.push(...paresDeAreas(impl, 'sessao', areas, c.role));
 
   // Campos e totais visíveis.
   const quem = { role: c.role, overrides: valem };

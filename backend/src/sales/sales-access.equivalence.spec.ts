@@ -85,6 +85,9 @@ const COBERTAS = [
   'canReceiveSales',
   'canRefundSalePayments',
   'canRegisterSales',
+  // Sem regra anterior (venda digitada, docs/plans/pdv-balcao.md, seção 3.3):
+  // conferida à parte, no caso nomeado abaixo.
+  'canTypeSales',
   'canViewAllSales',
 ];
 
@@ -214,5 +217,20 @@ describe('Vendas: equivalência com a regra anterior à base comum', () => {
     expect(vendas.canRegisterSales(EstablishmentRole.PROFISSIONAL, tudo)).toBe(false);
     // Manutenção de vendas antigas continua sem recurso.
     expect(vendas.SALES_MAINTENANCE_FEATURES).toBeNull();
+  });
+
+  it('venda digitada no LEGADO: só o dono, barrado por DENIED nela ou em registrar; ninguém mais, nem com linha gravada', () => {
+    const G = (...ps: string[]) => ps.map((p) => ({ permission: p as Permission, mode: PermissionMode.GRANTED }));
+    const D = (...ps: string[]) => ps.map((p) => ({ permission: p as Permission, mode: PermissionMode.DENIED }));
+    expect(vendas.canTypeSales(EstablishmentRole.DONO, [])).toBe(true);
+    expect(vendas.canTypeSales(EstablishmentRole.DONO, D('VENDAS_DIGITAR'))).toBe(false);
+    expect(vendas.canTypeSales(EstablishmentRole.DONO, D('VENDAS_REGISTRAR'))).toBe(false);
+    expect(vendas.canTypeSales(EstablishmentRole.DONO, D('VENDAS_VISUALIZAR', 'VENDAS_RECEBER'))).toBe(true);
+    const tudo = G(...VENDAS, 'VENDAS_DIGITAR');
+    for (const role of [EstablishmentRole.GERENTE, EstablishmentRole.RECEPCIONISTA, EstablishmentRole.PROFISSIONAL]) {
+      for (const confirmado of [true, false]) {
+        expect(vendas.canTypeSales(role, effectiveOverrides(legacySubject(role), confirmado, tudo)), `${role} ${confirmado}`).toBe(false);
+      }
+    }
   });
 });

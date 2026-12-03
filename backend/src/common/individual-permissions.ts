@@ -28,9 +28,25 @@ export const NEW_MODEL_PERMISSIONS = [
 ] as const;
 export type NewModelPermission = (typeof NEW_MODEL_PERMISSIONS)[number];
 
+/** Códigos que só o modelo INDIVIDUAL concede (docs/plans/pdv-balcao.md,
+ * seção 3.3): nenhuma concessão de hoje os deriva. No LEGADO, só o dono os
+ * tem, barrado pelos `DENIED` desta tabela; gerente e recepcionista nunca,
+ * nem com linha gravada. Sem concessão automática: a conversão de um vínculo
+ * LEGADO também não os inclui (team/individual-team-access.ts). */
+export const INDIVIDUAL_ONLY_OWNER_DENIALS = {
+  // Venda digitada: a própria permissão e a de registrar vendas (a
+  // dependência técnica).
+  VENDAS_DIGITAR: ['VENDAS_DIGITAR', 'VENDAS_REGISTRAR'],
+} as const satisfies Readonly<Record<string, readonly string[]>>;
+export type IndividualOnlyPermission = keyof typeof INDIVIDUAL_ONLY_OWNER_DENIALS;
+
+export function isIndividualOnlyPermission(valor: string): valor is IndividualOnlyPermission {
+  return Object.hasOwn(INDIVIDUAL_ONLY_OWNER_DENIALS, valor);
+}
+
 /** O que as políticas perguntam a `accessCan`: as concessões de gerente de
- * hoje e os códigos novos. */
-export type ModelPermission = ManagerPermission | NewModelPermission;
+ * hoje, os códigos novos e os que só o INDIVIDUAL concede. */
+export type ModelPermission = ManagerPermission | NewModelPermission | IndividualOnlyPermission;
 
 /** A própria agenda concedível no INDIVIDUAL (escolha 7). No LEGADO ela
  * continua automática pelo papel e pela confirmação (`ownAgenda`). */
@@ -74,6 +90,7 @@ export const INDIVIDUAL_GRANTS = [
   'ESTOQUE_ESTORNAR',
   'ESTOQUE_CONFERIR',
   'VENDAS_REGISTRAR',
+  'VENDAS_DIGITAR',
   'VENDAS_RECEBER',
   'VENDAS_RECEBER_OUTRAS',
   'VENDAS_ALTERAR_PRECO',
@@ -110,6 +127,9 @@ export const INDIVIDUAL_PERMISSION_REQUIRES: Readonly<Record<IndividualGrant, re
   ESTOQUE_ESTORNAR: ['ESTOQUE_VISUALIZAR'],
   ESTOQUE_CONFERIR: ['ESTOQUE_VISUALIZAR'],
   VENDAS_REGISTRAR: [],
+  // Venda digitada: dependência técnica em registrar vendas (seção 3.3 do
+  // plano do PDV).
+  VENDAS_DIGITAR: ['VENDAS_REGISTRAR'],
   VENDAS_RECEBER: [],
   VENDAS_RECEBER_OUTRAS: ['VENDAS_RECEBER'],
   VENDAS_ALTERAR_PRECO: ['VENDAS_REGISTRAR'],

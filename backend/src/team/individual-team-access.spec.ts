@@ -54,6 +54,8 @@ const OFERTA_ESPERADA = [
   'ESTOQUE_ESTORNAR',
   'ESTOQUE_CONFERIR',
   'VENDAS_REGISTRAR',
+  // Venda digitada (plano do PDV, seção 3.3).
+  'VENDAS_DIGITAR',
   'VENDAS_RECEBER',
   'VENDAS_RECEBER_OUTRAS',
   'VENDAS_ALTERAR_PRECO',
@@ -131,6 +133,10 @@ describe('catálogo oferecido ao dono', () => {
     expect(OFFER_REQUIRES.VENDAS_RECEBER_OUTRAS).toEqual(['VENDAS_RECEBER']);
     expect(OFFER_REQUIRES.VENDAS_RECEBER).toEqual([]);
     expect(OFFER_REQUIRES.VENDAS_CANCELAR).toEqual([]);
+    // Venda digitada: exige registrar; registrar não a sugere nem a traz.
+    expect(OFFER_REQUIRES.VENDAS_DIGITAR).toEqual(['VENDAS_REGISTRAR']);
+    expect(individualMeta('VENDAS_REGISTRAR').suggests).toBeUndefined();
+    expect(individualMeta('VENDAS_DIGITAR').area).toBe('VENDAS');
     expect(OFFER_REQUIRES.ESTOQUE_CONFERIR).toEqual(['ESTOQUE_VISUALIZAR']);
     expect([...OFFER_REQUIRES.AGENDAMENTO_CRIAR].sort()).toEqual(
       ['AGENDA_VISUALIZAR', 'CONSUMIDORES_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR', 'SERVICOS_VISUALIZAR'].sort(),
@@ -163,6 +169,7 @@ describe('o que ESTE dono pode conceder', () => {
       'ESTOQUE_ESTORNAR:ADICIONAL',
       'ESTOQUE_CONFERIR:ADICIONAL',
       'VENDAS_REGISTRAR:ADICIONAL',
+      'VENDAS_DIGITAR:ADICIONAL',
       'VENDAS_RECEBER:ADICIONAL',
       'VENDAS_RECEBER_OUTRAS:ADICIONAL',
       'VENDAS_ALTERAR_PRECO:ADICIONAL',
@@ -205,6 +212,8 @@ describe('o que ESTE dono pode conceder', () => {
     expect(indisponiveis(individualAvailability(DONO, d('VENDAS_CANCELAR_AUTORIZAR'), TODOS, true))).toEqual([
       'VENDAS_CANCELAR_AUTORIZAR:DONO_SEM_PERMISSAO',
     ]);
+    // Venda digitada barrada pelo portal: o dono não a concede, e o resto segue.
+    expect(indisponiveis(individualAvailability(DONO, d('VENDAS_DIGITAR'), TODOS, true))).toEqual(['VENDAS_DIGITAR:DONO_SEM_PERMISSAO']);
   });
 
   it('sem a gestão da equipe, ou quem não é dono: nada', () => {

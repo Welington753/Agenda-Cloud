@@ -24,6 +24,13 @@ export function impressaoDaVenda(d: Pick<CreateSaleDto, 'consumerId' | 'items'>)
   return impressao({ op: 'sale', consumerId: d.consumerId ?? null, items: itens });
 }
 
+/** Venda digitada: cliente, descrição gravada e valor. Outra operação
+ * (`typed-sale`) que a venda de produtos: a mesma chave numa e noutra é
+ * outro pedido (409 `CHAVE_REUTILIZADA`). */
+export function impressaoDaVendaDigitada(d: { consumerId: string | null; description: string; amountCents: number }): string {
+  return impressao({ op: 'typed-sale', consumerId: d.consumerId ?? null, description: textoNormalizado(d.description), amountCents: d.amountCents });
+}
+
 /** Reenvio do recebimento: mesmo pedido quando venda, forma, data,
  * observação e valor entregue coincidem. */
 export function mesmoRecebimento(
