@@ -20,6 +20,7 @@ import { IndicadoresDoCaixa, MovimentosDoCaixa, NumerosDoCaixa, quando } from "@
 import { PainelDeMovimento } from "@/components/caixa/painel-de-movimento";
 import { PainelDeFechamento } from "@/components/caixa/painel-de-fechamento";
 import { AbrirCaixa } from "@/components/caixa/abrir-caixa";
+import { AtalhoDasEsperas } from "@/components/balcao/esperas";
 import { useLeituraPlataforma } from "@/lib/administracao/use-leitura-plataforma";
 import { caminhoConferencia, caminhoFecharMeuCaixa, caminhoMeuCaixa, ehConferencia, ehMeuCaixa, type MeuCaixa } from "@/lib/api/caixa-api";
 import { rotuloDaSangria } from "@/lib/caixa/caixa";
@@ -211,6 +212,7 @@ function Conteudo({
               Venda digitada
             </LinkBotao>
           )}
+          <AtalhoDasEsperas tenantId={tenantId} destino={tem("VENDAS_NOVA") ? ROTA_BALCAO : ROTA_VENDA_DIGITADA} />
         </div>
       )}
       <IndicadoresDoCaixa resumo={r} acoes={botoes} />
