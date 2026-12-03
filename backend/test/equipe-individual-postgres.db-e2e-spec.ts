@@ -279,6 +279,8 @@ describe.skipIf(!url)('Equipe e acessos do dono: permissões individuais pelos s
       'ESTOQUE_ESTORNAR',
       'ESTOQUE_CONFERIR',
       'VENDAS_REGISTRAR',
+      // Venda digitada (pdv-balcao.md, seção 3.3): o dono a tem, então a concede.
+      'VENDAS_DIGITAR',
       'VENDAS_RECEBER',
       'VENDAS_RECEBER_OUTRAS',
       'VENDAS_ALTERAR_PRECO',

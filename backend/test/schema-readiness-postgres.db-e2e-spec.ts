@@ -199,7 +199,7 @@ describe.skipIf(!url)('conferência das migrations exigidas contra PostgreSQL de
   // Autorização pontual, etapa 4 (docs/plans/permissoes-individuais.md, seção
   // 3.3): esta versão grava quem autorizou e exige a 31.
   it('2g. autorização pontual: em 30 recusa a inicialização com a 31 e as do caixa pendentes; completa, aprova', async () => {
-    expect(REQUIRED_MIGRATIONS.slice(-4, -3)).toEqual(['ApprovalColumns1794873600000']);
+    expect(REQUIRED_MIGRATIONS.slice(30, 31)).toEqual(['ApprovalColumns1794873600000']);
     await registrar(REQUIRED_MIGRATIONS.slice(0, 30));
     expect((await problemaDe(checkRequiredMigrations(db))).problem).toMatchObject({
       reason: 'missing-migrations',
@@ -214,7 +214,7 @@ describe.skipIf(!url)('conferência das migrations exigidas contra PostgreSQL de
   // Caixa, etapa 5 (docs/plans/permissoes-individuais.md, seção 4): esta versão
   // lê o controle de caixa nos recebimentos e exige a 32 e a 33.
   it('2h. caixa: em 31 recusa a inicialização; completa, aprova', async () => {
-    expect(REQUIRED_MIGRATIONS.slice(-5, -3)).toEqual(['CashEnumValues1794960000000', 'CashSessions1795046400000']);
+    expect(REQUIRED_MIGRATIONS.slice(31, 33)).toEqual(['CashEnumValues1794960000000', 'CashSessions1795046400000']);
     await registrar(REQUIRED_MIGRATIONS.slice(0, 31));
     expect((await problemaDe(checkRequiredMigrations(db))).problem).toMatchObject({
       reason: 'missing-migrations',
@@ -228,7 +228,7 @@ describe.skipIf(!url)('conferência das migrations exigidas contra PostgreSQL de
   // Cadastro rápido de cliente no Balcão (docs/plans/pdv-balcao.md, seção
   // 3.5): esta versão grava cliente sem telefone e com CPF/CNPJ e exige a 34.
   it('2i. cliente sem telefone e com CPF/CNPJ: em 33 recusa a inicialização; em 34, aprova', async () => {
-    expect(REQUIRED_MIGRATIONS.at(-3)).toBe('ConsumerOptionalContact1795132800000');
+    expect(REQUIRED_MIGRATIONS[33]).toBe('ConsumerOptionalContact1795132800000');
     await registrar(REQUIRED_MIGRATIONS.slice(0, 33));
     expect((await problemaDe(checkRequiredMigrations(db))).problem).toMatchObject({
       reason: 'missing-migrations',
