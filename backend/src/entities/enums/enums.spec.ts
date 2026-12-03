@@ -54,10 +54,11 @@ describe('enums do domínio', () => {
     expect(Object.keys(ALL_ENUMS)).toHaveLength(18);
   });
 
-  it('Permission tem os 17 valores originais, os 2 de comissão, os 2 de estoque, os 6 de vendas e os 9 de equipe, recebimentos e comissões próprias, os 10 das permissões individuais, os 5 do caixa e o da venda digitada (52 no total, o enum do banco)', () => {
+  it('Permission tem os 17 valores originais, os 2 de comissão, os 2 de estoque, os 6 de vendas e os 9 de equipe, recebimentos e comissões próprias, os 10 das permissões individuais, os 5 do caixa, o da venda digitada e o das esperas (53 no total, o enum do banco)', () => {
     const valores = Object.values(Permission);
-    expect(valores).toHaveLength(52);
+    expect(valores).toHaveLength(53);
     expect(valores).toContain('VENDAS_DIGITAR');
+    expect(valores).toContain('VENDAS_ESPERA_OUTRAS');
     for (const p of [
       'ESTOQUE_PRODUTOS', 'ESTOQUE_MOVIMENTAR', 'ESTOQUE_ESTORNAR', 'ESTOQUE_CONFERIR', 'VENDAS_RECEBER_OUTRAS',
       'VENDAS_ALTERAR_PRECO_AUTORIZAR', 'VENDAS_CANCELAR_AUTORIZAR', 'VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR',

@@ -236,6 +236,18 @@
  "push/push.service.ts": [
   "appointments/appointment-access.ts#canReceiveBookingAlerts"
  ],
+ "sales/sale-drafts.service.ts": [
+  "common/approval-access.ts#actionMode",
+  "sales/sales-access.ts#canHandleSaleDraft",
+  "sales/sales-access.ts#canOverrideSalePrice",
+  "sales/sales-access.ts#canRegisterSales",
+  "sales/sales-access.ts#canTypeSales",
+  "sales/sales-access.ts#canUseSaleDrafts",
+  "stock/stock-access.ts#canViewStock"
+ ],
+ "sales/sale-drafts.ts": [
+  "sales/sales-access.ts#canHandleSaleDraft"
+ ],
  "sales/sale-payments.service.ts": [
   "common/access-evaluation.ts#AccessSubject",
   "common/approval-access.ts#actionMode",
@@ -317,6 +329,7 @@
   "common/approval-access.ts#canAuthorize",
   "common/approval-access.ts#isApprovableAction",
   "common/approval-access.ts#isAuthorizePermission",
+  "sales/sales-access.ts#canHandleOthersSaleDrafts",
   "sales/sales-access.ts#canReceiveOthersSales",
   "sales/sales-access.ts#canTypeSales",
   "stock/stock-access.ts#canOperateStock",

@@ -86,4 +86,8 @@ export enum Permission {
   // docs/plans/pdv-balcao.md, seção 3.3). Só o modelo INDIVIDUAL a concede; no
   // LEGADO, só o dono a tem (common/individual-permissions.ts).
   VENDAS_DIGITAR = 'VENDAS_DIGITAR',
+  // Venda em espera de outra pessoa (migration SaleDraftEnumValues1795392000000;
+  // docs/plans/pdv-balcao.md, seção 3.4). Só o modelo INDIVIDUAL a concede; no
+  // LEGADO, só o dono vê as esperas de todos (common/individual-permissions.ts).
+  VENDAS_ESPERA_OUTRAS = 'VENDAS_ESPERA_OUTRAS',
 }

@@ -262,7 +262,25 @@ describe.skipIf(!url)('isolamento entre estabelecimentos pela API contra Postgre
           items: [{ productId, quantityMilli: 1000, expectedUnit: 'UN', expectedSuggestedPriceCents: 2000, unitPriceCents: 2000 }],
         }).expect(ok)
       ).body.sale.id as string;
-    const vendas = { cancelar: await vender(), receber: await vender(), recebida: await vender(), salePaymentId: '' };
+    // Venda em espera (pdv-balcao.md, seção 3.4): uma para retomar e
+    // atualizar, outra para descartar.
+    const guardar = async () =>
+      (
+        await chamar(dono, 'post', `${t}/sales/drafts`, {
+          requestKey: `chave-${id()}`,
+          kind: 'PRODUTOS',
+          consumerId,
+          items: [{ productId, quantityMilli: 1000, expectedUnit: 'UN', expectedSuggestedPriceCents: 2000, unitPriceCents: 2000 }],
+        }).expect(ok)
+      ).body.draft.id as string;
+    const vendas = {
+      cancelar: await vender(),
+      receber: await vender(),
+      recebida: await vender(),
+      salePaymentId: '',
+      espera: await guardar(),
+      esperaParaDescartar: await guardar(),
+    };
     vendas.salePaymentId = (
       await chamar(dono, 'post', `${t}/sales/${vendas.recebida}/payments`, { requestKey: `chave-${id()}`, method: 'PIX', receivedOn: dia(0) }).expect(ok)
     ).body.payment.id as string;
@@ -810,6 +828,44 @@ describe.skipIf(!url)('isolamento entre estabelecimentos pela API contra Postgre
         () => ({ requestKey: chave(), consumerId: null, description: 'Venda digitada do isolamento', amountCents: 1500 }),
         200,
         false,
+      ],
+      // Venda em espera: a espera, o produto e o cliente de B nunca entram em A.
+      ['GET /tenants/:tenantId/sales/drafts', 'dono', (t) => `${p(t)}/sales/drafts`, null, 200, false],
+      [
+        'POST /tenants/:tenantId/sales/drafts',
+        'dono',
+        (t) => `${p(t)}/sales/drafts`,
+        (_t, r) => ({
+          requestKey: chave(),
+          kind: 'PRODUTOS',
+          consumerId: r.consumerId,
+          items: [{ productId: r.estoque.productId, quantityMilli: 1000, expectedUnit: 'UN', expectedSuggestedPriceCents: 2000, unitPriceCents: 2000 }],
+        }),
+        200,
+        true,
+      ],
+      ['GET /tenants/:tenantId/sales/drafts/:draftId', 'dono', (t, r) => `${p(t)}/sales/drafts/${r.vendas.espera}`, null, 200, true],
+      [
+        'PUT /tenants/:tenantId/sales/drafts/:draftId',
+        'dono',
+        (t, r) => `${p(t)}/sales/drafts/${r.vendas.espera}`,
+        async (_t, r) => ({
+          requestKey: chave(),
+          expectedVersion: (await q<{ version: number }>(`SELECT version FROM sale_drafts WHERE id = $1`, [r.vendas.espera]))[0].version,
+          kind: 'PRODUTOS',
+          consumerId: r.consumerId,
+          items: [{ productId: r.estoque.productId, quantityMilli: 2000, expectedUnit: 'UN', expectedSuggestedPriceCents: 2000, unitPriceCents: 2000 }],
+        }),
+        200,
+        true,
+      ],
+      [
+        'POST /tenants/:tenantId/sales/drafts/:draftId/discard',
+        'dono',
+        (t, r) => `${p(t)}/sales/drafts/${r.vendas.esperaParaDescartar}/discard`,
+        () => ({ expectedVersion: 1 }),
+        200,
+        true,
       ],
       ['GET /tenants/:tenantId/sales', 'dono', (t) => `${p(t)}/sales?scope=all`, null, 200, false],
       ['GET /tenants/:tenantId/sales/:saleId', 'dono', (t, r) => `${p(t)}/sales/${r.vendas.cancelar}`, null, 200, true],

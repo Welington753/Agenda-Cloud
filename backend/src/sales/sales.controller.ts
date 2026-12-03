@@ -1,17 +1,21 @@
 // Rotas de vendas e recebimentos de vendas (docs/plans/vendas-v1.md, seções
 // 3 e 3.1). Sessão obrigatória; vínculo, recurso e permissão são conferidos
 // pelo serviço em toda requisição. As rotas fixas vêm antes de `:saleId`.
-import { Body, Controller, Get, Header, HttpCode, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { AUTH_CONTEXT_REQUEST_KEY, type IdentityContext } from '../auth/session-context.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
+import { SaleDraftsService } from './sale-drafts.service.js';
 import { SalePaymentsService } from './sale-payments.service.js';
 import { SalesService } from './sales.service.js';
 import {
   cancelSaleSchema,
   createSaleSchema,
+  createSaleDraftSchema,
   createTypedSaleSchema,
+  discardSaleDraftSchema,
+  updateSaleDraftSchema,
   purchaseListQuerySchema,
   receivableListQuerySchema,
   recordSalePaymentSchema,
@@ -23,7 +27,10 @@ import {
   salePaymentListQuerySchema,
   type CancelSaleDto,
   type CreateSaleDto,
+  type CreateSaleDraftDto,
   type CreateTypedSaleDto,
+  type DiscardSaleDraftDto,
+  type UpdateSaleDraftDto,
   type PurchaseListQueryDto,
   type ReceivableListQueryDto,
   type RecordSalePaymentDto,
@@ -44,6 +51,7 @@ export class SalesController {
   constructor(
     private readonly sales: SalesService,
     private readonly payments: SalePaymentsService,
+    private readonly drafts: SaleDraftsService,
   ) {}
 
   @Get('catalog')
@@ -138,6 +146,57 @@ export class SalesController {
     @Body(new ZodValidationPipe(createTypedSaleSchema)) dto: CreateTypedSaleDto,
   ) {
     return this.sales.createTyped(identidade(req).userId, tenantId, dto);
+  }
+
+  /** Vendas em espera (docs/plans/pdv-balcao.md, seção 3.4): as próprias e,
+   * com `VENDAS_ESPERA_OUTRAS` (o dono sempre), as de outras pessoas. A
+   * confirmação é a rota da venda com `draft`. */
+  @Get('drafts')
+  @Header('Cache-Control', 'private, no-store')
+  listDrafts(@Req() req: AuthenticatedRequest, @Param('tenantId') tenantId: string) {
+    return this.drafts.list(identidade(req).userId, tenantId);
+  }
+
+  @Post('drafts')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  createDraft(
+    @Req() req: AuthenticatedRequest,
+    @Param('tenantId') tenantId: string,
+    @Body(new ZodValidationPipe(createSaleDraftSchema)) dto: CreateSaleDraftDto,
+  ) {
+    return this.drafts.create(identidade(req).userId, tenantId, dto);
+  }
+
+  /** Retomar: a espera com os produtos como estão agora e o que mudou. */
+  @Get('drafts/:draftId')
+  @Header('Cache-Control', 'private, no-store')
+  getDraft(@Req() req: AuthenticatedRequest, @Param('tenantId') tenantId: string, @Param('draftId', id) draftId: string) {
+    return this.drafts.get(identidade(req).userId, tenantId, draftId);
+  }
+
+  @Put('drafts/:draftId')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  updateDraft(
+    @Req() req: AuthenticatedRequest,
+    @Param('tenantId') tenantId: string,
+    @Param('draftId', id) draftId: string,
+    @Body(new ZodValidationPipe(updateSaleDraftSchema)) dto: UpdateSaleDraftDto,
+  ) {
+    return this.drafts.update(identidade(req).userId, tenantId, draftId, dto);
+  }
+
+  @Post('drafts/:draftId/discard')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  discardDraft(
+    @Req() req: AuthenticatedRequest,
+    @Param('tenantId') tenantId: string,
+    @Param('draftId', id) draftId: string,
+    @Body(new ZodValidationPipe(discardSaleDraftSchema)) dto: DiscardSaleDraftDto,
+  ) {
+    return this.drafts.discard(identidade(req).userId, tenantId, draftId, dto);
   }
 
   @Get(':saleId')

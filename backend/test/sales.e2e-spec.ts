@@ -12,6 +12,7 @@ import { AppModule } from '../src/app.module.js';
 import { SessionGuard } from '../src/auth/session.guard.js';
 import { SalesService } from '../src/sales/sales.service.js';
 import { SalePaymentsService } from '../src/sales/sale-payments.service.js';
+import { SaleDraftsService } from '../src/sales/sale-drafts.service.js';
 
 const FAKE_DATA_SOURCE = { isInitialized: false, destroy: async () => {} } as unknown as DataSource;
 const CHAVE = 'chave_de_teste_0001';
@@ -21,9 +22,10 @@ describe('rotas de vendas (e2e)', () => {
   let app: INestApplication<App>;
   const vendas = { catalog: vi.fn(), catalogCategories: vi.fn(), searchConsumers: vi.fn(), create: vi.fn(), createTyped: vi.fn(), list: vi.fn(), get: vi.fn(), cancel: vi.fn(), purchases: vi.fn(), receivable: vi.fn() };
   const recebimentos = { record: vi.fn(), refund: vi.fn(), list: vi.fn() };
+  const esperas = { list: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), discard: vi.fn() };
 
   beforeEach(async () => {
-    for (const grupo of [vendas, recebimentos]) for (const fn of Object.values(grupo)) fn.mockReset().mockResolvedValue({ ok: true });
+    for (const grupo of [vendas, recebimentos, esperas]) for (const fn of Object.values(grupo)) fn.mockReset().mockResolvedValue({ ok: true });
     const moduleFixture: TestingModule = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(DataSource)
       .useValue(FAKE_DATA_SOURCE)
@@ -31,6 +33,8 @@ describe('rotas de vendas (e2e)', () => {
       .useValue(vendas)
       .overrideProvider(SalePaymentsService)
       .useValue(recebimentos)
+      .overrideProvider(SaleDraftsService)
+      .useValue(esperas)
       .overrideGuard(SessionGuard)
       .useValue({
         canActivate: (context: { switchToHttp: () => { getRequest: () => Record<string, unknown> } }) => {
@@ -142,6 +146,59 @@ describe('rotas de vendas (e2e)', () => {
     expect(vendas.create).not.toHaveBeenCalled();
     vendas.createTyped.mockRejectedValueOnce(new ForbiddenException({ code: 'X', message: 'sem permissão' }));
     await servidor().post('/tenants/t1/sales/typed').send(corpo).expect(403);
+  });
+
+  it('venda em espera: rotas fixas antes de :saleId, corpo estrito por tipo, sem cache', async () => {
+    const produtos = { requestKey: CHAVE, kind: 'PRODUTOS', consumerId: null, items: [ITEM] };
+    const r = await servidor().post('/tenants/t1/sales/drafts').send(produtos).expect(200);
+    expect(r.headers['cache-control']).toBe('private, no-store');
+    expect(esperas.create).toHaveBeenCalledWith('user_1', 't1', produtos);
+    const digitada = { requestKey: CHAVE, kind: 'DIGITADA', consumerId: 'c1', description: '  Corte  avulso ', amountCents: 4500 };
+    await servidor().post('/tenants/t1/sales/drafts').send(digitada).expect(200);
+    expect(esperas.create).toHaveBeenLastCalledWith('user_1', 't1', { ...digitada, description: 'Corte avulso' });
+    await servidor().get('/tenants/t1/sales/drafts').expect(200);
+    expect(esperas.list).toHaveBeenCalledWith('user_1', 't1');
+    expect(vendas.get).not.toHaveBeenCalled();
+    await servidor().get('/tenants/t1/sales/drafts/d1').expect(200);
+    expect(esperas.get).toHaveBeenCalledWith('user_1', 't1', 'd1');
+    await servidor().put('/tenants/t1/sales/drafts/d1').send({ ...produtos, expectedVersion: 2 }).expect(200);
+    expect(esperas.update).toHaveBeenCalledWith('user_1', 't1', 'd1', { ...produtos, expectedVersion: 2 });
+    await servidor().post('/tenants/t1/sales/drafts/d1/discard').send({ expectedVersion: 2 }).expect(200);
+    expect(esperas.discard).toHaveBeenCalledWith('user_1', 't1', 'd1', { expectedVersion: 2 });
+    for (const ruim of [
+      { ...produtos, kind: 'OUTRO' },
+      { ...produtos, items: [] },
+      { ...produtos, amountCents: 100 },
+      { ...produtos, totalCents: 3000 },
+      { requestKey: CHAVE, kind: 'DIGITADA', consumerId: null, description: null, amountCents: 0 },
+      { requestKey: CHAVE, kind: 'DIGITADA', consumerId: null, description: null, amountCents: 100, items: [ITEM] },
+      { requestKey: CHAVE, kind: 'PRODUTOS', consumerId: null, items: [ITEM], expectedVersion: 1 },
+      { kind: 'PRODUTOS', consumerId: null, items: [ITEM] },
+    ]) {
+      await servidor().post('/tenants/t1/sales/drafts').send(ruim).expect(400);
+    }
+    expect(esperas.create).toHaveBeenCalledTimes(2);
+    await servidor().put('/tenants/t1/sales/drafts/d1').send(produtos).expect(400);
+    await servidor().post('/tenants/t1/sales/drafts/d1/discard').send({}).expect(400);
+    await servidor().post('/tenants/t1/sales/drafts/d1/discard').send({ expectedVersion: 1, motivo: 'x' }).expect(400);
+    esperas.get.mockRejectedValueOnce(new NotFoundException({ code: 'ESPERA_NAO_ENCONTRADA', message: 'não existe' }));
+    const nao = await servidor().get('/tenants/t1/sales/drafts/d2').expect(404);
+    expect(nao.body.code).toBe('ESPERA_NAO_ENCONTRADA');
+    esperas.update.mockRejectedValueOnce(new ConflictException({ code: 'ESPERA_ALTERADA', message: 'alterada', version: 3 }));
+    const alterada = await servidor().put('/tenants/t1/sales/drafts/d1').send({ ...produtos, expectedVersion: 2 }).expect(409);
+    expect(alterada.body).toMatchObject({ code: 'ESPERA_ALTERADA', version: 3 });
+  });
+
+  it('confirmar a partir da espera: a referência vai no corpo da venda (id e versão), estrita', async () => {
+    const draft = { id: 'd1', version: 2 };
+    await servidor().post('/tenants/t1/sales').send({ requestKey: CHAVE, consumerId: null, items: [ITEM], draft }).expect(200);
+    expect(vendas.create).toHaveBeenCalledWith('user_1', 't1', { requestKey: CHAVE, consumerId: null, items: [ITEM], draft });
+    await servidor().post('/tenants/t1/sales/typed').send({ requestKey: CHAVE, consumerId: null, amountCents: 100, draft }).expect(200);
+    expect(vendas.createTyped).toHaveBeenCalledWith('user_1', 't1', { requestKey: CHAVE, consumerId: null, description: null, amountCents: 100, draft });
+    for (const ruim of [{ id: 'd1' }, { version: 1 }, { id: 'd1', version: 0 }, { ...draft, kind: 'PRODUTOS' }]) {
+      await servidor().post('/tenants/t1/sales').send({ requestKey: CHAVE, consumerId: null, items: [ITEM], draft: ruim }).expect(400);
+    }
+    expect(vendas.create).toHaveBeenCalledTimes(1);
   });
 
   it('cancelamento e estorno levam a sessão (senha confirmada há pouco)', async () => {

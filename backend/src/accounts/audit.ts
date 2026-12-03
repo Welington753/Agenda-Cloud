@@ -75,7 +75,9 @@ export type AdminAuditAction =
   | 'CASH_SESSION_CLOSED'
   | 'CASH_MOVEMENT_RECORDED'
   | 'CASH_CONTROL_ENABLED'
-  | 'CASH_CONTROL_DISABLED';
+  | 'CASH_CONTROL_DISABLED'
+  // Venda em espera (migration SaleDraftEnumValues1795392000000).
+  | 'SALE_DRAFT_DISCARDED';
 
 export interface AuditEntry {
   action: AdminAuditAction;

@@ -281,6 +281,8 @@ describe.skipIf(!url)('Equipe e acessos do dono: permissões individuais pelos s
       'VENDAS_REGISTRAR',
       // Venda digitada (pdv-balcao.md, seção 3.3): o dono a tem, então a concede.
       'VENDAS_DIGITAR',
+      // Venda em espera (pdv-balcao.md, seção 3.4): retomar as de outras pessoas.
+      'VENDAS_ESPERA_OUTRAS',
       'VENDAS_RECEBER',
       'VENDAS_RECEBER_OUTRAS',
       'VENDAS_ALTERAR_PRECO',

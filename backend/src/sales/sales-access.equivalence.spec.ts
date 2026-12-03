@@ -85,6 +85,11 @@ const COBERTAS = [
   'canReceiveSales',
   'canRefundSalePayments',
   'canRegisterSales',
+  // Sem regra anterior (venda em espera, seção 3.4 do plano do PDV):
+  // conferidas à parte, no caso nomeado abaixo.
+  'canHandleOthersSaleDrafts',
+  'canHandleSaleDraft',
+  'canUseSaleDrafts',
   // Sem regra anterior (venda digitada, docs/plans/pdv-balcao.md, seção 3.3):
   // conferida à parte, no caso nomeado abaixo.
   'canTypeSales',
@@ -232,5 +237,28 @@ describe('Vendas: equivalência com a regra anterior à base comum', () => {
         expect(vendas.canTypeSales(role, effectiveOverrides(legacySubject(role), confirmado, tudo)), `${role} ${confirmado}`).toBe(false);
       }
     }
+  });
+
+  it('esperas no LEGADO: o dono vê as de todos; gerente e recepcionista só as próprias de produtos, nem com linha gravada', () => {
+    const G = (...ps: string[]) => ps.map((p) => ({ permission: p as Permission, mode: PermissionMode.GRANTED }));
+    const D = (...ps: string[]) => ps.map((p) => ({ permission: p as Permission, mode: PermissionMode.DENIED }));
+    const propria = { kind: 'PRODUTOS', ownDraft: true } as const;
+    const deOutra = { kind: 'PRODUTOS', ownDraft: false } as const;
+    const digitadaDeOutra = { kind: 'DIGITADA', ownDraft: false } as const;
+    expect(vendas.canHandleOthersSaleDrafts(EstablishmentRole.DONO, [])).toBe(true);
+    expect(vendas.canHandleSaleDraft(EstablishmentRole.DONO, [], deOutra)).toBe(true);
+    expect(vendas.canHandleSaleDraft(EstablishmentRole.DONO, [], digitadaDeOutra)).toBe(true);
+    expect(vendas.canHandleSaleDraft(EstablishmentRole.DONO, D('VENDAS_REGISTRAR'), propria)).toBe(false);
+    expect(vendas.canHandleSaleDraft(EstablishmentRole.DONO, D('VENDAS_DIGITAR'), digitadaDeOutra)).toBe(false);
+    expect(vendas.canHandleSaleDraft(EstablishmentRole.DONO, D('VENDAS_DIGITAR'), deOutra)).toBe(true);
+    const tudo = G(...VENDAS, 'VENDAS_DIGITAR', 'VENDAS_ESPERA_OUTRAS');
+    for (const role of [EstablishmentRole.GERENTE, EstablishmentRole.RECEPCIONISTA]) {
+      const ov = effectiveOverrides(legacySubject(role), true, tudo);
+      expect(vendas.canHandleOthersSaleDrafts(role, ov), role).toBe(false);
+      expect(vendas.canHandleSaleDraft(role, ov, propria), role).toBe(true);
+      expect(vendas.canHandleSaleDraft(role, ov, deOutra), role).toBe(false);
+      expect(vendas.canHandleSaleDraft(role, ov, { kind: 'DIGITADA', ownDraft: true }), role).toBe(false);
+    }
+    expect(vendas.canUseSaleDrafts(EstablishmentRole.PROFISSIONAL, effectiveOverrides(legacySubject(EstablishmentRole.PROFISSIONAL), true, tudo))).toBe(false);
   });
 });

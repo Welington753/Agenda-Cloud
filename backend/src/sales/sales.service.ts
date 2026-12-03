@@ -123,6 +123,7 @@ import {
   type SaleView,
 } from './sales-views.js';
 import { caixaAbertoOpcional, controleDeCaixa } from '../cash/cash-control.js';
+import { consumirEspera, ehEsperaNaoEncontrada, type EsperaTravada } from './sale-drafts.js';
 
 type Politica = (subject: AccessSubject, overrides: readonly PermissionOverrideLike[]) => boolean;
 
@@ -374,9 +375,13 @@ export class SalesService {
       });
       return { created: true, sale: await vendaPorId(manager, a.tenantId, id) };
     } catch (error) {
-      if (isUniqueViolation(error, 'uq_sales_request_key')) {
+      if (isUniqueViolation(error, 'uq_sales_request_key') || (dto.draft && ehEsperaNaoEncontrada(error))) {
+        // O mesmo pedido confirmado ao mesmo tempo (clique duplo, reenvio):
+        // o segundo encontra a chave usada ou a espera já apagada pelo
+        // primeiro, e devolve a venda gravada.
         const outra = await this.repeticao(manager, a.tenantId, userId, dto.requestKey, impressao);
         if (outra) return { created: false, sale: outra };
+        if (!isUniqueViolation(error, 'uq_sales_request_key')) throw error;
         throw CHAVE_EM_USO();
       }
       const principal = principalDoErroDeUnificado(error);
@@ -397,6 +402,11 @@ export class SalesService {
     const t = a.tenantId;
     const veSaldo = canViewStock(a.subject, ov(a));
     if (dto.consumerId) await travarCliente(tx, t, dto.consumerId);
+    // Confirmação a partir de uma espera: trava, confere e apaga a espera
+    // depois da trava do cliente (seção 3.4). Preços, saldo e permissões são
+    // os de agora, pelo caminho de sempre abaixo; uma recusa desfaz tudo e a
+    // espera continua guardada.
+    const espera = dto.draft ? await consumirEspera(tx, a, 'PRODUTOS', dto.draft) : null;
 
     // Produtos travados por ordem de id: duas vendas com os mesmos produtos
     // fazem fila sem impasse, e a segunda vê o saldo que a primeira deixou.
@@ -528,6 +538,7 @@ export class SalesService {
             lineTotalCents: l.lineTotalCents,
           })),
           ...(aprovado ? { priceApprovedBy: autorizadoPor(aprovado) } : {}),
+          ...daEspera(espera),
         },
       },
       now,
@@ -545,19 +556,30 @@ export class SalesService {
     const manager = this.dataSource.manager;
     const a = await autorizarVendas(manager, userId, tenantId, canTypeSales, SALES_NEW_SALE_FEATURES);
     const descricao = dto.description ?? TYPED_SALE_DEFAULT_DESCRIPTION;
-    const impressao = impressaoDaVendaDigitada({ consumerId: dto.consumerId, description: descricao, amountCents: dto.amountCents });
+    const impressao = impressaoDaVendaDigitada({ consumerId: dto.consumerId, description: descricao, amountCents: dto.amountCents, draft: dto.draft });
     const repetida = await this.repeticao(manager, a.tenantId, userId, dto.requestKey, impressao);
     if (repetida) return { created: false, sale: repetida };
     try {
       const id = await this.dataSource.transaction(async (tx) => {
         const aa = await autorizarVendas(tx, userId, tenantId, canTypeSales, SALES_NEW_SALE_FEATURES);
-        return this.gravarVendaDigitada(tx, aa, userId, { consumerId: dto.consumerId, descricao, valor: dto.amountCents, chave: dto.requestKey }, impressao, now);
+        return this.gravarVendaDigitada(
+          tx,
+          aa,
+          userId,
+          { consumerId: dto.consumerId, descricao, valor: dto.amountCents, chave: dto.requestKey, draft: dto.draft ?? null },
+          impressao,
+          now,
+        );
       });
       return { created: true, sale: await vendaPorId(manager, a.tenantId, id) };
     } catch (error) {
-      if (isUniqueViolation(error, 'uq_sales_request_key')) {
+      if (isUniqueViolation(error, 'uq_sales_request_key') || (dto.draft && ehEsperaNaoEncontrada(error))) {
+        // O mesmo pedido confirmado ao mesmo tempo (clique duplo, reenvio):
+        // o segundo encontra a chave usada ou a espera já apagada pelo
+        // primeiro, e devolve a venda gravada.
         const outra = await this.repeticao(manager, a.tenantId, userId, dto.requestKey, impressao);
         if (outra) return { created: false, sale: outra };
+        if (!isUniqueViolation(error, 'uq_sales_request_key')) throw error;
         throw CHAVE_EM_USO();
       }
       const principal = principalDoErroDeUnificado(error);
@@ -570,12 +592,13 @@ export class SalesService {
     tx: EntityManager,
     a: AuthorizedTenant,
     userId: string,
-    venda: { consumerId: string | null; descricao: string; valor: number; chave: string },
+    venda: { consumerId: string | null; descricao: string; valor: number; chave: string; draft: { id: string; version: number } | null },
     impressao: string,
     now: Date,
   ): Promise<string> {
     const t = a.tenantId;
     if (venda.consumerId) await travarCliente(tx, t, venda.consumerId);
+    const espera = venda.draft ? await consumirEspera(tx, a, 'DIGITADA', venda.draft) : null;
     // O mesmo caixa da venda de produtos: o aberto de quem registra, se houver.
     const caixa = (await controleDeCaixa(tx, t, false)) ? await caixaAbertoOpcional(tx, t, a.membershipId) : null;
     const saleId = generateId();
@@ -599,7 +622,7 @@ export class SalesService {
         actor: await loadActor(tx, userId),
         tenantId: t,
         summary: `Venda digitada de ${(venda.valor / 100).toFixed(2)} registrada.`,
-        newData: { saleId, kind: 'DIGITADA', consumerId: venda.consumerId, totalCents: venda.valor, description: venda.descricao },
+        newData: { saleId, kind: 'DIGITADA', consumerId: venda.consumerId, totalCents: venda.valor, description: venda.descricao, ...daEspera(espera) },
       },
       now,
     );
@@ -905,12 +928,17 @@ export class SalesService {
 
 /** Cliente da venda: do estabelecimento e ativo, travado contra a unificação
  * (`FOR SHARE`). O gatilho `trg_sales_consumer_active` é a garantia final. */
-async function travarCliente(tx: EntityManager, tenantId: string, consumerId: string): Promise<void> {
+export async function travarCliente(tx: EntityManager, tenantId: string, consumerId: string): Promise<void> {
   const [c] = linhasDe<{ merged_into_consumer_id: string | null }>(
     await tx.query(`SELECT merged_into_consumer_id FROM consumers WHERE tenant_id = $1 AND id = $2 FOR SHARE`, [tenantId, consumerId]),
   );
   if (!c) throw new NotFoundException({ code: 'CLIENTE_NAO_ENCONTRADO', message: 'Cliente não encontrado.' });
   if (c.merged_into_consumer_id) throw clienteUnificado(c.merged_into_consumer_id);
+}
+
+/** A espera de onde a venda saiu, na auditoria da venda. */
+function daEspera(espera: EsperaTravada | null): Record<string, unknown> {
+  return espera ? { fromDraft: { draftId: espera.id, number: espera.number, createdByMembershipId: espera.createdByMembershipId } } : {};
 }
 
 export const recebimentoAtivo = () =>
