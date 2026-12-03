@@ -15,6 +15,7 @@ import { mensagemDaAutorizacao } from "@/lib/conta/autorizacao";
 import { formatarMoeda } from "@/lib/format";
 import { mensagemDaRecusa } from "@/lib/vendas/apresentacao";
 import type { LinhaAvaliada } from "@/lib/vendas/carrinho";
+import { mensagemDaEspera } from "@/lib/vendas/espera";
 import type { EstadoDoEnvio } from "@/lib/vendas/envio";
 
 /** O que a pessoa que autoriza vê: valor, o registro e quem executa. */
@@ -43,6 +44,7 @@ export function FechamentoDoBalcao({
   envio,
   podeConfirmar,
   aoConfirmar,
+  aoAbrirVersaoAtual = null,
 }: {
   tenantId: string;
   cliente: ReactNode;
@@ -54,6 +56,8 @@ export function FechamentoDoBalcao({
   envio: EstadoDoEnvio<CorpoDaVenda>;
   podeConfirmar: boolean;
   aoConfirmar: () => void;
+  /** A espera retomada mudou em outra tela (409): abre a versão atual. */
+  aoAbrirVersaoAtual?: (() => void) | null;
 }) {
   const valor = formatarMoeda(total.valorCentavos);
   const texto =
@@ -98,7 +102,14 @@ export function FechamentoDoBalcao({
       )}
       {envio.fase === "recusado" && (
         <p role="alert" className="text-sm text-ink" data-testid="erro-venda">
-          {precisaAutorizacao ? mensagemDaAutorizacao(envio.resultado) : mensagemDaRecusa(envio.resultado)} Nada foi gravado.
+          {mensagemDaEspera(envio.resultado, "confirmar") ??
+            (precisaAutorizacao ? mensagemDaAutorizacao(envio.resultado) : mensagemDaRecusa(envio.resultado))}{" "}
+          Nada foi gravado.
+          {aoAbrirVersaoAtual && (
+            <button type="button" className="ml-1 min-h-11 font-semibold text-[color:var(--color-accent-hover)] underline" onClick={aoAbrirVersaoAtual} data-testid="abrir-versao-atual-venda">
+              Abrir a versão atual
+            </button>
+          )}
         </p>
       )}
       {envio.fase === "incerto" && (

@@ -15,6 +15,7 @@ import { SALES_PERMISSIONS } from '../../migrations/1794528000000-SalesEnumValue
 import { APPROVAL_PERMISSION_MODE, PERMISSION_MODEL_PERMISSIONS } from '../../migrations/1794700800000-PermissionModelEnumValues.js';
 import { CASH_PERMISSIONS } from '../../migrations/1794960000000-CashEnumValues.js';
 import { TYPED_SALE_PERMISSIONS } from '../../migrations/1795219200000-TypedSaleEnumValues.js';
+import { SALE_DRAFT_PERMISSIONS } from '../../migrations/1795392000000-SaleDraftEnumValues.js';
 import { MANAGER_PERMISSIONS } from '../../common/manager-permissions.js';
 import { STAFF_PERMISSIONS } from '../../common/staff-permissions.js';
 import { EFFECTIVE_TENANT_PERMISSIONS } from '../../accounts/tenant-effective-access.js';
@@ -31,7 +32,7 @@ function valoresIniciais(): string[] {
 }
 
 describe('Permission e o enum permission do banco', () => {
-  it('só estas oito migrations, além da inicial, acrescentam valores ao enum permission', () => {
+  it('só estas nove migrations, além da inicial, acrescentam valores ao enum permission', () => {
     const quemAltera = globSync(path.join(MIGRATIONS, '*.ts'))
       .filter((f) => !f.endsWith('.spec.ts'))
       .filter((f) => /ALTER TYPE permission ADD VALUE/.test(readFileSync(f, 'utf8')))
@@ -46,10 +47,11 @@ describe('Permission e o enum permission do banco', () => {
       '1794700800000-PermissionModelEnumValues.ts',
       '1794960000000-CashEnumValues.ts',
       '1795219200000-TypedSaleEnumValues.ts',
+      '1795392000000-SaleDraftEnumValues.ts',
     ]);
   });
 
-  it('tem exatamente os valores das migrations, nem mais nem menos (52)', () => {
+  it('tem exatamente os valores das migrations, nem mais nem menos (53)', () => {
     const doBanco = [
       ...valoresIniciais(),
       ...NEW_TEAM_PERMISSIONS,
@@ -60,10 +62,11 @@ describe('Permission e o enum permission do banco', () => {
       ...PERMISSION_MODEL_PERMISSIONS,
       ...CASH_PERMISSIONS,
       ...TYPED_SALE_PERMISSIONS,
+      ...SALE_DRAFT_PERMISSIONS,
     ];
     expect(new Set(doBanco).size).toBe(doBanco.length);
     expect(Object.values(Permission).sort()).toEqual([...doBanco].sort());
-    expect(Object.values(Permission)).toHaveLength(52);
+    expect(Object.values(Permission)).toHaveLength(53);
     // Nome do membro igual ao valor, como no resto do enum.
     for (const [nome, valor] of Object.entries(Permission)) expect(nome).toBe(valor);
   });

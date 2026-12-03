@@ -15,14 +15,20 @@
 // falta preço; resposta perdida trava a tela e "Enviar de novo" repete a
 // MESMA chave com o MESMO conteúdo; preço "somente com autorização" pede quem
 // autoriza e a senha só no envio; o servidor confere saldo, preço e cliente.
-// A venda digitada tem tela própria (venda-digitada.tsx); a espera é outra
-// entrega: nenhum botão dela aqui.
+// A venda digitada tem tela própria (venda-digitada.tsx).
+//
+// Venda em espera (esperas.tsx; seção 3.4): a barra fica no topo do carrinho.
+// Guardar limpa o carrinho; retomar troca o carrinho pela espera como está
+// AGORA (preço sugerido atual, avisos nas linhas) e a confirmação leva a
+// espera com a versão retomada. A autorização pontual nunca vem da espera:
+// é pedida de novo. `?espera=<id>` retoma ao abrir; `?esperas=1` abre a lista
+// (atalho do Meu caixa).
 import { useLayoutEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import type { EscolhaDeAutorizacao } from "@/components/conta/autorizacao-pontual";
-import { Botao } from "@/components/ui/button";
 import { acaoAdministrativa, novaChaveDeFormulario } from "@/lib/administracao/api-contas";
 import type { ProdutoDoBalcao } from "@/lib/api/balcao-api";
+import type { ComEspera, EsperaRetomada } from "@/lib/api/esperas-api";
 import { caminhoVendas, ehVendaGravada, type ClienteDaBusca, type CorpoDaVenda, type RecebimentoDeVenda, type Venda } from "@/lib/api/vendas-api";
 import { resumoDoTotal, somar, tocarProduto } from "@/lib/balcao/carrinho";
 import { RAIZ, type LugarNoCarrinho, type PosicaoNoCatalogo } from "@/lib/balcao/navegacao";
@@ -31,15 +37,18 @@ import { formatarQuantidade } from "@/lib/estoque/quantidade";
 import { clienteDoPedido, type ModoDoCliente } from "@/lib/vendas/apresentacao";
 import { alterarLinha, aplicarRecusa, avaliarCarrinho, corpoDaVenda, produtosDaRecusa, removerLinha, type LinhaDoCarrinho } from "@/lib/vendas/carrinho";
 import { concluirEnvio, descartarRecusa, formularioTravado, iniciarEnvio, novoEnvio, type EstadoDoEnvio } from "@/lib/vendas/envio";
+import { carrinhoDaEspera, corpoDaEsperaDeProdutos, ehEsperaAlterada } from "@/lib/vendas/espera";
 import { CatalogoDoBalcao } from "./catalogo-do-balcao";
 import { ClienteDoBalcao } from "./cliente-do-balcao";
+import { BarraDeEsperas } from "./esperas";
+import { useEsperaNaTela } from "./use-esperas";
 import { FechamentoDoBalcao, ResumoMovel, detalhesDaAutorizacao } from "./fechamento-do-balcao";
 import { LinhaDoCarrinhoDoBalcao } from "./linha-do-carrinho";
+import { CabecalhoDoCarrinho, CarrinhoVazio, SeletorDeVista, type Vista } from "./partes-do-carrinho";
 import { useAlturaDaBarraInferior } from "./use-barra-inferior";
 import { VendaConcluida } from "./venda-concluida";
 
 const CODIGOS_POR_PRODUTO = new Set(["PRECO_ALTERADO", "UNIDADE_ALTERADA", "SALDO_INSUFICIENTE", "PRODUTO_SEM_PRECO"]);
-type Vista = "catalogo" | "carrinho";
 
 export function Balcao({
   tenantId,
@@ -61,13 +70,14 @@ export function Balcao({
   const [lugares, setLugares] = useState<Record<string, LugarNoCarrinho>>({});
   const [modoCliente, setModoCliente] = useState<ModoDoCliente>("balcao");
   const [cliente, setCliente] = useState<ClienteDaBusca | null>(null);
-  const [envio, setEnvio] = useState<EstadoDoEnvio<CorpoDaVenda>>(() => novoEnvio(novaChaveDeFormulario()));
+  const [envio, setEnvio] = useState<EstadoDoEnvio<CorpoDaVenda & ComEspera>>(() => novoEnvio(novaChaveDeFormulario()));
   const [aviso, setAviso] = useState<string | null>(null);
   const [concluida, setConcluida] = useState<{ venda: Venda; criada: boolean; recebimento: RecebimentoDeVenda | null } | null>(null);
   const [escolha, setEscolha] = useState<EscolhaDeAutorizacao>({ autorizador: "", senha: "" });
   const [posicao, setPosicao] = useState<PosicaoNoCatalogo>(RAIZ);
   const [busca, setBusca] = useState("");
-  const [vista, setVista] = useState<Vista>("catalogo");
+  // Vindo do atalho do Meu caixa ou de outra tela com uma espera: o carrinho.
+  const [vista, setVista] = useState<Vista>(() => (typeof window !== "undefined" && /[?&]esperas?=/.test(window.location.search) ? "carrinho" : "catalogo"));
   const [esvaziando, setEsvaziando] = useState(false);
   const emVoo = useRef(false);
   const linhasDoCarrinho = useRef(new Map<string, HTMLLIElement>());
@@ -75,11 +85,20 @@ export function Balcao({
   const rolagemDaVista = useRef<Record<Vista, number>>({ catalogo: 0, carrinho: 0 });
   const alturaDaBarra = useAlturaDaBarraInferior();
 
-  const travado = formularioTravado(envio);
   const podeEditarPreco = podeAlterarPreco || precoComAutorizacao;
   const avaliado = avaliarCarrinho(linhas, podeEditarPreco);
   const total = resumoDoTotal(avaliado);
   const doCliente = clienteDoPedido(modoCliente, cliente);
+  const espera = useEsperaNaTela({
+    tenantId,
+    tipo: "PRODUTOS",
+    corpoDaEspera: (chave) => (doCliente.ok ? corpoDaEsperaDeProdutos(avaliado, doCliente.consumerId, chave) : null),
+    aplicar: abrirEspera,
+    limpar: novaVenda,
+    avisar: setAviso,
+  });
+  const vendaTravada = formularioTravado(envio);
+  const travado = vendaTravada || espera.ocupada;
   const comPrecoAlterado = avaliado.linhas.filter((l) => l.precoAlterado || l.sugeridoCentavos === null);
   const precisaAutorizacao = precoComAutorizacao && !podeAlterarPreco && comPrecoAlterado.length > 0;
   const aprovacao = precisaAutorizacao ? aprovacaoPronta(escolha) : null;
@@ -104,7 +123,21 @@ export function Balcao({
   function mudarLinhas(mudar: (atuais: LinhaDoCarrinho[]) => LinhaDoCarrinho[]) {
     setLinhas(mudar);
     setEnvio(descartarRecusa);
+    espera.esperas.esquecerRecusa();
     setEsvaziando(false);
+  }
+
+  /** Troca o carrinho pela espera lida agora (só setters: roda também ao
+   * abrir com `?espera=`). A autorização pontual recomeça vazia. */
+  function abrirEspera(e: EsperaRetomada) {
+    const doCarrinho = carrinhoDaEspera(e);
+    setLinhas(doCarrinho.linhas);
+    setLugares(doCarrinho.lugares);
+    setModoCliente(e.consumer ? "cliente" : "balcao");
+    setCliente(e.consumer);
+    setEscolha({ autorizador: "", senha: "" });
+    setEsvaziando(false);
+    setEnvio(novoEnvio(novaChaveDeFormulario()));
   }
 
   function tocar(p: ProdutoDoBalcao) {
@@ -133,17 +166,23 @@ export function Balcao({
   function escolherCliente(escolhido: ClienteDaBusca | null) {
     setCliente(escolhido);
     setEnvio(descartarRecusa);
+    espera.esperas.esquecerRecusa();
   }
 
   function trocarModoCliente(modo: ModoDoCliente) {
     setModoCliente(modo);
     if (modo === "balcao") setCliente(null);
     setEnvio(descartarRecusa);
+    espera.esperas.esquecerRecusa();
   }
 
   async function confirmar() {
     if (emVoo.current) return;
-    const inicio = iniciarEnvio(envio, (chave) => (doCliente.ok ? corpoDaVenda(avaliado, doCliente.consumerId, chave) : null));
+    // A espera retomada vai no corpo: um reenvio leva a mesma referência.
+    const inicio = iniciarEnvio(envio, (chave) => {
+      const corpo = doCliente.ok ? corpoDaVenda(avaliado, doCliente.consumerId, chave) : null;
+      return corpo && espera.referencia ? { ...corpo, draft: espera.referencia } : corpo;
+    });
     if (!inicio) return;
     emVoo.current = true;
     setEnvio(inicio.estado);
@@ -151,6 +190,7 @@ export function Balcao({
     const r = await acaoAdministrativa(caminhoVendas(tenantId), "POST", { ...inicio.corpo, ...(aprovacao ? { approval: aprovacao } : {}) });
     if (aprovacao) setEscolha((e) => ({ ...e, senha: "" }));
     emVoo.current = false;
+    espera.depoisDaVenda(r.tipo === "ok" && !ehVendaGravada(r.dados) ? { tipo: "rede" } : r);
     if (r.tipo === "ok" && ehVendaGravada(r.dados)) {
       setConcluida({ venda: r.dados.sale, criada: r.dados.created, recebimento: null });
       return;
@@ -170,6 +210,7 @@ export function Balcao({
   /** Só depois de um resultado confirmado (ou com o carrinho esvaziado
    * antes de enviar): outra venda, com outra chave. */
   function novaVenda() {
+    espera.soltar();
     setLinhas([]);
     setLugares({});
     setModoCliente("balcao");
@@ -186,20 +227,7 @@ export function Balcao({
     <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-3 lg:h-[calc(100dvh-4rem)]">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-ink">Balcão</h1>
-        <div role="group" aria-label="Vista" className="grid w-full grid-cols-2 gap-1 rounded-[var(--radius-control)] bg-paper-muted p-1 lg:hidden">
-          {(["catalogo", "carrinho"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={vista === v}
-              onClick={() => trocarVista(v)}
-              className={clsx("min-h-11 rounded-md text-sm font-semibold", vista === v ? "bg-card text-[color:var(--color-accent-hover)] shadow-sm" : "text-ink-soft")}
-              data-testid={`vista-${v}`}
-            >
-              {v === "catalogo" ? "Catálogo" : `Carrinho${n ? ` (${n})` : ""}`}
-            </button>
-          ))}
-        </div>
+        <SeletorDeVista vista={vista} itens={n} aoTrocar={trocarVista} />
       </div>
 
       <div className="lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_clamp(360px,32vw,460px)] lg:gap-5">
@@ -245,45 +273,23 @@ export function Balcao({
             />
           ) : (
             <>
-              <div className="flex min-h-12 items-center justify-between gap-2 border-b border-border px-3.5 py-1.5">
-                <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-                  Carrinho
-                  {n > 0 && <span className="rounded-full bg-accent-soft px-2 text-xs leading-5 font-bold text-[color:var(--color-accent-hover)]">{n}</span>}
-                </h2>
-                {n > 0 && !travado && (
-                  <span className="flex items-center gap-1 text-sm">
-                    {esvaziando ? (
-                      <>
-                        <span className="text-ink-soft">Esvaziar?</span>
-                        <button type="button" className="min-h-11 px-2 font-semibold text-[color:var(--color-danger)] underline" onClick={novaVenda} data-testid="confirmar-esvaziar">
-                          Sim
-                        </button>
-                        <button type="button" className="min-h-11 px-2 font-semibold text-ink-soft underline" onClick={() => setEsvaziando(false)}>
-                          Não
-                        </button>
-                      </>
-                    ) : (
-                      <button type="button" className="min-h-11 px-2 font-semibold text-[color:var(--color-accent-hover)] underline" onClick={() => setEsvaziando(true)} data-testid="esvaziar">
-                        Esvaziar
-                      </button>
-                    )}
-                  </span>
-                )}
-              </div>
+              <CabecalhoDoCarrinho itens={n} podeEsvaziar={!travado} esvaziando={esvaziando} aoPerguntar={setEsvaziando} aoEsvaziar={novaVenda} />
+              <BarraDeEsperas
+                tenantId={tenantId}
+                tipo="PRODUTOS"
+                tela={espera}
+                podeGuardar={doCliente.ok && corpoDaEsperaDeProdutos(avaliado, doCliente.consumerId, "-") !== null}
+                conteudoAtual={n ? `O carrinho atual tem ${n === 1 ? "1 item" : `${n} itens`}.` : null}
+                desativado={vendaTravada}
+              />
               {aviso && (
-                <p role="status" className="mx-3.5 mt-2 hidden text-sm text-ink lg:block">
+                <p role="status" className="mx-3.5 mt-2 text-sm text-ink" data-testid="aviso-do-carrinho">
                   {aviso}
                 </p>
               )}
               <div className="lg:min-h-20 lg:flex-1 lg:overflow-y-auto lg:[overflow-anchor:none]">
                 {n === 0 ? (
-                  <div className="px-5 py-8 text-center text-sm text-ink-soft" data-testid="carrinho-vazio">
-                    <p>O carrinho está vazio.</p>
-                    <p>Escolha uma categoria ou busque um produto.</p>
-                    <Botao type="button" variante="secundaria" className="mt-3 min-h-11 lg:hidden" onClick={() => trocarVista("catalogo")}>
-                      Ir ao catálogo
-                    </Botao>
-                  </div>
+                  <CarrinhoVazio aoIrAoCatalogo={() => trocarVista("catalogo")} />
                 ) : (
                   <ul data-testid="carrinho">
                     {avaliado.linhas.map((l) => (
@@ -318,8 +324,9 @@ export function Balcao({
                 }
                 precisaAutorizacao={precisaAutorizacao}
                 envio={envio}
-                podeConfirmar={envio.fase !== "enviando" && (travado || (!avaliado.problema && doCliente.ok && (!precisaAutorizacao || !!aprovacao)))}
+                podeConfirmar={envio.fase !== "enviando" && !espera.ocupada && (vendaTravada || (!avaliado.problema && doCliente.ok && (!precisaAutorizacao || !!aprovacao)))}
                 aoConfirmar={() => void confirmar()}
+                aoAbrirVersaoAtual={envio.fase === "recusado" && ehEsperaAlterada(envio.resultado) && espera.aberta ? () => void espera.abrirVersaoAtual() : null}
               />
             </>
           )}

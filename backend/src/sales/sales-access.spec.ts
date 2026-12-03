@@ -15,7 +15,10 @@ import {
   canReceiveSale,
   canRefundSalePayments,
   canRegisterSales,
+  canHandleOthersSaleDrafts,
+  canHandleSaleDraft,
   canTypeSales,
+  canUseSaleDrafts,
   canViewAllSales,
 } from './sales-access.js';
 import { SALES_PERMISSIONS } from '../migrations/1794528000000-SalesEnumValues.js';
@@ -153,5 +156,47 @@ describe('venda digitada (docs/plans/pdv-balcao.md, seção 3.3)', () => {
     for (const role of [GERENTE, RECEPCIONISTA, PROFISSIONAL]) {
       expect(canTypeSales(legacySubject(role), g('VENDAS_DIGITAR', ...SALES_PERMISSIONS)), role).toBe(false);
     }
+  });
+});
+
+describe('venda em espera (docs/plans/pdv-balcao.md, seção 3.4)', () => {
+  const individual = { role: GERENTE, accessModel: 'INDIVIDUAL' } as const;
+  const propria = { kind: 'PRODUTOS', ownDraft: true } as const;
+  const deOutra = { kind: 'PRODUTOS', ownDraft: false } as const;
+  const digitadaPropria = { kind: 'DIGITADA', ownDraft: true } as const;
+  const digitadaDeOutra = { kind: 'DIGITADA', ownDraft: false } as const;
+
+  it('INDIVIDUAL: a própria espera pelo tipo; a de outra pessoa só com a concessão explícita, nunca automática', () => {
+    const registrar = g('VENDAS_REGISTRAR');
+    expect(canUseSaleDrafts(individual, registrar)).toBe(true);
+    expect(canHandleSaleDraft(individual, registrar, propria)).toBe(true);
+    expect(canHandleSaleDraft(individual, registrar, deOutra)).toBe(false);
+    expect(canHandleSaleDraft(individual, registrar, digitadaPropria)).toBe(false);
+    // Todas as permissões de vendas de antes não trazem as esperas de outras pessoas.
+    expect(canHandleOthersSaleDrafts(individual, g(...SALES_PERMISSIONS, 'VENDAS_DIGITAR'))).toBe(false);
+    // A concessão exige registrar vendas (dependência técnica).
+    expect(canHandleOthersSaleDrafts(individual, g('VENDAS_ESPERA_OUTRAS'))).toBe(false);
+    const outras = g('VENDAS_REGISTRAR', 'VENDAS_ESPERA_OUTRAS');
+    expect(canHandleSaleDraft(individual, outras, deOutra)).toBe(true);
+    // A espera digitada de outra pessoa também exige a venda digitada agora.
+    expect(canHandleSaleDraft(individual, outras, digitadaDeOutra)).toBe(false);
+    expect(canHandleSaleDraft(individual, g('VENDAS_REGISTRAR', 'VENDAS_ESPERA_OUTRAS', 'VENDAS_DIGITAR'), digitadaDeOutra)).toBe(true);
+    // Só a venda digitada: a própria espera digitada, nunca a de produtos.
+    const digitar = g('VENDAS_REGISTRAR', 'VENDAS_DIGITAR');
+    expect(canHandleSaleDraft(individual, digitar, digitadaPropria)).toBe(true);
+    expect(canUseSaleDrafts(individual, [])).toBe(false);
+  });
+
+  it('LEGADO: o dono vê todas (salvo DENIED de registrar); gerente e recepcionista só as próprias de produtos', () => {
+    expect(canHandleSaleDraft(legacySubject(DONO), [], deOutra)).toBe(true);
+    expect(canHandleSaleDraft(legacySubject(DONO), [], digitadaDeOutra)).toBe(true);
+    expect(canHandleSaleDraft(legacySubject(DONO), n('VENDAS_REGISTRAR'), deOutra)).toBe(false);
+    for (const role of [GERENTE, RECEPCIONISTA]) {
+      const tudo = g(...SALES_PERMISSIONS, 'VENDAS_DIGITAR', 'VENDAS_ESPERA_OUTRAS');
+      expect(canHandleOthersSaleDrafts(legacySubject(role), tudo), role).toBe(false);
+      expect(canHandleSaleDraft(legacySubject(role), tudo, deOutra), role).toBe(false);
+      expect(canHandleSaleDraft(legacySubject(role), tudo, digitadaPropria), role).toBe(false);
+    }
+    expect(canUseSaleDrafts(legacySubject(PROFISSIONAL), g(...SALES_PERMISSIONS))).toBe(false);
   });
 });

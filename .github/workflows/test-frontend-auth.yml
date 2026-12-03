@@ -908,6 +908,24 @@ jobs:
           PLAYWRIGHT_OUTPUT_DIR: test-results/venda-digitada
         run: bash .github/scripts/playwright-na-imagem.sh npm run test:browser:venda-digitada
 
+      # Venda em espera (docs/plans/pdv-balcao.md, seção 3.4): guardar sem
+      # vender nem baixar, recarregar, guardar atual e retomar com preço novo,
+      # atualizar, espera alterada em outra tela (409) sem sobrescrita, resposta
+      # perdida sem espera duplicada, descartar, venda digitada e celular.
+      # Invocação própria (1 cadastro).
+      - name: Run sale draft flow (hold, resume, update, conflict, discard)
+        id: browser_venda_espera
+        env:
+          NODE_ENV: development
+          DATABASE_URL: "postgresql://disposable_user:disposable_pass@127.0.0.1:55433/disposable_db"
+          DIRECT_URL: "postgresql://disposable_user:disposable_pass@127.0.0.1:55433/disposable_db"
+          FRONTEND_URL: "http://localhost:3000"
+          NEXT_PUBLIC_API_URL: "http://localhost:3001"
+          NODE_EXTRA_CA_CERTS: /tmp/frontend-auth-e2e-certs/server.crt
+          CI: "true"
+          PLAYWRIGHT_OUTPUT_DIR: test-results/venda-espera
+        run: bash .github/scripts/playwright-na-imagem.sh npm run test:browser:venda-espera
+
       # Invocação SEPARADA do Playwright, mesmo motivo das anteriores
       # (orçamento de POST /auth/register por IP): a visualização da agenda
       # real — ordem, filtro, navegação de dias, estados de carregamento, erro
@@ -1305,6 +1323,7 @@ jobs:
             steps.browser_vendas.outcome == 'failure' ||
             steps.browser_balcao.outcome == 'failure' ||
             steps.browser_venda_digitada.outcome == 'failure' ||
+            steps.browser_venda_espera.outcome == 'failure' ||
             steps.browser_proxy.outcome == 'failure'
           )
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

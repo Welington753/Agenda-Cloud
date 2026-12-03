@@ -5,11 +5,14 @@ import {
   MAX_TYPED_SALE_CENTS,
   createSaleSchema,
   createTypedSaleSchema,
+  createSaleDraftSchema,
+  discardSaleDraftSchema,
+  updateSaleDraftSchema,
   recordSalePaymentSchema,
   saleConsumerSearchSchema,
   saleListQuerySchema,
 } from './sales.dto.js';
-import { impressaoDaVenda, impressaoDaVendaDigitada, mesmoMotivo, mesmoRecebimento } from './sale-request-fingerprint.js';
+import { impressaoDaEspera, impressaoDaVenda, impressaoDaVendaDigitada, mesmoMotivo, mesmoRecebimento } from './sale-request-fingerprint.js';
 import { MAX_SALE_ITEMS, MAX_UNIT_PRICE_CENTS } from './sale-math.js';
 
 const CHAVE = 'chave-de-teste-0001';
@@ -158,5 +161,59 @@ describe('createTypedSaleSchema (venda digitada)', () => {
     expect(impressaoDaVendaDigitada(base)).not.toBe(impressaoDaVendaDigitada({ ...base, description: 'Outra' }));
     expect(impressaoDaVendaDigitada(base)).not.toBe(impressaoDaVendaDigitada({ ...base, consumerId: 'cons_1' }));
     expect(impressaoDaVendaDigitada(base)).not.toBe(impressaoDaVenda({ consumerId: null, items: [] }));
+  });
+});
+
+describe('venda em espera (corpos e impressão digital)', () => {
+  const produtos = { requestKey: CHAVE, kind: 'PRODUTOS', consumerId: null, items: [item()] };
+  const digitada = { requestKey: CHAVE, kind: 'DIGITADA', consumerId: 'cons_1', description: '  Corte   avulso ', amountCents: 4500 };
+
+  it('guardar: um corpo por tipo, estrito; as regras de itens e valor da venda', () => {
+    expect(createSaleDraftSchema.parse(produtos)).toEqual(produtos);
+    expect(createSaleDraftSchema.parse(digitada)).toEqual({ ...digitada, description: 'Corte avulso' });
+    expect(createSaleDraftSchema.parse({ ...digitada, description: '   ' })).toMatchObject({ description: null });
+    for (const ruim of [
+      { ...produtos, kind: 'OUTRO' },
+      { ...produtos, items: [] },
+      { ...produtos, items: [item(), item()] },
+      { ...produtos, items: Array.from({ length: MAX_SALE_ITEMS + 1 }, (_, i) => item({ productId: `prod_${i}` })) },
+      { ...produtos, amountCents: 100 },
+      { ...produtos, expectedVersion: 1 },
+      { ...digitada, amountCents: 0 },
+      { ...digitada, amountCents: MAX_TYPED_SALE_CENTS + 1 },
+      { ...digitada, items: [item()] },
+      { ...digitada, description: 'x'.repeat(81) },
+      { kind: 'PRODUTOS', consumerId: null, items: [item()] },
+    ]) {
+      expect(createSaleDraftSchema.safeParse(ruim).success).toBe(false);
+    }
+  });
+
+  it('atualizar exige a versão lida; descartar leva só a versão; a venda aceita a referência à espera', () => {
+    expect(updateSaleDraftSchema.parse({ ...produtos, expectedVersion: 3 })).toMatchObject({ expectedVersion: 3 });
+    expect(updateSaleDraftSchema.safeParse(produtos).success).toBe(false);
+    expect(updateSaleDraftSchema.safeParse({ ...produtos, expectedVersion: 0 }).success).toBe(false);
+    expect(discardSaleDraftSchema.parse({ expectedVersion: 1 })).toEqual({ expectedVersion: 1 });
+    expect(discardSaleDraftSchema.safeParse({ expectedVersion: 1, reason: 'x' }).success).toBe(false);
+    const draft = { id: 'draft_1', version: 2 };
+    expect(createSaleSchema.parse({ requestKey: CHAVE, consumerId: null, items: [item()], draft })).toMatchObject({ draft });
+    expect(createTypedSaleSchema.parse({ requestKey: CHAVE, consumerId: null, amountCents: 100, draft })).toMatchObject({ draft });
+    expect(createSaleSchema.safeParse({ requestKey: CHAVE, consumerId: null, items: [item()], draft: { id: 'draft_1' } }).success).toBe(false);
+  });
+
+  it('impressão digital: conteúdo, tipo e alvo da atualização; a referência à espera muda a da venda', () => {
+    const p = { kind: 'PRODUTOS' as const, consumerId: null, items: [item() as never] };
+    const d = { kind: 'DIGITADA' as const, consumerId: null, description: 'Corte  avulso', amountCents: 4500 };
+    expect(impressaoDaEspera(p)).toBe(impressaoDaEspera({ ...p }));
+    expect(impressaoDaEspera(d)).toBe(impressaoDaEspera({ ...d, description: ' Corte avulso ' }));
+    expect(impressaoDaEspera(d)).not.toBe(impressaoDaEspera({ ...d, amountCents: 4501 }));
+    expect(impressaoDaEspera(p)).not.toBe(impressaoDaEspera(p, { draftId: 'draft_1', expectedVersion: 1 }));
+    expect(impressaoDaEspera(p, { draftId: 'draft_1', expectedVersion: 1 })).not.toBe(impressaoDaEspera(p, { draftId: 'draft_1', expectedVersion: 2 }));
+    expect(impressaoDaEspera(p)).not.toBe(impressaoDaVenda({ consumerId: null, items: p.items }));
+    const venda = { consumerId: null as string | null, items: p.items };
+    expect(impressaoDaVenda(venda)).not.toBe(impressaoDaVenda({ ...venda, draft: { id: 'draft_1', version: 1 } }));
+    expect(impressaoDaVendaDigitada({ consumerId: null, description: 'Corte', amountCents: 100 })).not.toBe(
+      impressaoDaVendaDigitada({ consumerId: null, description: 'Corte', amountCents: 100, draft: { id: 'draft_1', version: 1 } }),
+    );
   });
 });

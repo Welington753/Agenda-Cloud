@@ -26,6 +26,12 @@ const observacao = z
   .optional()
   .transform((v) => v ?? null);
 
+/** A espera retomada e a versão lida. */
+const draftRefSchema = z
+  .object({ id: idSchema, version: z.number().int().min(1).max(2_147_483_647) })
+  .strict()
+  .optional();
+
 const itemDaVenda = z
   .object({
     productId: idSchema,
@@ -57,26 +63,35 @@ export const createSaleSchema = z
      * impressão: o reenvio da mesma venda devolve a original sem conferir a
      * senha de novo. */
     approval: optionalApprovalSchema,
+    /** Confirmação a partir de uma espera (docs/plans/pdv-balcao.md, seção
+     * 3.4): a espera e a versão que a tela retomou. A venda trava a espera,
+     * confere o alcance e a versão (409 `ESPERA_ALTERADA` se outra tela a
+     * mudou) e a apaga na mesma transação. */
+    draft: draftRefSchema,
   })
   .strict()
-  .superRefine((v, ctx) => {
-    const ids = v.items.map((i) => i.productId);
-    if (new Set(ids).size !== ids.length) {
-      ctx.addIssue({ code: 'custom', path: ['items'], message: 'Produto repetido na venda: use uma linha por produto.' });
-      return;
-    }
-    // O zod v4 roda este refinamento mesmo com item inválido (já recusado
-    // acima): sem preço e quantidade válidos não há total a conferir.
-    let total: number;
-    try {
-      total = totalDaVenda(v.items);
-    } catch {
-      return;
-    }
-    if (total < 1) ctx.addIssue({ code: 'custom', path: ['items'], message: 'O total da venda precisa ser de pelo menos R$ 0,01.' });
-    if (total > MAX_SALE_TOTAL_CENTS) ctx.addIssue({ code: 'custom', path: ['items'], message: 'O total passa do limite de uma venda.' });
-  });
+  .superRefine((v, ctx) => conferirItens(v.items, ctx));
 export type CreateSaleDto = z.infer<typeof createSaleSchema>;
+
+/** Linhas da venda e da espera de produtos: produto sem repetição e total
+ * dentro dos limites da venda. */
+function conferirItens(items: readonly z.infer<typeof itemDaVenda>[], ctx: z.RefinementCtx) {
+  const ids = items.map((i) => i.productId);
+  if (new Set(ids).size !== ids.length) {
+    ctx.addIssue({ code: 'custom', path: ['items'], message: 'Produto repetido na venda: use uma linha por produto.' });
+    return;
+  }
+  // O zod v4 roda este refinamento mesmo com item inválido (já recusado
+  // acima): sem preço e quantidade válidos não há total a conferir.
+  let total: number;
+  try {
+    total = totalDaVenda(items);
+  } catch {
+    return;
+  }
+  if (total < 1) ctx.addIssue({ code: 'custom', path: ['items'], message: 'O total da venda precisa ser de pelo menos R$ 0,01.' });
+  if (total > MAX_SALE_TOTAL_CENTS) ctx.addIssue({ code: 'custom', path: ['items'], message: 'O total passa do limite de uma venda.' });
+}
 
 /** Maior valor de uma venda digitada: o da linha única (`ck_sale_items_price`),
  * que já cabe no teto da venda. */
@@ -99,9 +114,56 @@ export const createTypedSaleSchema = z
       .optional()
       .transform((v) => v ?? null),
     amountCents: z.number().int().positive().max(MAX_TYPED_SALE_CENTS),
+    draft: draftRefSchema,
   })
   .strict();
 export type CreateTypedSaleDto = z.infer<typeof createTypedSaleSchema>;
+
+/** Conteúdo de uma espera (docs/plans/pdv-balcao.md, seção 3.4), o mesmo da
+ * venda correspondente: na de produtos, as linhas do carrinho (o preço
+ * sugerido que a tela mostrou e o aplicado; diferente, fica como preço
+ * digitado); na digitada, valor, descrição e cliente. Nunca autorização: uma
+ * autorização dada antes da espera não é reaproveitada. */
+const conteudoDeProdutos = {
+  kind: z.literal('PRODUTOS'),
+  consumerId: idSchema.nullable(),
+  items: z.array(itemDaVenda).min(1).max(MAX_SALE_ITEMS),
+};
+const conteudoDigitado = {
+  kind: z.literal('DIGITADA'),
+  consumerId: idSchema.nullable(),
+  description: createTypedSaleSchema.shape.description,
+  amountCents: createTypedSaleSchema.shape.amountCents,
+};
+const conferirConteudo = (v: { kind: string; items?: readonly z.infer<typeof itemDaVenda>[] }, ctx: z.RefinementCtx) => {
+  if (v.kind === 'PRODUTOS' && v.items) conferirItens(v.items, ctx);
+};
+
+/** Guardar em espera: a chave do pedido (o reenvio devolve a mesma espera). */
+export const createSaleDraftSchema = z
+  .discriminatedUnion('kind', [
+    z.object({ requestKey: requestKeySchema, ...conteudoDeProdutos }).strict(),
+    z.object({ requestKey: requestKeySchema, ...conteudoDigitado }).strict(),
+  ])
+  .superRefine(conferirConteudo);
+export type CreateSaleDraftDto = z.infer<typeof createSaleDraftSchema>;
+
+const versaoEsperada = z.number().int().min(1).max(2_147_483_647);
+
+/** Atualizar a espera retomada: a versão lida (outra tela mudou depois, 409
+ * `ESPERA_ALTERADA`) e a chave do pedido (o reenvio da mesma atualização
+ * devolve a espera atualizada). O tipo não muda. */
+export const updateSaleDraftSchema = z
+  .discriminatedUnion('kind', [
+    z.object({ requestKey: requestKeySchema, expectedVersion: versaoEsperada, ...conteudoDeProdutos }).strict(),
+    z.object({ requestKey: requestKeySchema, expectedVersion: versaoEsperada, ...conteudoDigitado }).strict(),
+  ])
+  .superRefine(conferirConteudo);
+export type UpdateSaleDraftDto = z.infer<typeof updateSaleDraftSchema>;
+
+/** Descartar: a versão lida. */
+export const discardSaleDraftSchema = z.object({ expectedVersion: versaoEsperada }).strict();
+export type DiscardSaleDraftDto = z.infer<typeof discardSaleDraftSchema>;
 
 /** `approval`: autorização pontual de outra pessoa, quando quem cancela tem
  * a ação em "somente com autorização" (sem ela, a senha recente própria). */

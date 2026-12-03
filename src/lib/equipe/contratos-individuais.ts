@@ -13,6 +13,8 @@ export type PermissaoIndividual =
   | "VENDAS_RECEBER_OUTRAS"
   // Venda digitada: só individual, nunca concedida sozinha.
   | "VENDAS_DIGITAR"
+  // Esperas de outras pessoas (seção 3.4 do plano do PDV): só individual.
+  | "VENDAS_ESPERA_OUTRAS"
   // O próprio caixa: só vem no catálogo com o controle de caixa ativo.
   | `CAIXA_${"ABRIR" | "FECHAR" | "ENTRADA" | "SANGRIA"}`
   | `${AcaoComAutorizacao}_AUTORIZAR`;

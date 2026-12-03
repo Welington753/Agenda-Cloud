@@ -1,4 +1,5 @@
-// Ações da gestão de contas (tudo que ESCREVE). Cada resposta vira um
+// Ações da gestão de contas (tudo que ESCREVE, e a leitura que a tela trata
+// como ação, como retomar uma venda em espera). Cada resposta vira um
 // resultado explícito, sem exceção solta:
 //
 // - `reautenticar`: o servidor pediu a senha de novo (mudança sensível);
@@ -15,7 +16,8 @@ export type ResultadoAcao<T> =
   /** `codigo`: o `code` do 403 (ex.: RECURSO_NAO_CONTRATADO), quando houver. */
   | { tipo: "proibido"; mensagem: string; codigo?: string | null }
   | { tipo: "invalido"; mensagem: string }
-  | { tipo: "nao-encontrado"; mensagem: string }
+  /** `codigo`: o `code` do 404 (ex.: ESPERA_NAO_ENCONTRADA), quando houver. */
+  | { tipo: "nao-encontrado"; mensagem: string; codigo?: string | null }
   | { tipo: "sessao" }
   | { tipo: "limite" }
   | { tipo: "rede" }
@@ -41,7 +43,7 @@ function codigoDe(dados: unknown): string | null {
 
 export async function acaoAdministrativa<T>(
   path: string,
-  method: "POST" | "PATCH" | "PUT" | "DELETE",
+  method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
   body?: unknown,
 ): Promise<ResultadoAcao<T>> {
   const r = await apiRequest<T>(path, { method, body });
@@ -51,7 +53,7 @@ export async function acaoAdministrativa<T>(
   if (r.status === 401) return { tipo: "sessao" };
   if (r.status === 403 && codigo === REAUTENTICACAO) return { tipo: "reautenticar" };
   if (r.status === 403) return { tipo: "proibido", codigo, mensagem: mensagemDe(r.data, "Sua conta não tem permissão para esta ação.") };
-  if (r.status === 404) return { tipo: "nao-encontrado", mensagem: mensagemDe(r.data, "Registro não encontrado.") };
+  if (r.status === 404) return { tipo: "nao-encontrado", codigo, mensagem: mensagemDe(r.data, "Registro não encontrado.") };
   if (r.status === 409 || r.status === 410) {
     return { tipo: "conflito", codigo, mensagem: mensagemDe(r.data, "A operação não pôde ser feita agora."), dados: r.data };
   }

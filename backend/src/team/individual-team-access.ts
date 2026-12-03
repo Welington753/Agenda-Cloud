@@ -58,7 +58,7 @@ import type { PermissionOverrideLike } from '../common/tenant-authorization.js';
 import { canManageAppointmentStatus, canViewAppointments } from '../appointments/appointment-access.js';
 import { canViewCommissions } from '../commissions/commission-access.js';
 import { canOperateStock } from '../stock/stock-access.js';
-import { canReceiveOthersSales, canTypeSales } from '../sales/sales-access.js';
+import { canHandleOthersSaleDrafts, canReceiveOthersSales, canTypeSales } from '../sales/sales-access.js';
 import {
   APPROVABLE_ACTIONS,
   AUTHORIZE_PERMISSION,
@@ -157,6 +157,11 @@ const META_DO_MODELO_NOVO: Readonly<Partial<Record<IndividualGrant, Omit<Meta, '
     label: 'Registrar venda digitada',
     detail:
       'Registra uma venda por valor informado, com descrição e cliente opcionais, sem produto e sem estoque. Exige registrar vendas; registrar vendas não inclui a venda digitada.',
+  },
+  VENDAS_ESPERA_OUTRAS: {
+    label: 'Retomar esperas de outras pessoas',
+    detail:
+      'Vê, retoma, atualiza e descarta as vendas em espera guardadas por outras pessoas. Sem ela, cada pessoa vê só as próprias esperas. Exige registrar vendas.',
   },
   VENDAS_RECEBER: {
     label: 'Receber as próprias vendas',
@@ -308,6 +313,7 @@ function politicaDoDono(p: OfferedPermission): PoliticaDoDono {
   if (isStaffPermission(p)) return canManageAppointmentStatus;
   if (p === 'VENDAS_RECEBER_OUTRAS') return canReceiveOthersSales;
   if (p === 'VENDAS_DIGITAR') return canTypeSales;
+  if (p === 'VENDAS_ESPERA_OUTRAS') return canHandleOthersSaleDrafts;
   if (isCashOperation(p)) return (s, o) => canCash(s, o, p);
   if (isAuthorizePermission(p)) {
     // O dono concede autorizar só o que ele mesmo autoriza (sem restrição na
