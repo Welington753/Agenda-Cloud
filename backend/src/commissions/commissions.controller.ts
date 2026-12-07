@@ -1,4 +1,4 @@
-// Comissões do estabelecimento (dono): "Recebe comissão" e regra geral por
+// Comissões do estabelecimento (o dono e quem ele liberou): "Recebe comissão" e regra geral por
 // profissional (um a um ou em massa), exceções por serviço e o relatório
 // apurado. Sessão obrigatória; a autorização no estabelecimento é refeita
 // pelo serviço em toda requisição.

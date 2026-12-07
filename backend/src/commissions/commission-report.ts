@@ -41,7 +41,8 @@ export interface ReportOptions {
   timezone: string;
   period: { from: string; to: string };
   professionalId?: string;
-  /** Mostra a situação do recebimento do cliente (dono, nunca funcionário). */
+  /** Mostra a situação do recebimento do cliente (relatório de todos; nunca nas
+   * próprias comissões). */
   withClientPayment: boolean;
 }
 

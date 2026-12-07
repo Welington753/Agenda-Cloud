@@ -20,7 +20,8 @@
 // `MANAGER_PERMISSION_REQUIRES`, como em `managerCan`/`receptionistCan`. Os
 // códigos novos valem quando as ações equivalentes de hoje valem (seção 5.2):
 // uma linha gravada com um código novo nunca é lida no LEGADO. Os códigos que
-// só o INDIVIDUAL concede (`VENDAS_DIGITAR`) nunca valem no LEGADO fora do dono.
+// só o INDIVIDUAL concede (`VENDAS_DIGITAR`, comissões de todos) nunca valem
+// no LEGADO fora do dono.
 //
 // INDIVIDUAL = só as concessões explícitas do catálogo novo, com as
 // dependências técnicas dele (common/individual-permissions.ts). Sem teto por

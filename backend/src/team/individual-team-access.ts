@@ -10,9 +10,9 @@
 // 4, a autorização pontual: as quatro ações com três níveis
 // (common/approval-access.ts) aceitam "somente com autorização" (`APPROVAL`)
 // e os quatro `*_AUTORIZAR` são concessões. Ficam de fora, e por isso nunca
-// entram por esta tela: `CAIXA_*` e a sangria (etapa 5), a gestão da equipe e
-// as demais áreas administrativas (escolha 2, delegação ainda não feita),
-// unificar clientes (só do dono) e `ESTOQUE_GERENCIAR` (no modelo novo valem
+// entram por esta tela: a gestão da equipe, a Visão geral e as configurações
+// (escolha 2, delegação ainda não feita; as comissões de todos já entram, em
+// docs/plans/delegacoes-administrativas.md, etapa A), unificar clientes (só do dono) e `ESTOQUE_GERENCIAR` (no modelo novo valem
 // os quatro códigos de estoque).
 //
 // TRÊS NÍVEIS (seção 2.4): cada ação com três níveis fica bloqueada (sem
@@ -56,7 +56,7 @@ import {
 } from '../common/access-evaluation.js';
 import type { PermissionOverrideLike } from '../common/tenant-authorization.js';
 import { canManageAppointmentStatus, canViewAppointments } from '../appointments/appointment-access.js';
-import { canViewCommissions } from '../commissions/commission-access.js';
+import { canManageCommissionRules, canViewCommissions } from '../commissions/commission-access.js';
 import { canOperateStock } from '../stock/stock-access.js';
 import { canHandleOthersSaleDrafts, canReceiveOthersSales, canTypeSales } from '../sales/sales-access.js';
 import {
@@ -90,11 +90,12 @@ export function isOfferedPermission(valor: string): valor is OfferedPermission {
   return (INDIVIDUAL_OFFER as readonly string[]).includes(valor);
 }
 
-export type IndividualArea = 'AGENDA_PROPRIA' | ManagerArea | 'CAIXA';
+export type IndividualArea = 'AGENDA_PROPRIA' | ManagerArea | 'COMISSOES' | 'CAIXA';
 
 export const INDIVIDUAL_AREA_LABELS: Readonly<Record<IndividualArea, string>> = {
   AGENDA_PROPRIA: 'Própria agenda',
   ...MANAGER_AREA_LABELS,
+  COMISSOES: 'Comissões',
   CAIXA: 'Caixa',
 };
 
@@ -140,6 +141,16 @@ const META_PROPRIA: Readonly<Record<OwnAgendaPermission | StaffPermission, Meta>
  * (receber e cancelar distinguem a venda própria; o estoque tem quatro
  * operações). Os demais repetem o catálogo do gerente. */
 const META_DO_MODELO_NOVO: Readonly<Partial<Record<IndividualGrant, Omit<Meta, 'area'>>>> = {
+  COMISSOES_VISUALIZAR: {
+    label: 'Consultar as comissões de todos',
+    detail:
+      'Vê as comissões apuradas de todos os profissionais, com os atendimentos, os clientes e os valores. Não muda nenhuma regra.',
+  },
+  COMISSOES_GERENCIAR: {
+    label: 'Configurar comissões',
+    detail:
+      'Define quem recebe comissão, a regra geral e as exceções por serviço, uma a uma ou para vários profissionais. Vale para as próximas conclusões: não altera comissões já apuradas.',
+  },
   ESTOQUE_PRODUTOS: {
     label: 'Cadastrar produtos e categorias',
     detail:
@@ -256,7 +267,8 @@ export function individualMeta(p: OfferedPermission): Meta {
   return { area: gerente.area, label: gerente.label, detail: gerente.detail };
 }
 
-function areaDe(p: IndividualGrant): ManagerArea {
+function areaDe(p: IndividualGrant): IndividualArea {
+  if (p.startsWith('COMISSOES_')) return 'COMISSOES';
   return p.startsWith('ESTOQUE_') ? 'ESTOQUE' : 'VENDAS';
 }
 
@@ -297,7 +309,7 @@ export const NEEDS_PROFESSIONAL: readonly OfferedPermission[] = [OWN_AGENDA_PERM
 /** O adicional ou recurso do plano de que cada item depende para ser
  * concedido (uma concessão gravada antes de uma retirada fica guardada). */
 export function offerFeature(p: OfferedPermission): FeatureKey | null {
-  if (p === 'COMISSOES_PROPRIAS_VISUALIZAR') return FeatureKey.COMISSOES;
+  if (p.startsWith('COMISSOES_')) return FeatureKey.COMISSOES;
   if (p.startsWith('ESTOQUE_')) return FeatureKey.ESTOQUE;
   if (p.startsWith('VENDAS_')) return FeatureKey.VENDAS;
   // O caixa faz parte do adicional Vendas (seção 2.2).
@@ -309,7 +321,8 @@ export function offerFeature(p: OfferedPermission): FeatureKey | null {
  * rota aplica a ele, com os `DENIED` dele. */
 function politicaDoDono(p: OfferedPermission): PoliticaDoDono {
   if (p === OWN_AGENDA_PERMISSION) return canViewAppointments;
-  if (p === 'COMISSOES_PROPRIAS_VISUALIZAR') return canViewCommissions;
+  if (p === 'COMISSOES_PROPRIAS_VISUALIZAR' || p === 'COMISSOES_VISUALIZAR') return canViewCommissions;
+  if (p === 'COMISSOES_GERENCIAR') return canManageCommissionRules;
   if (isStaffPermission(p)) return canManageAppointmentStatus;
   if (p === 'VENDAS_RECEBER_OUTRAS') return canReceiveOthersSales;
   if (p === 'VENDAS_DIGITAR') return canTypeSales;
@@ -374,7 +387,7 @@ export const NOT_YET_AVAILABLE: readonly { key: string; label: string; reason: s
   },
   {
     key: 'ADMINISTRACAO',
-    label: 'Visão geral, configurações, agendamento online, avisos e comissões de todos',
+    label: 'Visão geral, configurações, agendamento online e avisos',
     reason: 'Continuam só do dono nesta versão.',
   },
   { key: 'UNIFICAR_CLIENTES', label: 'Unificar clientes', reason: 'Só o dono unifica clientes.' },

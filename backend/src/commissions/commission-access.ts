@@ -8,7 +8,16 @@
 // dinheiro) e sem `COMISSOES_VISUALIZAR` negado. Configura as regras se
 // também vê profissionais e serviços e não tem `COMISSOES_GERENCIAR` negado.
 //
-// GERENTE: nada neste lote (não há concessão de gerente para comissões).
+// MODELO ANTERIOR (LEGADO): nenhum outro papel consulta ou configura, nem com
+// `GRANTED` gravado.
+//
+// PERMISSÕES INDIVIDUAIS (docs/plans/delegacoes-administrativas.md, etapa A):
+// o dono concede em separado a consulta de todas (`COMISSOES_VISUALIZAR`, que
+// exige ver a agenda e os recebimentos) e a configuração
+// (`COMISSOES_GERENCIAR`, que exige a consulta, os profissionais e os
+// serviços). Ninguém recebe nenhuma das duas sozinho, e ver as próprias
+// comissões não dá a consulta de todas. As dependências ficam em
+// common/individual-permissions.ts.
 //
 // FUNCIONÁRIO (e gerente com profissional ligado e permissões confirmadas):
 // só as PRÓPRIAS comissões, e só com `COMISSOES_PROPRIAS_VISUALIZAR` concedida
@@ -18,14 +27,13 @@
 // (team/my-agenda.service.ts, `resolveStaffAccess`).
 //
 // BASE COMUM (docs/plans/permissoes-individuais.md, etapa 1): a consulta de
-// todos e a configuração decidem só por `accessAllows`, com a lista do dono
-// literal, como estava (a agenda e os recebimentos do dono olham só
-// `AGENDA_VISUALIZAR`; profissionais e serviços, só a própria consulta) e sem
-// concessão para os demais papéis. A consulta das próprias decide por
-// `accessCanOwn`. Sem mudança de regra; equivalência com a regra anterior em
+// todos e a configuração decidem por `accessCan`; a lista que barra o dono é a
+// de antes (`INDIVIDUAL_ONLY_OWNER_DENIALS`: a agenda e os recebimentos do
+// dono olham só `AGENDA_VISUALIZAR`; profissionais e serviços, só a própria
+// consulta). A consulta das próprias decide por `accessCanOwn`. Equivalência
+// do LEGADO e do dono com a regra anterior em
 // commission-access.equivalence.spec.ts.
-import { Permission } from '../entities/enums/permission.enum.js';
-import { accessAllows, accessCanOwn, effectiveAccess, type LegacyAction, type AccessSubject } from '../common/access-evaluation.js';
+import { accessCan, accessCanOwn, effectiveAccess, type AccessSubject } from '../common/access-evaluation.js';
 import { OWN_COMMISSIONS_PERMISSION } from '../common/staff-permissions.js';
 import type { PermissionOverrideLike } from '../common/tenant-authorization.js';
 
@@ -34,34 +42,17 @@ export const COMMISSION_RULES_FORBIDDEN_MESSAGE =
   'Você não tem permissão para configurar as comissões deste estabelecimento.';
 export const OWN_COMMISSIONS_FORBIDDEN_MESSAGE = 'O estabelecimento não liberou a consulta das suas comissões.';
 
-/** Só o dono: a consulta, a agenda e os recebimentos dele. */
-const VER_TODAS: LegacyAction = {
-  grants: null,
-  ownerDenials: [Permission.COMISSOES_VISUALIZAR, Permission.AGENDA_VISUALIZAR],
-};
-
-/** Só o dono: o que ele precisa para ver, mais configurar e ver profissionais
- * e serviços. */
-const CONFIGURAR: LegacyAction = {
-  grants: null,
-  ownerDenials: [
-    Permission.COMISSOES_VISUALIZAR,
-    Permission.AGENDA_VISUALIZAR,
-    Permission.COMISSOES_GERENCIAR,
-    Permission.PROFISSIONAIS_VISUALIZAR,
-    Permission.SERVICOS_VISUALIZAR,
-  ],
-};
-
+/** As comissões de TODOS os profissionais. */
 export function canViewCommissions(subject: AccessSubject, overrides: readonly PermissionOverrideLike[] = []): boolean {
-  return accessAllows(effectiveAccess(subject, overrides), VER_TODAS);
+  return accessCan(effectiveAccess(subject, overrides), 'COMISSOES_VISUALIZAR');
 }
 
+/** As regras de comissão (por profissional, por serviço e em massa). */
 export function canManageCommissionRules(
   subject: AccessSubject,
   overrides: readonly PermissionOverrideLike[] = [],
 ): boolean {
-  return accessAllows(effectiveAccess(subject, overrides), CONFIGURAR);
+  return accessCan(effectiveAccess(subject, overrides), 'COMISSOES_GERENCIAR');
 }
 
 /** As PRÓPRIAS comissões: a concessão do dono, com `DENIED` vencendo. Quem

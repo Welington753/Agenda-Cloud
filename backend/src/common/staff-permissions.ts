@@ -9,7 +9,7 @@
  * `Permission`, que espelha o banco; esta lista explícita é que define o que
  * se concede ao funcionário). `COMISSOES_PROPRIAS_VISUALIZAR` libera só as PRÓPRIAS
  * comissões (commissions/commission-access.ts); é separada de
- * `COMISSOES_VISUALIZAR`, que só restringe o dono. */
+ * `COMISSOES_VISUALIZAR`, a consulta de todos os profissionais. */
 export const STAFF_PERMISSIONS = [
   'ATENDIMENTO_PROPRIO_INICIAR',
   'ATENDIMENTO_PROPRIO_CONCLUIR',
