@@ -289,15 +289,16 @@ Atualizado em 07/12/2026.
 - **Ordem de merge:** depois do #175. O PR aponta para a integração (o CI só dispara para ela), então o diff dele mostra também o #175 até o merge dele.
 - **Falta:** a revisão do responsável.
 
-**Tela "A receber" (branch `feat/a-receber`, PR próprio, worktree `C:wta-receber`, empilhado sobre `fix/espera-reenvio`; sem migration; regras na seção 2.5 do plano de permissões):**
+**Tela "A receber" (branch `feat/a-receber`, PR #177, worktree `C:\wt\a-receber`, empilhado sobre `fix/espera-reenvio`; sem migration; regras na seção 2.5 do plano de permissões):**
 
 - **Feito:** lista com busca, recebimento na linha, detalhe limitado, recebimentos próprios, menu e rotas, identificador na venda concluída e no detalhe, e documentação.
 - **Testes executados em 07/12/2026** (PostgreSQL descartável com TLS, banco na 40):
   - db-e2e `vendas-receber-cancelar-postgres` (busca sem acento, `receivable` e recorte do detalhe), `typed-sale` e `autorizacao-pontual-postgres`: 38 aprovados;
   - backend: `npm run test` (2.558), `test:e2e` (229), `typecheck` e `lint` limpos;
   - web: `npm run test` (1.422), `lint`, `lint:types`, `tsc` e `build` limpos;
-  - navegador: suíte nova `a-receber` (passo próprio no CI), com uma funcionária que só recebe vendas de outras pessoas: menu e endereços fechados, lista sem contato do cliente, busca, detalhe limitado, resposta perdida, outra pessoa recebendo antes, estorno e caixa. Também as suítes cujo menu mudou (`vendas`, `venda-digitada`, `equipe-individual` e `caixa`);
+  - navegador: suíte nova `a-receber` (passo próprio no CI), com uma funcionária que só recebe vendas de outras pessoas: menu e endereços fechados, lista sem contato do cliente, busca, detalhe limitado, resposta perdida, outra pessoa recebendo antes, estorno e caixa. Também as suítes cujo menu mudou (`vendas`, `venda-digitada`, `equipe-individual`, `caixa` e `layout-por-tema`);
   - `test:db-e2e` completo: vale o CI do PR.
+- **Versão local de teste dos PRs #176 e #177:** `%USERPROFILE%\AgendaCloud-operacoes\teste-a-receber` (`iniciar.ps1`, `parar.ps1`, `LEIA-ME.txt` com o roteiro, fora do repositório), em `http://127.0.0.1:3200/login`. Cópia dos dados de `teste-pdv-disponivel` (que não mudou), migrada até a 40 num PostgreSQL próprio na porta 55458. Usa as portas 3200 e 3201 e roda junto com a do #175.
 - **Ordem de merge:** depois do #175 e do #176. O diff do PR mostra também os dois até os merges deles.
 - **Falta:** a revisão do responsável.
 
