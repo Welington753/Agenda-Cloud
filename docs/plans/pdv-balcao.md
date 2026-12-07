@@ -234,7 +234,9 @@ O protótipo é referência visual e de navegação. Segurança, permissões e p
 
 ## 10. Estado e retomada
 
-Atualizado em 03/12/2026 (noite).
+Atualizado em 07/12/2026.
+
+**P5 validado:** palavras do responsável, em 07/12/2026: "Testei a demonstração da venda em espera e deu certo." O registro é só esse; os cenários dos testes automáticos abaixo não são atribuídos ao teste manual.
 
 **P4 mesclado:** validação do responsável, nestas palavras: "Testei a demonstração da venda digitada e deu certo." O #173 entrou na integração como `e52ec29` (merge commit em 03/12/2026, 14:12 UTC, branch `feat/venda-digitada` preservada), no head aprovado `aebd99ccda19833aa598c5ebbb58081f409c51fb`, com o CI verde nele: `test-frontend-auth` (run 47118225514) e `test-migration-lote6b2` (run 47118225533). Auto-Deploy desligado na API e no web, conferido no Render antes do merge. Nada publicado: o piloto segue no par `8f71335`, banco na 28.
 
@@ -249,9 +251,11 @@ Atualizado em 03/12/2026 (noite).
   - `test:migration-e2e` não roda neste Windows; o CI do primeiro head (`c67bf0a`) reprovou só a contagem de tabelas do baseline (70, agora 73 com as três tabelas da espera), corrigida e conferida num banco migrado até a 38;
   - navegador: suíte nova `venda-espera` (passo próprio no CI). Não rodou neste computador: as portas 3000 e 3001 estavam com a versão local da venda digitada, que não foi encerrada; a execução que vale é a do CI do PR. Ela pegou dois defeitos, corrigidos: o passo 6 clicava em "Cabelo" com o catálogo já dentro dessa categoria; e a espera digitada retomada pela lista do Balcão abria a Venda digitada vazia, porque a tela nova renderiza antes de o Next trocar o endereço e lia `?espera=` cedo demais. Agora o endereço é lido no efeito de montagem e limpo com `router.replace`, como o atalho de Agendamentos;
   - CI no head `2f97cb5f941020a5e4c715757dc0f4c93f8081b4`: as duas execuções verdes (47168348866, com `venda-espera` e `venda-digitada`; 47168348773, migration). Uma execução anterior da migration falhou por instabilidade do runner ("database system is shutting down") e passou ao ser repetida.
-- **Falta:** a validação visual do responsável e o CI verde no head final (o desta revisão, só documentação). Sem merge até lá.
+- **Revisão final (07/12/2026):** conferidos o alcance (próprias e de outras pessoas), a versão na atualização e no descarte, a confirmação única, a ausência de efeito em estoque e caixa, preço e permissão relidos na confirmação, a autorização pontual (nunca gravada na espera), a retomada da digitada pela lista do Balcão, as migrations 37 e 38 e o retorno (seção 6). Um defeito corrigido: a lista cortava em 500 esperas do estabelecimento antes de aplicar o alcance, então muitas esperas de outras pessoas podiam esconder as próprias, e a recém-guardada podia não aparecer. Agora o limite conta só o que a pessoa alcança e, passando dele, ficam as mais novas (`SaleDraftsService.list`; caso novo em `test/sale-drafts.db-e2e-spec.ts`, que com `typed-sale` deu 26 aprovados num banco novo na 38; `typecheck` e `lint` limpos).
+- **Limite conhecido:** a chave de "Guardar em espera" vive na própria espera. Se a resposta se perde, outra pessoa conclui ou descarta essa espera e só então a primeira toca "Guardar de novo", nasce outra espera com o mesmo conteúdo. Não é venda nem mexe em estoque ou caixa, e aparece na lista para descarte.
+- **Falta:** o CI verde no head final e o merge.
 - **Só neste computador:** a versão local de teste da espera e as anteriores (`teste-venda-digitada` continua como estava).
-- **Próximo passo:** validação visual do P5 pela versão local de teste; depois, merge com o CI verde no head final. Antes de publicar: as contagens da seção 6 (P5 somado ao P4 e às etapas anteriores ainda não publicadas) e o ensaio do par anterior. Depois, P2/P3 (disponível no PDV).
+- **Próximo passo:** merge com o CI verde no head final. Antes de publicar: as contagens da seção 6 (P5 somado ao P4 e às etapas anteriores ainda não publicadas) e o ensaio do par anterior. Depois, P2/P3 (disponível no PDV).
 
 (Registro anterior, de 03/12/2026, fim do dia.)
 

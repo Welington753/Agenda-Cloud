@@ -38,7 +38,7 @@ import { linhasDe } from '../common/linhas-de.js';
 import type { AuthorizedTenant } from '../common/tenant-authorization.js';
 import { clienteUnificado, principalDoErroDeUnificado } from '../consumers/consumer-rules.js';
 import { generateId } from '../entities/common/generate-id.js';
-import type { SaleKind } from '../migrations/1795305600000-TypedSale.js';
+import { SALE_KINDS, type SaleKind } from '../migrations/1795305600000-TypedSale.js';
 import { canViewStock } from '../stock/stock-access.js';
 import { CHAVE_EM_USO, CHAVE_REUTILIZADA, iso, numero } from '../stock/stock-common.js';
 import type { StockUnit } from '../stock/stock-quantity.js';
@@ -55,6 +55,9 @@ import {
 } from './sales-access.js';
 import type { CreateSaleDraftDto, DiscardSaleDraftDto, UpdateSaleDraftDto } from './sales.dto.js';
 import { autorizarVendas, travarCliente } from './sales.service.js';
+
+/** Teto da lista de esperas no alcance de quem pede. */
+export const LIMITE_DA_LISTA_DE_ESPERAS = 500;
 
 /** Uma espera na lista ("Espera 3"). `own`: guardada por quem pede. O total é
  * o guardado (preço digitado ou o sugerido visto), só para reconhecer a
@@ -191,20 +194,26 @@ export class SaleDraftsService {
   constructor(private readonly dataSource: DataSource) {}
 
   /** As esperas no alcance de quem pede, das mais antigas para as mais
-   * novas. Sem paginação: a espera é um carrinho guardado, não um histórico
-   * (o limite protege a resposta). */
+   * novas. Sem paginação: a espera é um carrinho guardado, não um histórico.
+   * O limite protege a resposta e conta só o que a pessoa alcança (as de
+   * outras pessoas nunca escondem as próprias); passando dele, ficam as mais
+   * novas, para a recém-guardada sempre aparecer. */
   async list(userId: string, tenantId: string): Promise<{ drafts: SaleDraftSummaryView[] }> {
     const manager = this.dataSource.manager;
     const a = await autorizarVendas(manager, userId, tenantId, canUseSaleDrafts, SALES_NEW_SALE_FEATURES);
-    const linhas = linhasDe<EsperaRow>(
-      await manager.query(`${SELECT_ESPERA} WHERE d.tenant_id = $1 ORDER BY d.created_at, d.id LIMIT 500`, [a.tenantId]),
-    );
     const o = a.overrides ?? [];
-    return {
-      drafts: linhas
-        .filter((l) => canHandleSaleDraft(a.subject, o, { kind: l.kind, ownDraft: l.created_by_membership_id === a.membershipId }))
-        .map((l) => resumo(l, a.membershipId)),
-    };
+    // O alcance de cada tipo, pela mesma regra da espera avulsa.
+    const tipos = (ownDraft: boolean) => SALE_KINDS.filter((kind) => canHandleSaleDraft(a.subject, o, { kind, ownDraft }));
+    const linhas = linhasDe<EsperaRow>(
+      await manager.query(
+        `${SELECT_ESPERA}
+          WHERE d.tenant_id = $1
+            AND d.kind = ANY(CASE WHEN d.created_by_membership_id = $2 THEN $3::varchar[] ELSE $4::varchar[] END)
+          ORDER BY d.created_at DESC, d.id DESC LIMIT ${LIMITE_DA_LISTA_DE_ESPERAS}`,
+        [a.tenantId, a.membershipId, tipos(true), tipos(false)],
+      ),
+    );
+    return { drafts: linhas.reverse().map((l) => resumo(l, a.membershipId)) };
   }
 
   /** Retomar: a espera com cada produto como está agora e a lista do que

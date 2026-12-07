@@ -14,7 +14,7 @@ import type { DataSource } from 'typeorm';
 import { CashActivationService } from '../src/cash/cash-activation.service.js';
 import { CASH_CONTROL_ACTIVATION_ENV } from '../src/cash/cash-control.js';
 import { CashService } from '../src/cash/cash.service.js';
-import { SaleDraftsService } from '../src/sales/sale-drafts.service.js';
+import { LIMITE_DA_LISTA_DE_ESPERAS, SaleDraftsService } from '../src/sales/sale-drafts.service.js';
 import type { CreateSaleDraftDto } from '../src/sales/sales.dto.js';
 import { IndividualAccessService } from '../src/team/individual-access.service.js';
 import { abrirBanco, codigoDe, erroDe, novaChave, novoId, statusDe, urlDoBancoDescartavel, type Estabelecimento, type Pessoa } from './support/estoque.js';
@@ -218,6 +218,30 @@ describe.skipIf(!url)('venda em espera pelos serviços reais', () => {
       `INSERT INTO membership_permission_overrides (id, tenant_id, membership_id, permission, mode) VALUES ($1, $2, $3, 'VENDAS_ESPERA_OUTRAS', 'GRANTED')`,
       [novoId(), est.tenantId, olga.membershipId],
     );
+  });
+
+  it('lista com mais esperas que o limite: as de outras pessoas nunca escondem as próprias; a mais nova sempre aparece', async () => {
+    const loja = await v.loja('espera-cheia');
+    const recepcao = await v.dados.vinculo(loja, 'rita', 'RECEPCIONISTA', ['VENDAS_REGISTRAR']);
+    const produto = await v.produto(loja, 'Pomada', 10_000, { preco: 3_000 });
+    // Guardadas antes pelo dono, mais que o limite inteiro.
+    await v.q(
+      `INSERT INTO sale_drafts (id, tenant_id, number, kind, created_by_membership_id, updated_by_membership_id, amount_cents, version,
+                                request_key, request_fingerprint, created_at, updated_at)
+       SELECT $2 || n, $1, 100000 + n, 'DIGITADA', $3, $3, 100, 1, $2 || n, repeat('0', 64),
+              now() - interval '2 days' + n * interval '1 second', now()
+         FROM generate_series(1, $4::int) AS n`,
+      [loja.tenantId, novoId().slice(0, 20), loja.dono.membershipId, LIMITE_DA_LISTA_DE_ESPERAS + 5],
+    );
+    const daRita = await guardarProdutos(loja, recepcao, [{ productId: produto, q: 1_000 }]);
+    expect(ids(await esperas.list(recepcao.userId, loja.tenantId))).toEqual([daRita.draft.id]);
+    const doDono = await esperas.list(loja.dono.userId, loja.tenantId);
+    expect(doDono.drafts).toHaveLength(LIMITE_DA_LISTA_DE_ESPERAS);
+    expect(doDono.drafts.at(-1)?.id).toBe(daRita.draft.id);
+    // Das mais antigas para as mais novas.
+    const datas = doDono.drafts.map((d) => d.createdAt);
+    expect(datas).toEqual([...datas].sort());
+    await v.q(`DELETE FROM sale_drafts WHERE tenant_id = $1`, [loja.tenantId]);
   });
 
   it('retomar: preço sugerido atual com o aviso, produto indisponível, saldo e o preço digitado pela permissão de agora', async () => {
