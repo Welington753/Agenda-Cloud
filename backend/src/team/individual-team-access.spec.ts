@@ -56,6 +56,8 @@ const OFERTA_ESPERADA = [
   'VENDAS_REGISTRAR',
   // Venda digitada (plano do PDV, seção 3.3).
   'VENDAS_DIGITAR',
+  // Esperas de outras pessoas (plano do PDV, seção 3.4).
+  'VENDAS_ESPERA_OUTRAS',
   'VENDAS_RECEBER',
   'VENDAS_RECEBER_OUTRAS',
   'VENDAS_ALTERAR_PRECO',
@@ -137,6 +139,9 @@ describe('catálogo oferecido ao dono', () => {
     expect(OFFER_REQUIRES.VENDAS_DIGITAR).toEqual(['VENDAS_REGISTRAR']);
     expect(individualMeta('VENDAS_REGISTRAR').suggests).toBeUndefined();
     expect(individualMeta('VENDAS_DIGITAR').area).toBe('VENDAS');
+    // Esperas de outras pessoas: exige registrar; nada a sugere.
+    expect(OFFER_REQUIRES.VENDAS_ESPERA_OUTRAS).toEqual(['VENDAS_REGISTRAR']);
+    expect(individualMeta('VENDAS_ESPERA_OUTRAS').area).toBe('VENDAS');
     expect(OFFER_REQUIRES.ESTOQUE_CONFERIR).toEqual(['ESTOQUE_VISUALIZAR']);
     expect([...OFFER_REQUIRES.AGENDAMENTO_CRIAR].sort()).toEqual(
       ['AGENDA_VISUALIZAR', 'CONSUMIDORES_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR', 'SERVICOS_VISUALIZAR'].sort(),
@@ -170,6 +175,7 @@ describe('o que ESTE dono pode conceder', () => {
       'ESTOQUE_CONFERIR:ADICIONAL',
       'VENDAS_REGISTRAR:ADICIONAL',
       'VENDAS_DIGITAR:ADICIONAL',
+      'VENDAS_ESPERA_OUTRAS:ADICIONAL',
       'VENDAS_RECEBER:ADICIONAL',
       'VENDAS_RECEBER_OUTRAS:ADICIONAL',
       'VENDAS_ALTERAR_PRECO:ADICIONAL',

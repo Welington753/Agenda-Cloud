@@ -39,6 +39,7 @@ import { LEGACY_MANIFEST } from './legacy-manifest.js';
 import { PERMISSION_MODEL_PERMISSIONS } from '../../src/migrations/1794700800000-PermissionModelEnumValues.js';
 import { CASH_PERMISSIONS } from '../../src/migrations/1794960000000-CashEnumValues.js';
 import { TYPED_SALE_PERMISSIONS } from '../../src/migrations/1795219200000-TypedSaleEnumValues.js';
+import { SALE_DRAFT_PERMISSIONS } from '../../src/migrations/1795392000000-SaleDraftEnumValues.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(AQUI, '../../src');
@@ -104,10 +105,12 @@ describe('impressão geral: a referência congelada e o inventário', () => {
     expect(TODAS_AS_PERMISSOES).toEqual(BANCO);
     // O enum vivo, alinhado ao banco, tem esse conjunto mais os dez da etapa 2.
     // E os cinco do caixa (etapa 5), que o LEGADO nunca lê, e o da venda
-    // digitada (AREAS_NOVAS.VENDAS_DIGITAR: no LEGADO, só o dono).
+    // digitada (AREAS_NOVAS.VENDAS_DIGITAR: no LEGADO, só o dono), e o das
+    // esperas de outras pessoas (sem área: no LEGADO, só o dono).
     expect(Object.values(Permission).sort()).toEqual(
-      [...BANCO, ...PERMISSION_MODEL_PERMISSIONS, ...CASH_PERMISSIONS, ...TYPED_SALE_PERMISSIONS].sort(),
+      [...BANCO, ...PERMISSION_MODEL_PERMISSIONS, ...CASH_PERMISSIONS, ...TYPED_SALE_PERMISSIONS, ...SALE_DRAFT_PERMISSIONS].sort(),
     );
+    expect(TODAS_AS_PERMISSOES.some((p) => (SALE_DRAFT_PERMISSIONS as readonly string[]).includes(p))).toBe(false);
     expect(TODAS_AS_PERMISSOES.some((p) => (CASH_PERMISSIONS as readonly string[]).includes(p))).toBe(false);
     expect(TODAS_AS_PERMISSOES.some((p) => (TYPED_SALE_PERMISSIONS as readonly string[]).includes(p))).toBe(false);
     expect(TODAS_AS_PERMISSOES.some((p) => (PERMISSION_MODEL_PERMISSIONS as readonly string[]).includes(p))).toBe(false);
@@ -168,6 +171,13 @@ describe('impressão geral: a referência congelada e o inventário', () => {
       'sales/sales-access.ts#receivableScope': 'base de canReceiveSale e canReceiveOthersSales; vendas.receber',
       'sales/sales-access.ts#inReceivableScope': 'base de canReceiveSale; vendas.receber',
       'sales/sales-access.ts#canTypeSales': 'política da área VENDAS_DIGITAR (sessao.nova, portal.acesso.nova e portal.padrao-do-papel.nova)',
+      // Venda em espera (docs/plans/pdv-balcao.md, seção 3.4): sem regra no
+      // piloto, que não tem espera; nenhuma área nem rota antiga muda.
+      // Conferidas em src/sales/sales-access.spec.ts, na equivalência do
+      // LEGADO e em test/sale-drafts.db-e2e-spec.ts.
+      'sales/sales-access.ts#canHandleOthersSaleDrafts': 'sem regra no piloto (espera); sales-access.spec e sale-drafts.db-e2e',
+      'sales/sales-access.ts#canUseSaleDrafts': 'sem regra no piloto (espera); sales-access.spec e sale-drafts.db-e2e',
+      'sales/sales-access.ts#canHandleSaleDraft': 'sem regra no piloto (espera); sales-access.spec e sale-drafts.db-e2e',
     };
     const faltam: string[] = [];
     for (const modulo of MODULOS_COMPARADOS) {

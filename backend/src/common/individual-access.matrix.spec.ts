@@ -400,6 +400,7 @@ describe('modelo INDIVIDUAL contra a matriz aprovada', { timeout: 20_000 }, () =
         'ESTOQUE_CONFERIR',
         'VENDAS_REGISTRAR',
         'VENDAS_DIGITAR',
+        'VENDAS_ESPERA_OUTRAS',
         'VENDAS_RECEBER',
         'VENDAS_RECEBER_OUTRAS',
         'VENDAS_ALTERAR_PRECO',

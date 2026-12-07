@@ -66,6 +66,7 @@ export const PERMISSOES_ESTABELECIMENTO: Record<string, string> = {
   VENDAS_CANCELAR: "Cancelar vendas",
   VENDAS_ESTORNAR_RECEBIMENTO: "Estornar recebimentos de vendas",
   VENDAS_DIGITAR: "Registrar venda digitada",
+  VENDAS_ESPERA_OUTRAS: "Retomar esperas de outras pessoas",
 };
 
 export const ACOES_HISTORICO: Record<string, string> = {
@@ -109,6 +110,7 @@ export const ACOES_HISTORICO: Record<string, string> = {
   SALE_CANCELLED: "Venda cancelada",
   SALE_PAYMENT_RECORDED: "Recebimento de venda registrado",
   SALE_PAYMENT_REFUNDED: "Recebimento de venda estornado",
+  SALE_DRAFT_DISCARDED: "Venda em espera descartada",
 };
 
 /** O que dizer sobre o envio do e-mail. "Enviado" é só "o provedor aceitou". */

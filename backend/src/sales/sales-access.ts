@@ -73,6 +73,35 @@ export function canTypeSales(subject: AccessSubject, overrides: readonly Permiss
   return pode(subject, overrides, 'VENDAS_DIGITAR');
 }
 
+/** Ver, retomar, atualizar e descartar a espera de OUTRA pessoa
+ * (`VENDAS_ESPERA_OUTRAS`; docs/plans/pdv-balcao.md, seção 3.4). No LEGADO,
+ * só o dono (salvo `DENIED` de registrar vendas); no INDIVIDUAL, só por
+ * concessão explícita, nunca automática. */
+export function canHandleOthersSaleDrafts(subject: AccessSubject, overrides: readonly PermissionOverrideLike[] = []): boolean {
+  return pode(subject, overrides, 'VENDAS_ESPERA_OUTRAS');
+}
+
+/** Alguma espera pode ser guardada ou retomada por esta pessoa: a de produtos
+ * com registrar vendas, a digitada com a venda digitada. A rota confere cada
+ * espera por `canHandleSaleDraft`. */
+export function canUseSaleDrafts(subject: AccessSubject, overrides: readonly PermissionOverrideLike[] = []): boolean {
+  return canRegisterSales(subject, overrides) || canTypeSales(subject, overrides);
+}
+
+/** A única fonte do alcance de uma espera: o tipo exige a permissão da venda
+ * correspondente AGORA (a de produtos, registrar; a digitada, a venda
+ * digitada), e a espera de outra pessoa exige também
+ * `VENDAS_ESPERA_OUTRAS`. Fora do alcance, a rota responde 404. */
+export function canHandleSaleDraft(
+  subject: AccessSubject,
+  overrides: readonly PermissionOverrideLike[],
+  espera: { kind: 'PRODUTOS' | 'DIGITADA'; ownDraft: boolean },
+): boolean {
+  const doTipo = espera.kind === 'DIGITADA' ? canTypeSales(subject, overrides) : canRegisterSales(subject, overrides);
+  if (!doTipo) return false;
+  return espera.ownDraft || canHandleOthersSaleDrafts(subject, overrides);
+}
+
 /** Preço diferente do sugerido (ou produto sem sugerido) numa venda NOVA. */
 export function canOverrideSalePrice(subject: AccessSubject, overrides: readonly PermissionOverrideLike[] = []): boolean {
   return pode(subject, overrides, 'VENDAS_ALTERAR_PRECO');

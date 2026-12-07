@@ -7,25 +7,26 @@
 // recebimento é à parte ("Receber agora" depois de registrada); resposta
 // perdida trava o formulário e "Enviar de novo" repete a MESMA chave com o
 // MESMO conteúdo; o servidor confere valor, descrição, cliente e permissão.
-// Venda em espera é outra entrega: nenhum botão dela aqui.
+//
+// Venda em espera (esperas.tsx; seção 3.4): a barra fica no topo. Guardar
+// limpa o formulário; retomar preenche valor, descrição e cliente, e a
+// confirmação leva a espera com a versão retomada. `?espera=<id>` retoma ao
+// abrir; `?esperas=1` abre a lista.
 import { useRef, useState } from "react";
 import { CLASSE_AJUDA, CLASSE_CAMPO, CLASSE_ROTULO } from "@/components/estoque/comum";
 import { Botao } from "@/components/ui/button";
 import { Cartao, CartaoCorpo } from "@/components/ui/card";
 import { acaoAdministrativa, novaChaveDeFormulario } from "@/lib/administracao/api-contas";
-import {
-  caminhoVendaDigitada,
-  ehVendaGravada,
-  type ClienteDaBusca,
-  type CorpoDaVendaDigitada,
-  type RecebimentoDeVenda,
-  type Venda,
-} from "@/lib/api/vendas-api";
+import type { ComEspera, EsperaRetomada } from "@/lib/api/esperas-api";
+import { caminhoVendaDigitada, ehVendaGravada, type ClienteDaBusca, type CorpoDaVendaDigitada, type RecebimentoDeVenda, type Venda } from "@/lib/api/vendas-api";
 import { formatarMoeda } from "@/lib/format";
 import { clienteDoPedido, mensagemDaRecusa, type ModoDoCliente } from "@/lib/vendas/apresentacao";
 import { concluirEnvio, descartarRecusa, formularioTravado, iniciarEnvio, novoEnvio, type EstadoDoEnvio } from "@/lib/vendas/envio";
+import { camposDaEsperaDigitada, corpoDaEsperaDigitada, ehEsperaAlterada, mensagemDaEspera } from "@/lib/vendas/espera";
 import { MAXIMO_DA_DESCRICAO, corpoDaVendaDigitada, lerValorDigitado, problemaDaDescricao } from "@/lib/vendas/venda-digitada";
 import { ClienteDoBalcao } from "./cliente-do-balcao";
+import { BarraDeEsperas } from "./esperas";
+import { useEsperaNaTela } from "./use-esperas";
 import { VendaConcluida } from "./venda-concluida";
 
 export function VendaDigitada({
@@ -43,35 +44,58 @@ export function VendaDigitada({
   const [modoCliente, setModoCliente] = useState<ModoDoCliente>("balcao");
   const [cliente, setCliente] = useState<ClienteDaBusca | null>(null);
   const [tentou, setTentou] = useState(false);
-  const [envio, setEnvio] = useState<EstadoDoEnvio<CorpoDaVendaDigitada>>(() => novoEnvio(novaChaveDeFormulario()));
+  const [envio, setEnvio] = useState<EstadoDoEnvio<CorpoDaVendaDigitada & ComEspera>>(() => novoEnvio(novaChaveDeFormulario()));
   const [concluida, setConcluida] = useState<{
     venda: Venda;
     criada: boolean;
     recebimento: RecebimentoDeVenda | null;
   } | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
   const emVoo = useRef(false);
 
-  const travado = formularioTravado(envio);
   const lido = lerValorDigitado(valor);
   const problemaDoValor = lido.ok ? null : lido.erro;
   const problemaDescricao = problemaDaDescricao(descricao);
   const doCliente = clienteDoPedido(modoCliente, cliente);
   const pronto = lido.ok && !problemaDescricao && doCliente.ok;
+  const corpoDaEspera = (chave: string) => (doCliente.ok ? corpoDaEsperaDigitada({ valor, descricao, consumerId: doCliente.consumerId }, chave) : null);
+  const espera = useEsperaNaTela({ tenantId, tipo: "DIGITADA", corpoDaEspera, aplicar: abrirEspera, limpar: novaVenda, avisar: setAviso });
+  const vendaTravada = formularioTravado(envio);
+  const travado = vendaTravada || espera.ocupada;
+  const preenchida = valor.trim() !== "" || descricao.trim() !== "" || cliente !== null;
 
   /** O pedido mudou depois de uma recusa: a mensagem dela deixa de valer. */
   function mudou() {
     setEnvio(descartarRecusa);
+    espera.esperas.esquecerRecusa();
+  }
+
+  /** Preenche com a espera lida agora (só setters). */
+  function abrirEspera(e: EsperaRetomada) {
+    const campos = camposDaEsperaDigitada(e);
+    setValor(campos.valor);
+    setDescricao(campos.descricao);
+    setModoCliente(campos.cliente ? "cliente" : "balcao");
+    setCliente(campos.cliente);
+    setTentou(false);
+    setEnvio(novoEnvio(novaChaveDeFormulario()));
   }
 
   async function confirmar() {
     if (emVoo.current) return;
     setTentou(true);
-    const inicio = iniciarEnvio(envio, (chave) => (doCliente.ok ? corpoDaVendaDigitada({ valor, descricao, consumerId: doCliente.consumerId }, chave) : null));
+    // A espera retomada vai no corpo: um reenvio leva a mesma referência.
+    const inicio = iniciarEnvio(envio, (chave) => {
+      const corpo = doCliente.ok ? corpoDaVendaDigitada({ valor, descricao, consumerId: doCliente.consumerId }, chave) : null;
+      return corpo && espera.referencia ? { ...corpo, draft: espera.referencia } : corpo;
+    });
     if (!inicio) return;
     emVoo.current = true;
     setEnvio(inicio.estado);
+    setAviso(null);
     const r = await acaoAdministrativa(caminhoVendaDigitada(tenantId), "POST", inicio.corpo);
     emVoo.current = false;
+    espera.depoisDaVenda(r.tipo === "ok" && !ehVendaGravada(r.dados) ? { tipo: "rede" } : r);
     if (r.tipo === "ok" && ehVendaGravada(r.dados)) {
       setConcluida({
         venda: r.dados.sale,
@@ -91,6 +115,7 @@ export function VendaDigitada({
 
   /** Só depois de um resultado confirmado: outra venda, com outra chave. */
   function novaVenda() {
+    espera.soltar();
     setValor("");
     setDescricao("");
     setModoCliente("balcao");
@@ -127,6 +152,21 @@ export function VendaDigitada({
 
   return (
     <Cartao>
+      <div className="overflow-hidden rounded-t-[var(--radius-card)]">
+        <BarraDeEsperas
+          tenantId={tenantId}
+          tipo="DIGITADA"
+          tela={espera}
+          podeGuardar={pronto && corpoDaEspera("-") !== null}
+          conteudoAtual={preenchida ? "A venda digitada atual tem dados preenchidos." : null}
+          desativado={vendaTravada}
+        />
+        {aviso && (
+          <p role="status" className="mx-3.5 mt-2 text-sm text-ink" data-testid="aviso-da-venda-digitada">
+            {aviso}
+          </p>
+        )}
+      </div>
       <CartaoCorpo className="space-y-5" data-testid="venda-digitada">
         <form
           id="form-venda-digitada"
@@ -219,7 +259,12 @@ export function VendaDigitada({
 
         {envio.fase === "recusado" && (
           <p role="alert" className="text-sm text-ink" data-testid="erro-venda">
-            {mensagemDaRecusa(envio.resultado)} Nada foi gravado.
+            {mensagemDaEspera(envio.resultado, "confirmar") ?? mensagemDaRecusa(envio.resultado)} Nada foi gravado.
+            {ehEsperaAlterada(envio.resultado) && espera.aberta && (
+              <button type="button" className="ml-1 min-h-11 font-semibold text-[color:var(--color-accent-hover)] underline" onClick={() => void espera.abrirVersaoAtual()} data-testid="abrir-versao-atual-venda">
+                Abrir a versão atual
+              </button>
+            )}
           </p>
         )}
         {envio.fase === "incerto" && (
@@ -234,7 +279,7 @@ export function VendaDigitada({
             type="submit"
             form="form-venda-digitada"
             className="min-h-12 w-full sm:w-auto sm:min-w-64"
-            disabled={envio.fase === "enviando" || (!travado && tentou && !pronto)}
+            disabled={envio.fase === "enviando" || espera.ocupada || (!vendaTravada && tentou && !pronto)}
             aria-busy={envio.fase === "enviando"}
             data-testid="confirmar-venda-digitada"
           >
