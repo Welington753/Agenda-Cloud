@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { concluirEnvio, descartarRecusa, formularioTravado, iniciarEnvio, novoEnvio, resultadoDesconhecido, type EstadoDoEnvio } from "./envio";
+import { concluirEnvio, descartarRecusa, formularioTravado, iniciarEnvio, novoEnvio, resultadoDesconhecido, trocarChaveDaRecusa, type EstadoDoEnvio } from "./envio";
 
 type Corpo = { requestKey: string; valor: number };
 
@@ -60,5 +60,15 @@ describe("envio com chave de pedido", () => {
     expect(descartarRecusa(incerto)).toBe(incerto);
     expect(formularioTravado(descartarRecusa(incerto))).toBe(true);
     expect(descartarRecusa(primeiro.estado)).toBe(primeiro.estado);
+  });
+
+  it("chave gasta: a recusa fica na tela e o próximo envio leva outra chave; resultado desconhecido nunca troca", () => {
+    const primeiro = iniciarEnvio(novoEnvio<{ requestKey: string }>("chave-a"), (chave) => ({ requestKey: chave }))!;
+    const recusa = { tipo: "conflito", codigo: "ESPERA_ENCERRADA", mensagem: "x", dados: null } as const;
+    const recusado = trocarChaveDaRecusa(concluirEnvio(primeiro.estado, recusa), "chave-b");
+    expect(recusado).toEqual({ fase: "recusado", chave: "chave-b", resultado: recusa });
+    expect(iniciarEnvio(recusado, (chave) => ({ requestKey: chave }))!.corpo).toEqual({ requestKey: "chave-b" });
+    const incerto = concluirEnvio(primeiro.estado, { tipo: "rede" });
+    expect(trocarChaveDaRecusa(incerto, "chave-b")).toBe(incerto);
   });
 });

@@ -10,6 +10,8 @@
 //    "Abrir a versão atual" e confirmar: uma venda, a espera some.
 // 6. Resposta perdida ao guardar: a tela trava e "Guardar de novo" devolve a
 //    MESMA espera (uma só no banco).
+//    Se outra tela descartou ou concluiu a espera antes do reenvio (8b), ele
+//    diz o que houve e não cria outra; "Guardar em nova espera" é outra ação.
 // 7. Descartar pede confirmação e fica na auditoria.
 // 8. Venda digitada guardada; retomada pela lista do Balcão abre na tela dela.
 // 9. Celular: `?esperas=1` abre a vista Carrinho com a lista; sem rolagem
@@ -230,6 +232,64 @@ test("Venda em espera: guardar, retomar, atualizar, conflito, confirmar, descart
     expect(await contar("SELECT count(*)::text AS n FROM sales WHERE tenant_id = $1 AND kind = 'DIGITADA'")).toBe(1);
     expect(await esperas()).toBe(1);
     expect(await movimentos()).toBe(movimentosIniciais + 1);
+
+    // ---- 8b. resposta perdida, espera encerrada em outra tela e reenvio
+    const perderResposta = async () => {
+      let perdida = false;
+      await page.route(`**/tenants/${tenantId}/sales/drafts`, async (route) => {
+        if (route.request().method() !== "POST" || perdida) return route.continue();
+        perdida = true;
+        await route.fetch();
+        await route.abort("failed");
+      });
+      await guardar.click();
+      await expect(guardar).toHaveText("Guardar de novo");
+      await page.unroute(`**/tenants/${tenantId}/sales/drafts`);
+    };
+    const recusa = page.getByTestId("erro-espera");
+    await page.goto("/conta/balcao");
+    await page.getByTestId("bloco-do-catalogo").filter({ hasText: "Cabelo" }).click();
+    await adicionar("Shampoo neutro");
+    await perderResposta();
+    const perdida = await espera(5);
+    const descarte = await page.request.post(`${base}/sales/drafts/${perdida.id}/discard`, { data: { expectedVersion: 1 } });
+    expect(descarte.status(), await descarte.text()).toBe(200);
+    expect(await esperas()).toBe(1);
+    await guardar.click();
+    await expect(recusa).toContainText("A Espera 5 já tinha sido guardada e depois foi descartada, em outra tela. Nada foi guardado de novo: o conteúdo continua nesta tela.");
+    await expect(guardar).toBeDisabled();
+    await expect(linha("Shampoo neutro")).toBeVisible();
+    expect(await esperas()).toBe(1);
+    await page.screenshot({ path: test.info().outputPath("espera-computador-encerrada.png") });
+    // Outra espera só pelo botão próprio.
+    await page.getByTestId("guardar-nova-espera").click();
+    await expect(aviso).toHaveText(new RegExp(`^Carrinho guardado como Espera 6 às ${HORA}`));
+    await expect(recusa).toHaveCount(0);
+    expect(await esperas()).toBe(2);
+    // Concluída em outra tela: o reenvio diz que virou venda; esvaziar limpa o aviso.
+    await adicionar("Shampoo neutro");
+    await perderResposta();
+    const vendasAntes = await vendas();
+    const conclusao = await page.request.post(`${base}/sales`, {
+      data: {
+        requestKey: chave(),
+        consumerId: null,
+        items: [{ productId: produtos.get("Shampoo neutro"), quantityMilli: 1000, expectedUnit: "UN", expectedSuggestedPriceCents: 2800, unitPriceCents: 2800 }],
+        draft: { id: (await espera(7)).id, version: 1 },
+      },
+    });
+    expect(conclusao.status(), await conclusao.text()).toBe(200);
+    await guardar.click();
+    await expect(recusa).toContainText("A Espera 7 já tinha sido guardada e depois foi concluída em venda");
+    expect(await esperas()).toBe(2);
+    expect(await vendas()).toBe(vendasAntes + 1);
+    await page.getByTestId("esvaziar").click();
+    await page.getByTestId("confirmar-esvaziar").click();
+    await expect(recusa).toHaveCount(0);
+    await abrirLista.click();
+    await item(6).getByTestId("descartar-espera").click();
+    await item(6).getByTestId("confirmar-descartar-espera").click();
+    await expect(item(6)).toHaveCount(0);
 
     // ------------------------------------------------------- 9. celular
     await page.setViewportSize({ width: 390, height: 844 });

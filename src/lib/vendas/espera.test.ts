@@ -14,6 +14,7 @@ import {
   enderecoParaRetomar,
   esperaAberta,
   faixaDaRetomada,
+  guardarCriaOutraEspera,
   mensagemDaEspera,
   pedidoDeGuardar,
   resumoDasMudancas,
@@ -219,9 +220,23 @@ describe("recusas da espera", () => {
     expect(mensagemDaEspera(alterada, "descartar")).toContain("A lista foi atualizada");
   });
 
-  it("não existe mais: confirmar de novo registra venda nova; guardar de novo cria outra espera", () => {
+  it("já encerrada: diz o número e o que houve, sem prometer que repetir resolve", () => {
+    const encerrada = (dados: unknown): Recusa => ({ tipo: "conflito", codigo: "ESPERA_ENCERRADA", mensagem: "x", dados });
+    expect(mensagemDaEspera(encerrada({ number: 3, outcome: "CONCLUIDA" }), "guardar")).toBe("A Espera 3 já tinha sido guardada e depois foi concluída em venda, em outra tela.");
+    expect(mensagemDaEspera(encerrada({ number: 4, outcome: "DESCARTADA" }), "guardar")).toBe("A Espera 4 já tinha sido guardada e depois foi descartada, em outra tela.");
+    expect(mensagemDaEspera(encerrada(null), "guardar")).toBe("Esta espera já tinha sido guardada e depois foi encerrada, em outra tela.");
+  });
+
+  it("encerrada ou inexistente: outra espera só por botão próprio; alterada, não", () => {
+    expect(guardarCriaOutraEspera({ tipo: "conflito", codigo: "ESPERA_ENCERRADA", mensagem: "x", dados: null })).toBe(true);
+    expect(guardarCriaOutraEspera(inexistente)).toBe(true);
+    expect(guardarCriaOutraEspera(alterada)).toBe(false);
+    expect(guardarCriaOutraEspera({ tipo: "rede" })).toBe(false);
+  });
+
+  it("não existe mais: confirmar de novo registra venda nova", () => {
     expect(mensagemDaEspera(inexistente, "confirmar")).toContain("confirmar agora registra uma venda nova");
-    expect(mensagemDaEspera(inexistente, "guardar")).toContain("Guardar de novo cria outra espera");
+    expect(mensagemDaEspera(inexistente, "guardar")).not.toContain("Guardar de novo");
     expect(mensagemDaEspera(inexistente, "retomar")).toBe("Esta espera não existe mais: pode ter sido concluída ou descartada em outra tela.");
   });
 

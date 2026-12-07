@@ -12,11 +12,16 @@
 // com `FOR UPDATE`, conferida (alcance, tipo e versão) e apagada. Duas
 // confirmações da mesma espera fazem fila na trava: a segunda encontra a
 // espera apagada e recebe 404; a venda nunca sai duas vezes.
+//
+// ENCERRAR: só `encerrarEspera` apaga uma espera. Na mesma transação, o pedido
+// que a criou (`sale_draft_requests`) guarda o que houve com ela: um reenvio
+// atrasado de guardar é reconhecido e recebe 409 `ESPERA_ENCERRADA`.
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import type { AuthorizedTenant } from '../common/tenant-authorization.js';
 import { linhasDe } from '../common/linhas-de.js';
 import type { SaleKind } from '../migrations/1795305600000-TypedSale.js';
+import { SALE_DRAFT_REQUEST_KEY_CONSTRAINT, type SaleDraftOutcome } from '../migrations/1795651200000-SaleDraftRequests.js';
 import { canHandleSaleDraft } from './sales-access.js';
 
 export const ESPERA_NAO_ENCONTRADA_CODE = 'ESPERA_NAO_ENCONTRADA';
@@ -32,6 +37,18 @@ export const esperaAlterada = (version: number) =>
     code: 'ESPERA_ALTERADA',
     message: 'Esta espera foi alterada em outra tela. Abra a espera de novo antes de continuar.',
     version,
+  });
+
+/** O pedido de guardar (ou de atualizar) é de uma espera que já virou venda ou
+ * foi descartada. Só para quem alcança a espera. */
+export const esperaEncerrada = (e: { number: number; outcome: SaleDraftOutcome }) =>
+  new ConflictException({
+    code: 'ESPERA_ENCERRADA',
+    message: `A Espera ${e.number} já tinha sido guardada e depois foi ${
+      e.outcome === 'CONCLUIDA' ? 'concluída em venda' : 'descartada'
+    }. Nada foi guardado de novo.`,
+    number: e.number,
+    outcome: e.outcome,
   });
 
 export function ehEsperaNaoEncontrada(error: unknown): boolean {
@@ -81,19 +98,33 @@ export async function travarEspera(tx: EntityManager, a: AuthorizedTenant, draft
   return espera;
 }
 
-/** Na confirmação da venda: trava, confere tipo e versão e apaga a espera
- * (as linhas saem em cascata). Devolve a espera consumida para a auditoria
- * da venda. */
+/** Apaga a espera já travada (as linhas saem em cascata) e registra o
+ * desfecho no pedido que a criou. A espera guardada por uma API anterior à
+ * tabela ganha a linha aqui. */
+export async function encerrarEspera(tx: EntityManager, tenantId: string, draftId: string, outcome: SaleDraftOutcome, now: Date): Promise<void> {
+  await tx.query(
+    `INSERT INTO sale_draft_requests (created_by_membership_id, request_key, tenant_id, request_fingerprint, draft_id, number, kind, outcome, closed_at)
+     SELECT created_by_membership_id, request_key, tenant_id, request_fingerprint, id, number, kind, $3::varchar, $4::timestamptz
+       FROM sale_drafts WHERE tenant_id = $1 AND id = $2
+     ON CONFLICT ON CONSTRAINT ${SALE_DRAFT_REQUEST_KEY_CONSTRAINT} DO UPDATE SET outcome = EXCLUDED.outcome, closed_at = EXCLUDED.closed_at`,
+    [tenantId, draftId, outcome, now],
+  );
+  await tx.query(`DELETE FROM sale_drafts WHERE tenant_id = $1 AND id = $2`, [tenantId, draftId]);
+}
+
+/** Na confirmação da venda: trava, confere tipo e versão e encerra a espera.
+ * Devolve a espera consumida para a auditoria da venda. */
 export async function consumirEspera(
   tx: EntityManager,
   a: AuthorizedTenant,
   kind: SaleKind,
   ref: { id: string; version: number },
+  now: Date,
 ): Promise<EsperaTravada> {
   const espera = await travarEspera(tx, a, ref.id);
   // Tipo diferente: para quem pede, é como se a espera não existisse nesta rota.
   if (espera.kind !== kind) throw esperaNaoEncontrada();
   if (espera.version !== ref.version) throw esperaAlterada(espera.version);
-  await tx.query(`DELETE FROM sale_drafts WHERE tenant_id = $1 AND id = $2`, [a.tenantId, espera.id]);
+  await encerrarEspera(tx, a.tenantId, espera.id, 'CONCLUIDA', now);
   return espera;
 }
