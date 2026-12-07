@@ -9,8 +9,11 @@
 //    tela oferece configurar, e a API recusa.
 // 3. A dona concede também configurar. Na sessão já aberta, Carla muda a regra
 //    de Ana pela tela; o apurado continua igual.
-// 4. A dona retira as duas. Carla, com o relatório aberto, atualiza: os valores
-//    saem da tela e a página deixa de abrir.
+//    Profissionais e Serviços, que vêm junto, só consultam.
+// 4. A dona retira configurar com a tela de regras aberta e preenchida: salvar,
+//    sem recarregar, é recusado pela API e nada é gravado.
+// 5. A dona retira a consulta com o relatório aberto: o próximo pedido da mesma
+//    tela é recusado, os valores saem e a página deixa de abrir.
 //
 // Todas as rotas, dependências, adicional, próprias comissões e isolamento:
 // backend/test/delegar-comissoes-postgres.db-e2e-spec.ts.
@@ -180,16 +183,39 @@ test("a dona delega as comissões: consultar, configurar e retirar com a sessão
     await expect(carla.getByTestId("regra-de-comissao").filter({ hasText: "Corte" }).getByTestId("regra-atual")).toHaveText(/Regra geral · R\$\s7,00 fixo/);
     await conferirLarguras(carla, "3-funcionaria-configura");
     expect(await apuradas()).toEqual(antes);
-    await carla.goto(relatorio);
-    await expect(carla.getByTestId("total-apurado-valor")).toHaveText(/R\$\s25,00/);
+    // As consultas que vêm junto não cadastram nem editam.
+    for (const [endereco, item] of [["profissionais", "Ana Lima"], ["servicos", "Corte"]]) {
+      await carla.goto(`/conta/configuracoes/${endereco}`);
+      await expect(carla.getByRole("main").getByText(item, { exact: true }).first()).toBeVisible();
+      await expect(carla.getByRole("main").getByRole("button", { name: /novo|nova|adicionar|cadastrar|editar|desativar|reativar/i })).toHaveCount(0);
+    }
 
-    // ------------------------- 4. retirada, com o relatório aberto na tela
+    // ------------- 4. retirada de configurar, com a tela de regras preenchida
+    const regras = async () =>
+      (await db.query(`SELECT row_to_json(s)::text AS l FROM professional_commission_settings s WHERE tenant_id = $1 ORDER BY professional_id`, [tenantId])).rows;
+    const gravadas = await regras();
+    await carla.goto(`/conta/configuracoes/profissionais/${ana}/comissoes`);
+    await configuracao.getByLabel("Valor por serviço (R$)").fill("45");
     await cartao.getByRole("button", { name: "Editar acesso" }).click();
     await marcar("COMISSOES_GERENCIAR").uncheck();
-    await marcar("COMISSOES_VISUALIZAR").uncheck();
-    await expect(edicao.getByTestId("diferencas-individuais")).toContainText("consultar as comissões de todos; configurar comissões");
     await salvar();
+    const recusa = carla.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith(`/commissions/settings/${ana}`));
+    await configuracao.getByRole("button", { name: "Salvar comissão do profissional" }).click();
+    expect((await recusa).status()).toBe(403);
+    await expect(configuracao.getByRole("alert")).toContainText("Você não tem permissão para configurar as comissões");
+    expect(await regras()).toEqual(gravadas);
+
+    // ------------- 5. retirada da consulta, com o relatório aberto na tela
+    await carla.goto(relatorio);
+    await expect(carla.getByTestId("total-apurado-valor")).toHaveText(/R\$\s25,00/);
+    await cartao.getByRole("button", { name: "Editar acesso" }).click();
+    await marcar("COMISSOES_VISUALIZAR").uncheck();
+    await expect(edicao.getByTestId("diferencas-individuais")).toContainText("consultar as comissões de todos");
+    await salvar();
+    // Pedido da própria tela aberta, sem recarregar a página.
+    const negada = carla.waitForResponse((r) => r.request().method() === "GET" && /\/commissions\?/.test(r.url()));
     await carla.getByRole("button", { name: "Atualizar" }).click();
+    expect((await negada).status()).toBe(403);
     await expect(carla.getByTestId("total-apurado-valor")).toHaveCount(0);
     await expect(carla.getByTestId("atendimento-apurado")).toHaveCount(0);
     expect((await ctxCarla.request.get(`${base}/commissions`)).status()).toBe(403);

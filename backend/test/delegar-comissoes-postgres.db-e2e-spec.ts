@@ -9,7 +9,10 @@
 // - quem só consulta vê o mesmo relatório do dono e não configura nada;
 // - quem configura muda só as próximas conclusões: o apurado não muda;
 // - quem vê as próprias não ganha a consulta de todas;
-// - a retirada vale na próxima requisição;
+// - a retirada vale na próxima requisição, inclusive para uma prévia em massa
+//   aberta antes dela;
+// - as consultas exigidas (agenda, profissionais, serviços e recebimentos) só
+//   leem: nenhum cadastro, edição ou lançamento;
 // - sem efeito no modelo anterior, e outro estabelecimento responde 404.
 //
 // Banco compartilhado entre os specs: no fim (mesmo com falha), os acessos são
@@ -366,10 +369,85 @@ describe.skipIf(!url)('comissões de todos delegadas, pela API contra PostgreSQL
     expect(await q(`SELECT professional_cents::int AS c FROM commission_entries WHERE appointment_id = $1`, [nova])).toEqual([{ c: 700 }]);
     expect((await relatorio(p.agente, est.tenantId).expect(200)).body).toMatchObject({ totalAccruedCents: 2700 });
 
+    // Retirada com uma prévia válida já na tela: a próxima requisição é a
+    // aplicação, com a impressão certa, e o servidor recusa sem gravar.
+    const outra = { ...EM_MASSA, defaultRule: { kind: 'PERCENTAGE', value: 9000 } };
+    const aberta = await comProxy(p.agente.post(`${c}/bulk-settings/preview`)).send(outra).expect(200);
+    const aplicar = { ...outra, confirmReplace: true, fingerprint: (aberta.body as { fingerprint: string }).fingerprint };
+    const gravadas = await regrasGravadas(est);
     expect((await trocar(est, p.membershipId, CONSULTA)).status).toBe(200);
+    const recusada = await comProxy(p.agente.post(`${c}/bulk-settings`)).send(aplicar);
+    expect([recusada.status, (recusada.body as { message: string }).message]).toEqual([403, COMMISSION_RULES_FORBIDDEN_MESSAGE]);
+    expect(await regrasGravadas(est)).toEqual(gravadas);
     await recusaConfigurar(p.agente, est);
     await relatorio(p.agente, est.tenantId).expect(200);
     expect((await apuradas(est)).length).toBe(2);
+    // O mesmo pedido ainda valia: com a concessão de volta, ele é aceito.
+    expect((await trocar(est, p.membershipId, CONFIGURA)).status).toBe(200);
+    await comProxy(p.agente.post(`${c}/bulk-settings`)).send(aplicar).expect(200);
+  });
+
+  it('as consultas exigidas só leem: quem configura comissões não cadastra, não edita e não lança nada', async () => {
+    const est = await estabelecimento('so-leitura');
+    const reserva = await concluir(est, est.ana, 3);
+    const p = await pessoa(est, 'lia', CONFIGURA);
+    // Com a senha confirmada há pouco, a recusa do estorno é a da permissão.
+    await comProxy(p.agente.post('/platform/reauth')).send({ password: SENHA_DA_PESSOA }).expect(204);
+    const t = `/tenants/${est.tenantId}`;
+    const a = p.agente;
+    const hoje = dia(new Date());
+    for (const leitura of ['/professionals', `/professionals/${est.ana}/schedule`, '/services', `/appointments?date=${hoje}`, '/payments']) {
+      expect((await comProxy(a.get(t + leitura))).status, leitura).toBe(200);
+    }
+
+    const cadastros = async () => {
+      const r: Record<string, unknown> = {};
+      for (const tabela of ['professionals', 'services', 'professional_services', 'professional_schedules', 'appointments', 'appointment_payments', 'consumers', 'memberships']) {
+        r[tabela] = await q(`SELECT row_to_json(x)::text AS l FROM ${tabela} x WHERE tenant_id = $1 ORDER BY 1`, [est.tenantId]);
+      }
+      return r;
+    };
+    const antes = await cadastros();
+    const [{ start_at: inicio }] = await q<{ start_at: Date }>(`SELECT start_at FROM appointments WHERE id = $1`, [reserva]);
+    const esperado = { expectedStartAt: inicio.toISOString() };
+    const escritas: [string, () => request.Test][] = [
+      ['criar profissional', () => comProxy(a.post(`${t}/professionals`)).send({ name: 'Intrusa' })],
+      ['editar profissional', () => comProxy(a.patch(`${t}/professionals/${est.ana}`)).send({ name: 'Outra' })],
+      ['desativar profissional', () => comProxy(a.post(`${t}/professionals/${est.ana}/deactivate`))],
+      ['reativar profissional', () => comProxy(a.post(`${t}/professionals/${est.ana}/reactivate`))],
+      ['serviços do profissional', () => comProxy(a.put(`${t}/professionals/${est.ana}/services`)).send({ serviceIds: [] })],
+      ['horários do profissional', () => comProxy(a.put(`${t}/professionals/${est.ana}/schedule`)).send({ days: [] })],
+      ['criar serviço', () => comProxy(a.post(`${t}/services`)).send({ name: 'Intruso', durationMinutes: 30 })],
+      ['editar serviço', () => comProxy(a.patch(`${t}/services/${est.corte}`)).send({ priceCents: 1 })],
+      ['desativar serviço', () => comProxy(a.post(`${t}/services/${est.corte}/deactivate`))],
+      ['reativar serviço', () => comProxy(a.post(`${t}/services/${est.corte}/reactivate`))],
+      [
+        'criar atendimento',
+        () =>
+          comProxy(a.post(`${t}/appointments`)).send({
+            professionalId: est.ana,
+            serviceId: est.corte,
+            startAt: new Date(Date.now() + 86_400_000).toISOString(),
+            consumer: { mode: 'existing', consumerId: est.consumidor },
+          }),
+      ],
+      ...['cancel', 'confirm', 'start', 'complete', 'no-show'].map((acao): [string, () => request.Test] => [
+        `atendimento: ${acao}`,
+        () => comProxy(a.post(`${t}/appointments/${reserva}/${acao}`)).send(esperado),
+      ]),
+      ['remarcar atendimento', () => comProxy(a.post(`${t}/appointments/${reserva}/reschedule`)).send({ ...esperado, startAt: new Date(Date.now() + 86_400_000).toISOString() })],
+      [
+        'registrar recebimento',
+        () => comProxy(a.post(`${t}/payments`)).send({ requestKey: chave(), appointmentId: reserva, amountCents: 5000, method: 'PIX', receivedOn: hoje }),
+      ],
+      ['estornar recebimento', () => comProxy(a.post(`${t}/payments/${id()}/refund`)).send({ reason: 'tentativa' })],
+    ];
+    for (const [nome, chamar] of escritas) {
+      const r = await chamar();
+      expect([r.status, (r.body as { message: string }).message], nome).toEqual([403, expect.stringContaining('não tem permissão')]);
+    }
+    for (const fechada of ['/consumers/page', '/team', '/dashboard']) expect((await comProxy(a.get(t + fechada))).status, fechada).toBe(403);
+    expect(await cadastros()).toEqual(antes);
   });
 
   it('quem vê só as próprias comissões não ganha a consulta de todas, nem com a agenda e os recebimentos', async () => {
