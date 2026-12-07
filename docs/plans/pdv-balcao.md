@@ -1,6 +1,6 @@
 # Plano complementar: PDV do Balcão
 
-Data: 26/11/2026, revisão 8 (03/12/2026: P4 mesclado; etapa P5, venda em espera, em PR próprio com as migrations 37 e 38, seções 3.4, 6, 7, 8 e 10). Revisão 7 (03/12/2026: etapa P4, venda digitada, em PR próprio sobre o do P1, seções 3.3, 6, 7 e 10). Revisão 6 (02/12/2026: etapa P1 entregue em PR próprio; na revisão, a busca passou a ignorar maiúsculas e acentos; depois do teste visual, cartões destacados, produto sem preço fora do Balcão e cadastro rápido de cliente, seções 1, 3.6 e 10; por fim, os cartões azul-claro da prévia aprovada, seção 10). Situação: decisões de negócio aprovadas em 26/11/2026 e 02/12/2026. P1 (Balcão no formato do protótipo; migration 34) e P4 (venda digitada; migrations 35 e 36) mesclados na integração; P5 (venda em espera; migrations 37 e 38, seção 6) em revisão; P2 e P3 não começaram. Nada foi migrado no piloto nem publicado.
+Data: 26/11/2026, revisão 9 (07/12/2026: P5 mesclado; "Disponível no PDV", o que restava do P2 e do P3, em PR próprio com a migration 39, seções 3.2, 6, 7 e 10). Revisão 8 (03/12/2026: P4 mesclado; etapa P5, venda em espera, em PR próprio com as migrations 37 e 38, seções 3.4, 6, 7, 8 e 10). Revisão 7 (03/12/2026: etapa P4, venda digitada, em PR próprio sobre o do P1, seções 3.3, 6, 7 e 10). Revisão 6 (02/12/2026: etapa P1 entregue em PR próprio; na revisão, a busca passou a ignorar maiúsculas e acentos; depois do teste visual, cartões destacados, produto sem preço fora do Balcão e cadastro rápido de cliente, seções 1, 3.6 e 10; por fim, os cartões azul-claro da prévia aprovada, seção 10). Situação: decisões de negócio aprovadas em 26/11/2026 e 02/12/2026. P1 (Balcão no formato do protótipo; migration 34), P4 (venda digitada; migrations 35 e 36) e P5 (venda em espera; migrations 37 e 38) mesclados na integração; "Disponível no PDV" (migration 39) em revisão; o troco gravado já veio com o caixa (migration 33, seção 3.5). Nada foi migrado no piloto nem publicado.
 
 Complementa `docs/plans/permissoes-individuais.md`. As permissões, o caixa e a lista "A receber" estão lá; este plano trata do que acontece dentro do Balcão.
 
@@ -55,6 +55,15 @@ Código inspecionado: árvore `4e0d841` (igual a `8f71335`, o que está no pilot
 - O catálogo filtra por ela. A confirmação da venda (inclusive a partir de espera) recusa um produto pausado com código próprio, `PRODUTO_PAUSADO_NO_PDV`, para a tela explicar.
 - Pausar não arquiva: o produto continua no estoque, nas movimentações e nas conferências.
 - Editar a marcação usa a permissão de produtos do estoque.
+- **Como ficou (07/12/2026):**
+  - **Banco** (migration 39, `ProductPdvAvailability1795564800000`): só a coluna acima. Produto existente e produto novo, inclusive pelo "Duplicar cadastro", ficam disponíveis.
+  - **Rotas** `POST tenants/:tenantId/stock/products/:productId/pdv/pause` e `/pdv/resume` (`StockProductsService.setPdvAvailable`), sem corpo, com `ESTOQUE_PRODUTOS` pela mesma política do cadastro de produtos (no LEGADO, `ESTOQUE_GERENCIAR`). Idempotentes pelo estado: repetir não grava nem audita de novo. Auditoria `STOCK_PRODUCT_CHANGED` com o antes e o depois. Produto arquivado: 409 `PRODUTO_ARQUIVADO`; a marcação fica guardada e volta com ele.
+  - **Fora da edição do produto, de propósito:** uma edição aberta em outra tela nunca recoloca um produto retirado.
+  - **Um filtro só, no servidor:** `CATALOGO_VISIVEL` (`sales/sales.service.ts`) vale para catálogo, busca, categorias, subcategorias e contagens. O preço de venda maior que zero continua exigido à parte: recolocar um produto sem preço não o põe no Balcão, e o aviso da tela diz o que falta.
+  - **Confirmação** (carrinho aberto ou espera): com os produtos travados, 409 `PRODUTO_PAUSADO_NO_PDV` com o nome e os `products`, para todos, inclusive o dono. Nada é gravado, os outros itens continuam no carrinho e só a linha retirada fica marcada. A espera continua guardada.
+  - **Retomar uma espera:** a mudança `PRODUTO_PAUSADO_NO_PDV` diferencia o retirado do PDV do arquivado ou sem condição de venda (`PRODUTO_INDISPONIVEL`).
+  - **Não muda:** vendas antigas (consulta, reenvio, recebimento, estorno e cancelamento), saldo, movimentações e conferências.
+  - **Tela:** Estoque > Produtos, menu do produto com "Retirar do PDV" ou "Recolocar no PDV" e a etiqueta "Fora do PDV". Não aparece em produto arquivado nem de consumo interno. O Balcão não mudou de visual.
 
 ### 3.3 Venda digitada
 
@@ -161,7 +170,11 @@ Nenhum item do PDV exige o controle de caixa.
   - **Retorno:** com zero linhas em `sale_drafts` e zero linhas `VENDAS_ESPERA_OUTRAS` em `membership_permission_overrides`, o par anterior (o do P4, banco na 36) lê tudo. Com qualquer uma acima de zero, só para frente: o par anterior não mostra as esperas (os carrinhos guardados se perderiam) e a API anterior não conhece o valor do enum. Auditorias `SALE_DRAFT_DISCARDED` já gravadas não impedem o retorno (o histórico só mostra o código cru). O `down` da 38 recusa nesses casos e só serve a bancos descartáveis; o da 37 não remove os valores do enum.
   - **Essas contagens são adicionais:** sozinhas, só liberam a volta ao par do P4. Um destino mais antigo exige também as condições do P4 (zero vendas `DIGITADA` e zero `VENDAS_DIGITAR`, acima) e as das etapas anteriores, somadas, com o ensaio do par de destino sobre uma cópia restaurada. Retorno real é só trocar API e web; nunca `down` nem backup antigo sobre o piloto.
   - **Consulta das contagens** (somente leitura): `SELECT (SELECT count(*) FROM sale_drafts) AS esperas, (SELECT count(*) FROM membership_permission_overrides WHERE permission::text = 'VENDAS_ESPERA_OUTRAS') AS permissoes;`
-- **Migration do PDV** (o restante), separada das migrations do plano de permissões e só aditiva:
+- **Disponível no PDV (07/12/2026):** a 39, `ProductPdvAvailability1795564800000`, só acrescenta `stock_products.pdv_available` com padrão `true`. A API desta versão exige a 39. A API anterior funciona sobre o schema novo, mas não conhece a marcação.
+  - **Retorno:** com zero produtos com `pdv_available = false`, o par anterior (o do P5, banco na 38) se comporta igual. Com qualquer um, só para frente: o par anterior voltaria a mostrar e vender o produto retirado. O `down` recusa nesse caso e só serve a bancos descartáveis.
+  - **Essa contagem é adicional:** sozinha, só libera a volta ao par do P5. Um destino mais antigo exige também as condições do P5, do P4 e das etapas anteriores (acima e nas seções 6.1 e 6.2 de `docs/plans/permissoes-individuais.md`), somadas, com o ensaio do par de destino sobre uma cópia restaurada. Retorno real é só trocar API e web; nunca `down` nem backup antigo sobre o piloto.
+  - **Consulta da contagem** (somente leitura): `SELECT count(*) AS retirados FROM stock_products WHERE NOT pdv_available;`
+- **Plano original da migration do PDV** (uma só, antes de cada etapa levar a própria; tudo abaixo já foi entregue nas migrations 33 e 35 a 39), separada das migrations do plano de permissões e só aditiva:
   - enum: VENDAS_DIGITAR e VENDAS_ESPERA_OUTRAS, numa migration própria;
   - `sales.kind`, `sale_items.kind`, as colunas que passam a aceitar NULL, os CHECKs e os gatilhos reescritos;
   - `sale_drafts` e `sale_draft_lines`;
@@ -184,8 +197,8 @@ Nenhum item do PDV exige o controle de caixa.
 | Etapa | Depende de |
 |---|---|
 | P1. Filtro por categoria e subcategoria, com busca | Nada; não usa permissão nova nem migration. |
-| P2. Migration do PDV (seção 6), com ensaio | Etapa 2 do plano de permissões publicada (migrations em ordem). |
-| P3. Disponível no PDV e troco gravado | P2. |
+| P2. Migration do PDV (seção 6), com ensaio | Dividida: cada etapa levou as próprias migrations (33 e 35 a 39). O ensaio continua pendente e passa para a preparação da publicação. |
+| P3. Disponível no PDV e troco gravado | O troco veio com o caixa (migration 33, seção 3.5). Disponível no PDV em PR próprio, com a migration 39 (seções 3.2 e 6). |
 | P4. Venda digitada | A etapa 3 do plano de permissões (matriz nova) e o P1 (migration 34). Entregue antes do P2, com as migrations 35 e 36 (seção 6). |
 | P5. Venda em espera | P4 (a espera digitada usa a venda digitada) e a etapa 4 do plano de permissões (nova autorização de preço na retomada). Entregue antes do P2, com as migrations 37 e 38 (seção 6). |
 
@@ -236,7 +249,38 @@ O protótipo é referência visual e de navegação. Segurança, permissões e p
 
 Atualizado em 07/12/2026.
 
-**P5 validado:** palavras do responsável, em 07/12/2026: "Testei a demonstração da venda em espera e deu certo." O registro é só esse; os cenários dos testes automáticos abaixo não são atribuídos ao teste manual.
+**P5 mesclado:** palavras do responsável, em 07/12/2026: "Testei a demonstração da venda em espera e deu certo." O registro é só esse; os cenários dos testes automáticos abaixo não são atribuídos ao teste manual. O #174 entrou na integração como `7602281` (merge commit em 07/12/2026, branch `feat/venda-em-espera` preservada), no head `dca8163b870928a16f31d9ce8c757af5cdc9f38c`, com o CI verde nele: `test-frontend-auth` (run 47803962708) e `test-migration-lote6b2` (run 47803962705). Auto-Deploy desligado na API e no web, conferido no Render antes do merge. Nada publicado: o piloto segue no par `8f71335`, banco na 28.
+
+**Disponível no PDV (branch `feat/pdv-disponivel`, PR próprio, worktree `C:\wt\pdv-disponivel`, base `integration/nestjs-typeorm-frontend` em `7602281`; migration 39, seções 3.2 e 6):**
+
+- **Feito:** API, filtro único do catálogo, recusa na confirmação, aviso na retomada da espera, menu e etiqueta no Estoque, e documentação.
+- **Testes executados em 07/12/2026** (cluster PostgreSQL 18 descartável com TLS e locale C, bancos novos migrados até a 39):
+  - backend: `npm run test` (2.558), `test:e2e` (229), `typecheck`, `lint` e `tsc -p tsconfig.build.json` limpos;
+  - db-e2e novo `test/pdv-disponivel.db-e2e-spec.ts` (9): catálogo, busca, categorias, subcategorias e contagens; preço ainda exigido; permissão e isolamento; repetição, auditoria e arquivado; carrinho; espera; vendas antigas; retirada em andamento no momento da confirmação; migration e `down`;
+  - `test:db-e2e` completo num banco novo: 682 aprovados e 1 pulado (62 arquivos aprovados e 1 pulado);
+  - web: `npm run test` (1.413), `lint`, `lint:types`, `next typegen` + `tsc` e `build` limpos;
+  - navegador, cada suíte em invocação própria: `pdv-disponivel` (nova, passo próprio no CI), `balcao` (2), `venda-espera` e `estoque`, todas verdes;
+  - `test:migration-e2e` não roda neste Windows: vale o CI (`test-migration-lote6b2.yml`).
+- **Versão local de teste:** `%USERPROFILE%\AgendaCloud-operacoes\teste-pdv-disponivel` (`iniciar.ps1`, `parar.ps1`, `LEIA-ME.txt` com o roteiro curto, fora do repositório). Cópia dos dados de `teste-venda-espera` (que não mudou e segue na 38), migrada até a 39 num PostgreSQL próprio na porta 55457. Portas 3000 e 3001, uma versão local por vez.
+- **Falta:** a revisão e a validação do responsável. O merge só acontece depois delas.
+- **Só neste computador:** as versões locais de teste e as worktrees.
+
+**O que falta do escopo aprovado de permissões e PDV, depois deste PR.** O lote não está pronto para produção enquanto faltarem os ensaios e o roteiro.
+
+- **Implementação:**
+  - delegação das áreas administrativas (escolha 2 do plano de permissões): gestão da equipe com as travas da seção 7 de lá, Visão geral, configurações, agendamento online, avisos e comissões de todos. Hoje continuam só do dono (`NOT_YET_AVAILABLE` em `team/individual-team-access.ts`);
+  - tela "A receber" e o detalhe limitado. A API existe (`GET sales/receivable`), mas nenhuma tela a chama: quem só recebe vendas de outras pessoas não as encontra pelo sistema;
+  - restrição do dono pelo portal nos códigos novos (os quatro de estoque e `VENDAS_RECEBER_OUTRAS`).
+- **Preparação da publicação:**
+  - backup novo do piloto e restauração numa cópia descartável (dependem de autorização);
+  - na cópia: migrations 29 a 39 com a preservação dos dados, o alcance real antes e depois e o par `8f71335` rodando sobre o banco migrado (as três provas da seção 5.5 do plano de permissões);
+  - levantamento dos gerentes afetados pela correção de Serviços, na mesma cópia;
+  - roteiro de publicação do lote, com a ordem migration, API e web, e as contagens de retorno somadas (seções 6.1 e 6.2 do plano de permissões, seção 3.6 e seção 6 deste).
+- **Só depois da publicação, por decisão do responsável:** liberar a ativação do caixa; aceitar entregue e troco sem caixa, encerrada a janela de retorno; o gatilho de caixa obrigatório e a retirada do cálculo LEGADO (etapa 8 do plano de permissões).
+
+**Próximo passo:** revisão deste PR pelo responsável, na versão local de teste; depois, o merge com o CI verde no head final.
+
+(Registro do P5, de 03 a 07/12/2026.)
 
 **P4 mesclado:** validação do responsável, nestas palavras: "Testei a demonstração da venda digitada e deu certo." O #173 entrou na integração como `e52ec29` (merge commit em 03/12/2026, 14:12 UTC, branch `feat/venda-digitada` preservada), no head aprovado `aebd99ccda19833aa598c5ebbb58081f409c51fb`, com o CI verde nele: `test-frontend-auth` (run 47118225514) e `test-migration-lote6b2` (run 47118225533). Auto-Deploy desligado na API e no web, conferido no Render antes do merge. Nada publicado: o piloto segue no par `8f71335`, banco na 28.
 
@@ -253,9 +297,7 @@ Atualizado em 07/12/2026.
   - CI no head `2f97cb5f941020a5e4c715757dc0f4c93f8081b4`: as duas execuções verdes (47168348866, com `venda-espera` e `venda-digitada`; 47168348773, migration). Uma execução anterior da migration falhou por instabilidade do runner ("database system is shutting down") e passou ao ser repetida.
 - **Revisão final (07/12/2026):** conferidos o alcance (próprias e de outras pessoas), a versão na atualização e no descarte, a confirmação única, a ausência de efeito em estoque e caixa, preço e permissão relidos na confirmação, a autorização pontual (nunca gravada na espera), a retomada da digitada pela lista do Balcão, as migrations 37 e 38 e o retorno (seção 6). Um defeito corrigido: a lista cortava em 500 esperas do estabelecimento antes de aplicar o alcance, então muitas esperas de outras pessoas podiam esconder as próprias, e a recém-guardada podia não aparecer. Agora o limite conta só o que a pessoa alcança e, passando dele, ficam as mais novas (`SaleDraftsService.list`; caso novo em `test/sale-drafts.db-e2e-spec.ts`, que com `typed-sale` deu 26 aprovados num banco novo na 38; `typecheck` e `lint` limpos).
 - **Limite conhecido:** a chave de "Guardar em espera" vive na própria espera. Se a resposta se perde, outra pessoa conclui ou descarta essa espera e só então a primeira toca "Guardar de novo", nasce outra espera com o mesmo conteúdo. Não é venda nem mexe em estoque ou caixa, e aparece na lista para descarte.
-- **Falta:** o CI verde no head final e o merge.
 - **Só neste computador:** a versão local de teste da espera e as anteriores (`teste-venda-digitada` continua como estava).
-- **Próximo passo:** merge com o CI verde no head final. Antes de publicar: as contagens da seção 6 (P5 somado ao P4 e às etapas anteriores ainda não publicadas) e o ensaio do par anterior. Depois, P2/P3 (disponível no PDV).
 
 (Registro anterior, de 03/12/2026, fim do dia.)
 
