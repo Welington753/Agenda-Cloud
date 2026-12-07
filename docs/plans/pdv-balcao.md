@@ -302,26 +302,47 @@ Atualizado em 07/12/2026.
 - **Ordem de merge:** depois do #175 e do #176. O diff do PR mostra também os dois até os merges deles.
 - **Falta:** a revisão do responsável.
 
-**Pendências do escopo de permissões e PDV, depois destes PRs.** O lote não está pronto para produção enquanto faltarem os ensaios e o roteiro.
+**Remover acesso com espera ou histórico de caixa (branch `fix/remover-acesso-com-historico`, worktree `C:\wt\remover-acesso`, empilhado sobre `feat/a-receber` em `b45afc2`; sem migration; regras em `docs/plans/equipe-acessos-e-plano.md`, "Remover ou suspender"):**
 
-1. **Aprovado e ainda não feito:**
-   - delegação de gestão da equipe, Visão geral e comissões de todos, cada uma com permissão própria e as travas da seção 7 do plano de permissões (escolha 2). Hoje só o dono tem (`NOT_YET_AVAILABLE` em `team/individual-team-access.ts`);
-   - delegação de configurações: a escolha 2 aprova que sejam concedíveis, mas não diz quais. A parte em aberto está no grupo 3;
-   - restrição do dono pelo portal nos códigos novos (os quatro de estoque e `VENDAS_RECEBER_OUTRAS`);
-   - ativação do controle de caixa por estabelecimento, opcional e só pelo dono (escolha 8), e depois os recebimentos da Agenda no caixa (escolha 1), na ordem da etapa 6 do plano de permissões;
-   - preparação da publicação: backup novo do piloto e restauração numa cópia descartável (dependem de autorização); nessa cópia, as migrations 29 em diante, o alcance real antes e depois e o par `8f71335` sobre o banco migrado (seção 5.5 do plano de permissões); o levantamento dos gerentes afetados pela correção de Serviços; e o roteiro, com a ordem migration, API e web e as condições de retorno de cada versão de destino (seções 6.1 e 6.2 do plano de permissões, 3.6 e 6 deste).
-2. **Adiado de comum acordo:**
+- **Defeito confirmado antes da correção** (banco descartável na 40): a remoção pelo dono e pelo portal terminava em erro 500, com a recusa 23001 do banco, para quem guardou uma espera, para quem só alterou a de outra pessoa, para quem teve caixa e para quem só autorizou uma sangria. Nada era apagado.
+- **Feito:** recusas `ACESSO_COM_ESPERAS` e `ACESSO_COM_HISTORICO` nas duas remoções, janela da Equipe com a suspensão e o atalho das esperas, e documentação.
+- **Base e ordem de merge:** depois do #175, do #176 e do #177. O defeito já existe na integração (#171 e #174) e a correção não depende do código deles; o PR é empilhado para corrigir também esta lista, que só existe no #177.
+- **Retorno:** não grava dado novo nem acrescenta condição.
+- **Testes executados em 07/12/2026:**
+  - db-e2e novo `test/remover-acesso-postgres.db-e2e-spec.ts` (11): espera guardada e só alterada, histórico de caixa, autorização de sangria, dono sem alcance, portal, corrida, suspensão com a sessão em uso, isolamento e a lista de chaves do banco. No código anterior, 8 falham;
+  - `test:db-e2e` completo num banco novo: 705 aprovados e 1 pulado;
+  - backend: `npm run test` (2.565; a lista de consumidores das políticas reprovou na primeira rodada, foi atualizada e o arquivo rodou de novo), `test:e2e` (229), `typecheck` e `lint` limpos;
+  - web: `npm run test` (1.426), `lint`, `lint:types`, `tsc` e `build` limpos;
+  - navegador: suíte nova `remover-acesso` (passo próprio no CI), `equipe-acessos`, `equipe-individual` e `portal-contas-e-acessos`.
+- **Falta:** a revisão do responsável.
+
+**Situação do escopo de permissões e PDV, conferida no código em 07/12/2026.** A lista anterior dava como faltantes a ativação do caixa e os recebimentos da Agenda nele. Estava errada: os dois entraram no #171.
+
+1. **Implementado na integração, sem publicar:**
+   - permissões individuais, três níveis e autorização pontual (#154 a #169);
+   - caixa por pessoa, "Meu caixa" e "Caixas" do dono (#171);
+   - **ativação e desativação do controle de caixa por estabelecimento**, opcional e só pelo dono, com a escolha por pessoa (`cash/cash-activation.service.ts`, `/conta/configuracoes/caixa`);
+   - **recebimentos e estornos da Agenda no caixa**, com totais separados dos de vendas (`payments/payments.service.ts`; caso "Agenda no caixa" de `test/caixa-postgres.db-e2e-spec.ts`);
+   - valor entregue e troco, só com o controle de caixa ativo;
+   - Balcão, venda digitada e venda em espera (#172 a #174).
+2. **Implementado em PR aberto:** Disponível no PDV (#175), reenvio da espera (#176), tela "A receber" (#177) e recusa ao remover acesso.
+3. **Pronto no código e bloqueado:**
+   - **a publicação de todo o lote** (o piloto segue em `8f71335`, banco na 28), até existirem: backup novo do piloto e restauração numa cópia descartável, que dependem de autorização; nessa cópia, as migrations 29 em diante, o alcance real antes e depois e o par `8f71335` sobre o banco migrado (seção 5.5 do plano de permissões); o levantamento dos gerentes afetados pela correção de Serviços; e o roteiro, com a ordem migration, API e web e as condições de retorno de cada versão de destino (seções 6.1 e 6.2 do plano de permissões, 3.6 e 6 deste);
+   - **a ativação do caixa**, mesmo depois de publicada: `CASH_CONTROL_ACTIVATION_ENABLED` ausente recusa com `ATIVACAO_INDISPONIVEL`. O responsável libera depois de encerrar a janela de retorno. Não há código a escrever para isso.
+4. **Aprovado e ainda sem código:** delegação de gestão da equipe, Visão geral e comissões de todos, cada uma com permissão própria e as travas da seção 7 do plano de permissões (escolha 2). Hoje só o dono tem (`NOT_YET_AVAILABLE` em `team/individual-team-access.ts`). A delegação de configurações está aprovada em princípio, mas depende da decisão do grupo 6.
+5. **Adiado de comum acordo:**
    - pagamento parcial ou dividido, expiração automática de esperas, reserva de estoque, limite de valor na venda digitada e ordem manual de categorias (seção 5);
    - número sequencial da venda (decisão de 30/11/2026): a busca usa o identificador;
-   - liberar a ativação do caixa no piloto e aceitar entregue e troco sem caixa: só depois de encerrada a janela de retorno da versão publicada.
-3. **Em aberto, sem aprovação:**
+   - aceitar entregue e troco sem caixa: só depois de encerrada a janela de retorno (pede uma mudança pequena no código, porque hoje a API recusa com `ENTREGUE_SO_COM_CAIXA`).
+6. **Em aberto, sem aprovação:**
    - quais configurações podem ser delegadas, e com quantas permissões (dados do estabelecimento, horários, agendamento online, avisos). Ativar o caixa, plano, contratação e titularidade ficam fora em qualquer opção;
+   - restringir o dono pelo portal em cada código novo (os quatro de estoque, `VENDAS_RECEBER_OUTRAS` e `VENDAS_ESPERA_OUTRAS`). Nenhuma decisão pediu isso; a lista anterior o dava como aprovado. O dono já é barrado pelas ações equivalentes de antes;
    - o gatilho que torna o caixa obrigatório no banco, para estabelecimentos ativados (etapa 8 do plano de permissões). Está descrito lá como possibilidade técnica posterior e fecha o retorno. Não significa caixa obrigatório para todos: o controle continua opcional;
    - o fim do modelo LEGADO: depende de o responsável decidir converter as pessoas restantes. Nenhuma migration converte sozinha.
 
-**Defeito encontrado em 07/12/2026, sem correção nestes PRs:** remover o acesso de quem tem uma venda em espera guardada falha com erro genérico, porque a chave estrangeira de `sale_drafts` recusa apagar o vínculo e `TeamService.remove` não trata a recusa (reproduzido num banco descartável; nada é apagado). Pela leitura do código, o mesmo vale para quem tem histórico de caixa (`cash_sessions`, `cash_movements`) e para a remoção pelo portal. Suspender o acesso não passa por esse caminho. A correção depende de decidir o que acontece com as esperas e o caixa da pessoa.
+**Defeito encontrado na conferência, sem correção:** na ficha do dono, o portal mostra "Bloquear: Retomar esperas de outras pessoas" (`src/lib/administracao/rotulos.ts`, desde o #174), mas a API não aceita `VENDAS_ESPERA_OUTRAS` nessa lista (`EFFECTIVE_TENANT_PERMISSIONS`). Pela leitura do código, salvar com essa opção marcada é recusado com 400 e nada é gravado. A correção é retirar a opção ou aceitá-la na API, conforme a decisão do grupo 6.
 
-**Próximo passo:** validação visual do #175 pelo responsável e revisão do #176 e da tela "A receber"; depois, os merges nessa ordem, cada um com o CI verde no head final.
+**Próximo passo:** validação visual do #175 pelo responsável e revisão do #176, da tela "A receber" e da recusa ao remover acesso; depois, os merges nessa ordem, cada um com o CI verde no head final.
 
 (Registro do P5, de 03 a 07/12/2026.)
 

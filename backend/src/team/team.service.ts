@@ -13,6 +13,8 @@
 //   reativa uma conta bloqueada).
 // - Remover acesso: apaga só este vínculo (e os ajustes dele). A conta e os
 //   outros vínculos ficam; agenda, reservas e o cadastro do profissional ficam.
+//   Recusado com venda em espera da pessoa (`ACESSO_COM_ESPERAS`) ou histórico
+//   de caixa (`ACESSO_COM_HISTORICO`): ver membership-removal.ts.
 // - Permissões: as três ações sobre os próprios atendimentos (quem tem
 //   profissional ligado) e, no gerente, as áreas do estabelecimento — só as
 //   que o próprio dono pode fazer, com as dependências junto
@@ -59,6 +61,8 @@ import {
   type EffectivePermission,
 } from '../common/access-evaluation.js';
 import { isUniqueViolation } from '../auth/unique-violation.js';
+import { featureEnabled } from '../commercial/commercial-gate.js';
+import { SALES_NEW_SALE_FEATURES, canHandleSaleDraft } from '../sales/sales-access.js';
 import {
   activeProfessionals,
   isOperational,
@@ -73,7 +77,8 @@ import {
   type OverrideRow,
   type TeamRole,
 } from './staff-access.js';
-import { resolveTeamManager } from './team-authorization.js';
+import { resolveTeamManager, type TeamManager } from './team-authorization.js';
+import { removalBlockers, removalRefusal, type HeldSaleOfMembership } from './membership-removal.js';
 import type { StaffAccessChangeDto, StaffPermissionsChangeDto, TeamPermission } from './team.dto.js';
 import { validarConcessoes } from './team-permissions.js';
 import { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
@@ -137,6 +142,16 @@ function recusarModeloNovo(vinculo: Pick<StaffMembershipRow, 'role' | 'access_mo
       'Este acesso usa as permissões individuais e não pode ser alterado por esta tela. Recarregue a página.',
     );
   }
+}
+
+/** O dono consegue concluir ou descartar TODAS estas esperas agora: a mesma
+ * regra e os mesmos adicionais das rotas de espera. */
+async function alcancaAsEsperas(manager: EntityManager, gestor: TeamManager, esperas: readonly HeldSaleOfMembership[]): Promise<boolean> {
+  if (esperas.length === 0) return false;
+  for (const recurso of SALES_NEW_SALE_FEATURES) if (!(await featureEnabled(manager, gestor.tenantId, recurso))) return false;
+  return esperas.every((e) =>
+    canHandleSaleDraft(gestor.subject, gestor.overrides ?? [], { kind: e.kind, ownDraft: e.createdByMembershipId === gestor.membershipId }),
+  );
 }
 
 @Injectable()
@@ -471,6 +486,13 @@ export class TeamService {
       await requireRecentReauth(manager, sessionId, now);
       const gestor = await resolveTeamManager(manager, actorId, tenantId);
       const vinculo = await this.lockStaffMembership(manager, gestor.tenantId, membershipId);
+      const impedimentos = await removalBlockers(manager, gestor.tenantId, vinculo.id);
+      const recusa = removalRefusal(impedimentos, {
+        by: 'DONO',
+        suspended: vinculo.status === 'SUSPENDED',
+        canResolve: await alcancaAsEsperas(manager, gestor, impedimentos.heldSales),
+      });
+      if (recusa) throw recusa;
       await manager.query('DELETE FROM memberships WHERE id = $1 AND tenant_id = $2', [vinculo.id, gestor.tenantId]);
       const actor = await loadActor(manager, actorId);
       await recordAudit(

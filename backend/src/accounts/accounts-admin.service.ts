@@ -34,6 +34,7 @@ import { requireRecentReauth } from './reauth.js';
 import { avancarVersao } from './user-version.js';
 import { linhasDe } from '../common/linhas-de.js';
 import { EFFECTIVE_TENANT_PERMISSIONS, RESTRICTABLE_TENANT_ROLES } from './tenant-effective-access.js';
+import { removalBlockers, removalRefusal } from '../team/membership-removal.js';
 import type { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
 
 /** Chave do lock que serializa mudanças capazes de tirar um MASTER_OWNER. */
@@ -237,6 +238,13 @@ export class AccountsAdminService {
       await requireRecentReauth(manager, sessionId, now);
       const actor = await loadActor(manager, actorId);
       const vinculo = await this.lockMembership(manager, actor, membershipId);
+      // As mesmas recusas da remoção pelo dono (team/membership-removal.ts).
+      const recusa = removalRefusal(await removalBlockers(manager, vinculo.tenant_id, vinculo.id), {
+        by: 'PORTAL',
+        suspended: vinculo.status === 'SUSPENDED',
+        targetIsOwner: vinculo.role === 'DONO',
+      });
+      if (recusa) throw recusa;
       await manager.query('DELETE FROM memberships WHERE id = $1', [vinculo.id]);
       await recordAudit(
         manager,
@@ -336,12 +344,13 @@ export class AccountsAdminService {
         tenant_id: string;
         user_id: string;
         role: EstablishmentRole;
+        status: 'ACTIVE' | 'SUSPENDED';
         email: string;
         platform_role: PlatformRole | null;
         denied: string[];
       }[]
     >(
-      `SELECT m.id, m.tenant_id, m.user_id, m.role, COALESCE(u.email::text, u.username::text) AS email, u.platform_role,
+      `SELECT m.id, m.tenant_id, m.user_id, m.role, m.status, COALESCE(u.email::text, u.username::text) AS email, u.platform_role,
               COALESCE((SELECT array_agg(o.permission::text ORDER BY o.permission) FROM membership_permission_overrides o
                 WHERE o.membership_id = m.id AND o.tenant_id = m.tenant_id AND o.mode = 'DENIED'), '{}') AS denied
          FROM memberships m JOIN users u ON u.id = m.user_id

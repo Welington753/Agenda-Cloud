@@ -74,7 +74,7 @@ caber.
 | Ação | Quem | Efeito | Não faz |
 | --- | --- | --- | --- |
 | Bloquear conta | plataforma | conta `SUSPENDED`, todas as sessões encerradas, sem acesso a nenhum estabelecimento | não apaga a conta, vínculos nem histórico |
-| Remover acesso (desvincular) | plataforma, ou o dono para funcionários | apaga só aquele vínculo e os ajustes dele | não apaga a conta, os outros vínculos, o profissional nem as reservas |
+| Remover acesso (desvincular) | plataforma, ou o dono para funcionários | apaga só aquele vínculo e os ajustes dele | não apaga a conta, os outros vínculos, o profissional nem as reservas; é recusado com venda em espera ou histórico de caixa (abaixo) |
 | Suspender acesso | dono (funcionários) | vínculo `SUSPENDED`: deixa de operar aquele estabelecimento já na próxima requisição; libera a vaga | não encerra sessões nem afeta outros estabelecimentos |
 | Suspender estabelecimento | `MASTER_OWNER` | `SUSPENDED`: painel, agenda, agendamento público e avisos param; as contas continuam entrando nos outros estabelecimentos | não apaga nada |
 | Arquivar estabelecimento | `MASTER_OWNER` | `ARCHIVED` (exclusão lógica): os mesmos efeitos, como encerramento; pede o endereço digitado | não apaga agenda, clientes, reservas, vínculos nem histórico; é reversível |
@@ -91,6 +91,22 @@ Proteções mantidas: último `MASTER_OWNER` ativo, ninguém age sobre a própri
 conta pela administração, conta com papel de plataforma só por quem gerencia
 a plataforma. O dono não convida a si mesmo, não altera outro dono nem a si
 mesmo pela equipe e não concede papel de plataforma.
+
+### Remover ou suspender (decisão de 07/12/2026)
+
+"Remover acesso" apaga o vínculo da pessoa com o estabelecimento. Vendas, recebimentos, reservas e auditoria guardam a **conta** de quem fez, então não impedem a remoção e continuam com a autoria. Três tabelas guardam o **vínculo**, e o banco recusa apagá-lo:
+
+| O que existe | Tipo | Resposta da API | O que a tela oferece |
+|---|---|---|---|
+| Venda em espera guardada pela pessoa, ou de outra e alterada por ela por último (`sale_drafts`) | Pendência: concluída ou descartada a espera, a remoção passa | 409 `ACESSO_COM_ESPERAS`, com a quantidade e os números | Suspender e, se o dono alcança todas as esperas agora, "Ver vendas em espera" |
+| Caixa aberto ou fechado, movimento, ou autorização de sangria (`cash_sessions`, `cash_movements`) | Histórico permanente: a remoção nunca mais será possível | 409 `ACESSO_COM_HISTORICO`, mesmo que também haja esperas | Só suspender |
+
+- **Nada é descartado nem transferido.** A recusa não grava nada. O dono retoma, conclui ou descarta as esperas pelas permissões que já tem, também com a pessoa suspensa.
+- **A mensagem não promete o que não resolve.** Com histórico de caixa, ela diz que resolver as esperas não muda a recusa. Se o dono não alcança as esperas (sem o adicional, ou com restrição da administração), ela diz isso em vez de mandar descartar.
+- **Acesso já suspenso:** a recusa informa isso e não oferece suspender de novo.
+- **Pelo portal** ("Desvincular"), valem as mesmas recusas. Para a equipe, a suspensão é do dono. O dono não é suspenso em Equipe e acessos, e a alternativa informada é bloquear a conta, que vale para todos os estabelecimentos dela.
+- **Suspender** vale na próxima requisição da sessão já aberta (403) e não apaga vínculo, permissões, esperas, caixas nem sessões. Um caixa que ficou aberto é encerrado pelo dono em Caixas.
+- **Regra:** `backend/src/team/membership-removal.ts`, lida com o vínculo travado. O db-e2e reprova se uma tabela nova passar a impedir a remoção sem ser classificada.
 
 ## Funcionário
 
