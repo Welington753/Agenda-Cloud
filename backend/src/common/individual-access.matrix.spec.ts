@@ -16,6 +16,7 @@ import { effectiveOverrides, type PermissionOverrideLike } from './tenant-author
 import * as agenda from '../appointments/appointment-access.js';
 import * as disponibilidade from '../availability/availability-access.js';
 import * as comissoes from '../commissions/commission-access.js';
+import * as visaoGeral from '../dashboard/dashboard-access.js';
 import * as clientes from '../consumers/consumer-access.js';
 import * as recebimentos from '../payments/payment-access.js';
 import * as profissionais from '../professionals/professional-access.js';
@@ -107,6 +108,8 @@ const MATRIZ: readonly { op: string; politica: Politica; libera: readonly (reado
   // como no dono, ver profissionais e serviços.
   { op: 'comissoes.ver-todas', politica: comissoes.canViewCommissions, libera: [[KV, RV, AV, PV]] },
   { op: 'comissoes.configurar', politica: comissoes.canManageCommissionRules, libera: [['COMISSOES_GERENCIAR', KV, RV, AV, PV, SV]] },
+  // Visão geral (etapa B): a concessão sozinha, sem trazer consulta nenhuma.
+  { op: 'visao-geral.abrir', politica: visaoGeral.canViewDashboard, libera: [['DASHBOARD_VISUALIZAR']] },
   // Áreas administrativas (escolha 2): delegação ainda não implementada.
   { op: 'agendamento-online.configurar', politica: online.canManagePublicBooking, libera: null },
   { op: 'equipe.gerenciar', politica: equipe.canManageTeam, libera: null },
@@ -238,7 +241,6 @@ describe('modelo INDIVIDUAL contra a matriz aprovada', { timeout: 20_000 }, () =
       'VENDAS_CANCELAR_AUTORIZAR',
       'VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR',
       'RECEBIMENTOS_ESTORNAR_AUTORIZAR',
-      'DASHBOARD_VISUALIZAR',
       'RELATORIOS_VISUALIZAR',
       'EQUIPE_VISUALIZAR',
       'EQUIPE_GERENCIAR',
@@ -326,6 +328,7 @@ describe('modelo INDIVIDUAL contra a matriz aprovada', { timeout: 20_000 }, () =
       RECEBIMENTOS_ESTORNAR: [['RECEBIMENTOS_ESTORNAR', RV, AV, PV]],
       COMISSOES_VER: [[KV, RV, AV, PV]],
       COMISSOES_CONFIGURAR: [['COMISSOES_GERENCIAR', KV, RV, AV, PV, SV]],
+      VISAO_GERAL: [['DASHBOARD_VISUALIZAR']],
       CLIENTES_VER: [[CV]],
       CLIENTES_GERENCIAR: [['CONSUMIDORES_GERENCIAR', CV]],
       SERVICOS_VER: [[SV]],
@@ -397,6 +400,7 @@ describe('modelo INDIVIDUAL contra a matriz aprovada', { timeout: 20_000 }, () =
         'RECEBIMENTOS_ESTORNAR',
         KV,
         'COMISSOES_GERENCIAR',
+        'DASHBOARD_VISUALIZAR',
         EV,
         'ESTOQUE_PRODUTOS',
         'ESTOQUE_MOVIMENTAR',

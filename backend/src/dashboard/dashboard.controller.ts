@@ -1,4 +1,4 @@
-// Indicadores do Início do dono. Sessão obrigatória (`SessionGuard`); a
+// Indicadores da Visão geral (o dono e quem ele liberou). Sessão obrigatória (`SessionGuard`); a
 // autorização no estabelecimento é feita pelo serviço, a cada requisição.
 import { Controller, Get, Header, Param, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';

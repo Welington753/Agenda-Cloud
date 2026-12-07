@@ -276,6 +276,8 @@ describe.skipIf(!url)('Equipe e acessos do dono: permissões individuais pelos s
       // Comissões de todos (delegacoes-administrativas.md, etapa A).
       'COMISSOES_VISUALIZAR',
       'COMISSOES_GERENCIAR',
+      // Visão geral (etapa B do mesmo plano).
+      'DASHBOARD_VISUALIZAR',
       'ESTOQUE_VISUALIZAR',
       'ESTOQUE_PRODUTOS',
       'ESTOQUE_MOVIMENTAR',

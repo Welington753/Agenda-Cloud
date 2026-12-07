@@ -127,6 +127,8 @@ describe('impressão geral: a referência congelada e o inventário', () => {
         'caixa (etapa 5): só vale no modelo INDIVIDUAL com linhas CAIXA_* (que só se gravam com o controle de caixa ativo) e no dono, e só com o controle ativo no estabelecimento; o LEGADO nunca opera caixa e nenhuma área ou rota de hoje muda; prova em src/cash/cash-access.spec.ts e test/caixa-postgres.db-e2e-spec.ts',
       'common/approval-access.ts':
         'três níveis e autorização pontual (etapa 4): só muda algo no modelo INDIVIDUAL com linhas APPROVAL ou *_AUTORIZAR, que o LEGADO nunca tem; no caminho direto a decisão continua sendo a política da rota (actionMode devolve DIRETO exatamente quando ela permite); prova em src/common/approval-access.spec.ts e test/autorizacao-pontual-postgres.db-e2e-spec.ts',
+      'dashboard/dashboard-access.ts':
+        'Visão geral: no piloto a regra estava na rota (dono com a política de ver a agenda); abrir é comparado pela área nova VISAO_GERAL (AREAS_NOVAS); o recorte só atinge o modelo INDIVIDUAL e usa as políticas que já estão em ACOES; prova em src/dashboard/dashboard-access.spec.ts e test/delegar-visao-geral-postgres.db-e2e-spec.ts',
       'platform/platform-access.ts': 'administração da plataforma, não vínculo de estabelecimento',
       'professionals/professional-tenant-access.ts':
         'prova do vínculo para Profissionais; a política dela (canView/ManageProfessionals) está em ACOES',
@@ -554,7 +556,7 @@ describe('impressão geral: mutantes apanhados', () => {
         politica(r, o).filter((a: { key: string }) => a.key !== 'EQUIPE'),
       );
     },
-    // As seis áreas novas: cada uma liberada por uma regra errada e plausível.
+    // As sete áreas novas: cada uma liberada por uma regra errada e plausível.
     // O esperado sai da cópia congelada do piloto (AREAS_NOVAS sobre as áreas
     // dele), nunca da função avaliada.
     ...Object.fromEntries(
@@ -567,6 +569,8 @@ describe('impressão geral: mutantes apanhados', () => {
           ['VENDAS_RECEBER_OUTRAS', 'VENDAS_RECEBER'],
           // Venda digitada: registrar vendas nunca a traz (gerente e recepcionista).
           ['VENDAS_DIGITAR', 'VENDAS_NOVA'],
+          // Visão geral: ver a agenda nunca a traz (gerente).
+          ['VISAO_GERAL', 'AGENDA_VER'],
         ] as const
       ).map(([area, errada]) => [
         `área ${area} liberada por ${errada}`,

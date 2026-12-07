@@ -23,6 +23,7 @@
   "common/access-evaluation.ts#AccessSubject",
   "consumers/consumer-access.ts#canManageConsumers",
   "consumers/consumer-access.ts#canViewConsumers",
+  "dashboard/dashboard-access.ts#canViewDashboard",
   "payments/payment-access.ts#canRecordPayments",
   "payments/payment-access.ts#canRefundPayments",
   "payments/payment-access.ts#canViewPayments",
@@ -184,8 +185,16 @@
   "consumers/consumer-access.ts#canManageConsumers",
   "consumers/consumer-access.ts#canViewConsumers"
  ],
+ "dashboard/dashboard-access.ts": [
+  "appointments/appointment-access.ts#canViewAppointments",
+  "appointments/appointment-access.ts#canViewBookingRequests",
+  "common/access-evaluation.ts#accessCan",
+  "common/access-evaluation.ts#effectiveAccess",
+  "payments/payment-access.ts#canViewPayments"
+ ],
  "dashboard/dashboard.service.ts": [
-  "appointments/appointment-access.ts#canViewAppointments"
+  "dashboard/dashboard-access.ts#canViewDashboard",
+  "dashboard/dashboard-access.ts#dashboardScope"
  ],
  "payments/payment-access.ts": [
   "common/access-evaluation.ts#accessAllows",
@@ -330,6 +339,7 @@
   "common/approval-access.ts#canAuthorize",
   "common/approval-access.ts#isApprovableAction",
   "common/approval-access.ts#isAuthorizePermission",
+  "dashboard/dashboard-access.ts#canViewDashboard",
   "sales/sales-access.ts#canHandleOthersSaleDrafts",
   "sales/sales-access.ts#canReceiveOthersSales",
   "sales/sales-access.ts#canTypeSales",

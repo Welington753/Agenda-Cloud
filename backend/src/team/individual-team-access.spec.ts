@@ -51,6 +51,8 @@ const OFERTA_ESPERADA = [
   // Comissões de todos (plano das delegações administrativas, etapa A).
   'COMISSOES_VISUALIZAR',
   'COMISSOES_GERENCIAR',
+  // Visão geral (etapa B do mesmo plano).
+  'DASHBOARD_VISUALIZAR',
   'ESTOQUE_VISUALIZAR',
   'ESTOQUE_PRODUTOS',
   'ESTOQUE_MOVIMENTAR',
@@ -102,13 +104,12 @@ describe('catálogo oferecido ao dono', () => {
     expect([...INDIVIDUAL_OFFER]).toEqual(OFERTA_ESPERADA);
   });
 
-  it('nada de gestão da equipe, Visão geral, configurações nem ESTOQUE_GERENCIAR; o caixa só com o controle ativo', () => {
+  it('nada de gestão da equipe, configurações nem ESTOQUE_GERENCIAR; o caixa só com o controle ativo', () => {
     for (const fora of [
       'ESTOQUE_GERENCIAR',
       'EQUIPE_GERENCIAR',
       'EQUIPE_VISUALIZAR',
       'CONFIGURACOES_GERENCIAR',
-      'DASHBOARD_VISUALIZAR',
       'RELATORIOS_VISUALIZAR',
     ]) {
       expect(INDIVIDUAL_OFFER as readonly string[]).not.toContain(fora);
@@ -159,6 +160,13 @@ describe('catálogo oferecido ao dono', () => {
     expect(individualMeta('COMISSOES_GERENCIAR').area).toBe('COMISSOES');
     expect(INDIVIDUAL_OFFER.filter((p) => (individualMeta(p).suggests ?? []).some((s) => s.startsWith('COMISSOES_')))).toEqual([]);
     expect(INDIVIDUAL_OFFER.filter((p) => OFFER_REQUIRES[p].some((r) => r.startsWith('COMISSOES_')))).toEqual(['COMISSOES_GERENCIAR']);
+    // Visão geral: não exige, não sugere e não é exigida por nada.
+    expect(OFFER_REQUIRES.DASHBOARD_VISUALIZAR).toEqual([]);
+    expect(individualMeta('DASHBOARD_VISUALIZAR').area).toBe('VISAO_GERAL');
+    expect(individualMeta('DASHBOARD_VISUALIZAR').suggests).toBeUndefined();
+    expect(
+      INDIVIDUAL_OFFER.filter((p) => [...OFFER_REQUIRES[p], ...(individualMeta(p).suggests ?? [])].includes('DASHBOARD_VISUALIZAR')),
+    ).toEqual([]);
     expect([...OFFER_REQUIRES.AGENDAMENTO_CRIAR].sort()).toEqual(
       ['AGENDA_VISUALIZAR', 'CONSUMIDORES_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR', 'SERVICOS_VISUALIZAR'].sort(),
     );

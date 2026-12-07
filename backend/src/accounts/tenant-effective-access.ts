@@ -25,6 +25,7 @@ import {
   canRescheduleAppointments,
   canViewAppointments,
 } from '../appointments/appointment-access.js';
+import { canViewDashboard } from '../dashboard/dashboard-access.js';
 import { canViewAvailability } from '../availability/availability-access.js';
 import { canManageConsumers, canViewConsumers } from '../consumers/consumer-access.js';
 import { canRecordPayments, canRefundPayments, canViewPayments } from '../payments/payment-access.js';
@@ -72,6 +73,8 @@ export const TENANT_AREAS: readonly { key: string; label: string; policy: Politi
   { key: 'RECEBIMENTOS_ESTORNAR', label: 'Estornar recebimentos', policy: canRefundPayments },
   { key: 'COMISSOES_VER', label: 'Ver as comissões apuradas', policy: canViewCommissions },
   { key: 'COMISSOES_CONFIGURAR', label: 'Configurar as comissões', policy: canManageCommissionRules },
+  // Só abrir a página: cada indicador segue a área dele (dashboard-access.ts).
+  { key: 'VISAO_GERAL', label: 'Ver a visão geral', policy: canViewDashboard },
   { key: 'CLIENTES_VER', label: 'Ver clientes', policy: canViewConsumers },
   { key: 'CLIENTES_GERENCIAR', label: 'Cadastrar clientes', policy: canManageConsumers },
   { key: 'SERVICOS_VER', label: 'Ver serviços', policy: canViewServices },

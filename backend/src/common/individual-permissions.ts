@@ -10,10 +10,10 @@
 // - `ESTOQUE_GERENCIAR`: no modelo novo só valem os quatro códigos de
 //   estoque (seção 5.3); no LEGADO ele continua valendo como os quatro;
 // - os `*_AUTORIZAR`: só com a autorização pontual (etapa 4);
-// - as áreas administrativas ainda não delegadas (escolha 2: Visão geral,
-//   configurações e gestão da equipe): continuam só do dono até a etapa que
-//   implementar cada delegação. As comissões de todos já são concedíveis
-//   (docs/plans/delegacoes-administrativas.md, etapa A);
+// - as áreas administrativas ainda não delegadas (escolha 2: configurações e
+//   gestão da equipe): continuam só do dono até a etapa que implementar cada
+//   delegação. As comissões de todos e a Visão geral já são concedíveis
+//   (docs/plans/delegacoes-administrativas.md, etapas A e B);
 // - `CAIXA_*`: etapa 5.
 import type { ManagerPermission } from './manager-permissions.js';
 import { STAFF_PERMISSIONS, type StaffPermission } from './staff-permissions.js';
@@ -52,6 +52,9 @@ export const INDIVIDUAL_ONLY_OWNER_DENIALS = {
     'PROFISSIONAIS_VISUALIZAR',
     'SERVICOS_VISUALIZAR',
   ],
+  // Visão geral (etapa B do mesmo plano): no dono, a política de ver a agenda,
+  // como sempre. Um `DENIED` do próprio código nunca teve efeito no dono.
+  DASHBOARD_VISUALIZAR: ['AGENDA_VISUALIZAR'],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 export type IndividualOnlyPermission = keyof typeof INDIVIDUAL_ONLY_OWNER_DENIALS;
 
@@ -101,6 +104,7 @@ export const INDIVIDUAL_GRANTS = [
   'RECEBIMENTOS_ESTORNAR',
   'COMISSOES_VISUALIZAR',
   'COMISSOES_GERENCIAR',
+  'DASHBOARD_VISUALIZAR',
   'ESTOQUE_VISUALIZAR',
   'ESTOQUE_PRODUTOS',
   'ESTOQUE_MOVIMENTAR',
@@ -150,6 +154,9 @@ export const INDIVIDUAL_PERMISSION_REQUIRES: Readonly<Record<IndividualGrant, re
     'PROFISSIONAIS_VISUALIZAR',
     'SERVICOS_VISUALIZAR',
   ],
+  // Só abre a página: não exige nem traz nenhuma consulta. O que aparece nela
+  // depende das consultas que a pessoa já tem (dashboard/dashboard-access.ts).
+  DASHBOARD_VISUALIZAR: [],
   ESTOQUE_VISUALIZAR: [],
   ESTOQUE_PRODUTOS: ['ESTOQUE_VISUALIZAR'],
   ESTOQUE_MOVIMENTAR: ['ESTOQUE_VISUALIZAR'],
