@@ -7,7 +7,9 @@
 // referência que vai na confirmação e o que fazer com cada resposta.
 //
 // - Guardar: resposta perdida trava a tela; "Guardar de novo" repete a MESMA
-//   chave com o MESMO corpo. Sucesso limpa a tela.
+//   chave com o MESMO corpo. Sucesso limpa a tela. Se a espera já virou venda
+//   ou foi descartada por outra pessoa, o servidor diz isso e a tela fica com
+//   o conteúdo: guardar como OUTRA espera é um botão à parte, com outra chave.
 // - Retomar: lê a espera no servidor AGORA (preços, disponibilidade e saldo
 //   de agora). Repetir é seguro (só leitura).
 // - Confirmar: a venda leva `draft` (id e versão retomada). Espera alterada
@@ -20,13 +22,14 @@ import { acaoAdministrativa, mensagemDoResultado, novaChaveDeFormulario, type Re
 import { useLeituraPlataforma } from "@/lib/administracao/use-leitura-plataforma";
 import { caminhoDaEspera, caminhoEsperas, ehEsperaGravada, ehLeituraDaEspera, ehListaDeEsperas, type CorpoDaEspera, type EsperaRetomada, type ReferenciaDaEspera } from "@/lib/api/esperas-api";
 import type { TipoDeVenda } from "@/lib/api/vendas-api";
-import { concluirEnvio, descartarRecusa, formularioTravado, iniciarEnvio, novoEnvio, type EstadoDoEnvio } from "@/lib/vendas/envio";
+import { concluirEnvio, descartarRecusa, formularioTravado, iniciarEnvio, novoEnvio, trocarChaveDaRecusa, type EstadoDoEnvio } from "@/lib/vendas/envio";
 import {
   avisoDeGuardada,
   ehEsperaAlterada,
   ehEsperaInexistente,
   esperaAberta,
   faixaDaRetomada,
+  guardarCriaOutraEspera,
   mensagemDaEspera,
   pedidoDeGuardar,
   type EsperaAberta,
@@ -63,9 +66,11 @@ export function useEsperas(tenantId: string) {
       leitura.recarregar();
       return { ok: true, espera: r.dados.draft, atualizou: inicio.corpo.metodo === "PUT" };
     }
-    const proximo = concluirEnvio(inicio.estado, r.tipo === "ok" ? { tipo: "rede" } : r);
+    const encerrada = guardarCriaOutraEspera(r);
+    const concluido = concluirEnvio(inicio.estado, r.tipo === "ok" ? { tipo: "rede" } : r);
+    const proximo = encerrada ? trocarChaveDaRecusa(concluido, novaChaveDeFormulario()) : concluido;
     setEnvio(proximo);
-    if (r.tipo !== "ok" && (ehEsperaAlterada(r) || ehEsperaInexistente(r))) leitura.recarregar();
+    if (encerrada || ehEsperaAlterada(r)) leitura.recarregar();
     return { ok: false, recusa: proximo.fase === "recusado" ? proximo.resultado : null };
   }
 
@@ -131,7 +136,7 @@ export function useEsperaNaTela({
       avisar(avisoDeGuardada(g.espera, g.atualizou, tipo === "PRODUTOS" ? "Carrinho" : "Venda digitada"));
       return true;
     }
-    if (g.recusa && ehEsperaInexistente(g.recusa)) soltar();
+    if (g.recusa && guardarCriaOutraEspera(g.recusa)) soltar();
     return false;
   }
 
@@ -149,6 +154,7 @@ export function useEsperaNaTela({
       return;
     }
     aplicar(lida.espera);
+    esperas.esquecerRecusa();
     setAberta(esperaAberta(lida.espera));
     setFaixa(faixaDaRetomada(lida.espera));
     setListaAberta(false);

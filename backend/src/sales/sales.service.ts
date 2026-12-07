@@ -409,7 +409,7 @@ export class SalesService {
     // depois da trava do cliente (seção 3.4). Preços, saldo e permissões são
     // os de agora, pelo caminho de sempre abaixo; uma recusa desfaz tudo e a
     // espera continua guardada.
-    const espera = dto.draft ? await consumirEspera(tx, a, 'PRODUTOS', dto.draft) : null;
+    const espera = dto.draft ? await consumirEspera(tx, a, 'PRODUTOS', dto.draft, now) : null;
 
     // Produtos travados por ordem de id: duas vendas com os mesmos produtos
     // fazem fila sem impasse, e a segunda vê o saldo que a primeira deixou.
@@ -614,7 +614,7 @@ export class SalesService {
   ): Promise<string> {
     const t = a.tenantId;
     if (venda.consumerId) await travarCliente(tx, t, venda.consumerId);
-    const espera = venda.draft ? await consumirEspera(tx, a, 'DIGITADA', venda.draft) : null;
+    const espera = venda.draft ? await consumirEspera(tx, a, 'DIGITADA', venda.draft, now) : null;
     // O mesmo caixa da venda de produtos: o aberto de quem registra, se houver.
     const caixa = (await controleDeCaixa(tx, t, false)) ? await caixaAbertoOpcional(tx, t, a.membershipId) : null;
     const saleId = generateId();

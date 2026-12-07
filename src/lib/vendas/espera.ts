@@ -160,8 +160,12 @@ export function mensagemDaEspera(r: Exclude<ResultadoAcao<unknown>, { tipo: "ok"
   if (ehEsperaInexistente(r)) {
     const base = "Esta espera não existe mais: pode ter sido concluída ou descartada em outra tela.";
     if (acao === "confirmar") return `${base} Confira em Vendas antes de confirmar de novo: confirmar agora registra uma venda nova.`;
-    if (acao === "guardar") return `${base} Guardar de novo cria outra espera.`;
     return base;
+  }
+  const encerrada = esperaEncerrada(r);
+  if (encerrada) {
+    const numero = encerrada.numero === null ? "Esta espera" : `A Espera ${encerrada.numero}`;
+    return `${numero} já tinha sido guardada e depois foi ${encerrada.desfecho}, em outra tela.`;
   }
   if (r.tipo === "conflito" && r.codigo === "CHAVE_REUTILIZADA") return "Este envio já foi usado com outros dados. Recarregue a página.";
   return null;
@@ -173,6 +177,23 @@ export function ehEsperaAlterada(r: ResultadoAcao<unknown>): boolean {
 
 export function ehEsperaInexistente(r: ResultadoAcao<unknown>): boolean {
   return r.tipo === "nao-encontrado" && r.codigo === "ESPERA_NAO_ENCONTRADA";
+}
+
+/** O pedido de guardar é de uma espera que já virou venda ou foi descartada
+ * (409 `ESPERA_ENCERRADA`): o número e o que houve, para a mensagem. */
+export function esperaEncerrada(r: ResultadoAcao<unknown>): { numero: number | null; desfecho: string } | null {
+  if (r.tipo !== "conflito" || r.codigo !== "ESPERA_ENCERRADA") return null;
+  const d = (typeof r.dados === "object" && r.dados !== null ? r.dados : {}) as { number?: unknown; outcome?: unknown };
+  return {
+    numero: typeof d.number === "number" ? d.number : null,
+    desfecho: d.outcome === "CONCLUIDA" ? "concluída em venda" : d.outcome === "DESCARTADA" ? "descartada" : "encerrada",
+  };
+}
+
+/** Guardar não é mais possível naquela espera. Guardar o que está na tela cria
+ * OUTRA espera, e isso só por um botão próprio: nunca repetindo o pedido. */
+export function guardarCriaOutraEspera(r: ResultadoAcao<unknown>): boolean {
+  return ehEsperaInexistente(r) || esperaEncerrada(r) !== null;
 }
 
 /** Endereço da tela que retoma a espera do tipo (a da venda digitada ou o

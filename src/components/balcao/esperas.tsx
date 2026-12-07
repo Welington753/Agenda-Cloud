@@ -10,7 +10,9 @@
 //   novo" repete a MESMA chave com o MESMO corpo (o servidor devolve a mesma
 //   espera, sem criar outra). Com uma espera aberta do mesmo tipo, guardar
 //   atualiza essa espera com a versão lida (outra tela que mudou antes leva
-//   a 409, nunca a sobrescrita).
+//   a 409, nunca a sobrescrita). Se a espera já virou venda ou foi descartada,
+//   a tela diz isso e o botão de guardar para: "Guardar em nova espera", no
+//   aviso, é a única forma de criar outra com o mesmo conteúdo.
 // - Retomar lê a espera de novo no servidor (preços, disponibilidade e saldo
 //   de agora). Com o carrinho cheio, pergunta antes: "Guardar atual e
 //   retomar". A espera de outro tipo abre na tela dela.
@@ -24,7 +26,7 @@ import { useLeituraPlataforma } from "@/lib/administracao/use-leitura-plataforma
 import { caminhoDescartarEspera, caminhoEsperas, ehEsperaDescartada, ehListaDeEsperas, type ResumoDaEspera } from "@/lib/api/esperas-api";
 import type { TipoDeVenda } from "@/lib/api/vendas-api";
 import { ROTA_BALCAO, ROTA_VENDA_DIGITADA } from "@/lib/conta/rotas";
-import { detalheDaEspera, ehEsperaAlterada, ehEsperaInexistente, enderecoParaRetomar, horaDaEspera, mensagemDaEspera, tituloDaEspera } from "@/lib/vendas/espera";
+import { detalheDaEspera, ehEsperaAlterada, ehEsperaInexistente, enderecoParaRetomar, guardarCriaOutraEspera, horaDaEspera, mensagemDaEspera, tituloDaEspera } from "@/lib/vendas/espera";
 import type { EsperaNaTela } from "./use-esperas";
 
 export function BarraDeEsperas({
@@ -63,6 +65,7 @@ export function BarraDeEsperas({
   const n = lista.length;
   const guardando = esperas.envio.fase === "enviando";
   const incerto = esperas.envio.fase === "incerto";
+  const encerrada = esperas.envio.fase === "recusado" && guardarCriaOutraEspera(esperas.envio.resultado);
   const ocupado = desativado || guardando || tela.retomando || emVoo !== null;
 
   function retomar(e: ResumoDaEspera) {
@@ -109,7 +112,7 @@ export function BarraDeEsperas({
           variante="secundaria"
           tamanho="sm"
           className="min-h-11"
-          disabled={ocupado || (!incerto && !podeGuardar)}
+          disabled={ocupado || encerrada || (!incerto && !podeGuardar)}
           aria-busy={guardando}
           onClick={aoGuardar}
           data-testid="guardar-espera"
@@ -137,15 +140,20 @@ export function BarraDeEsperas({
       {incerto && (
         <p role="alert" className="mx-3.5 mt-2 text-sm text-ink" data-testid="espera-incerta">
           Não foi possível confirmar com o servidor. A espera pode ter sido guardada. “Guardar de novo” repete exatamente o mesmo pedido: se ele já foi
-          gravado, o servidor devolve a mesma espera, sem criar outra.
+          gravado, o servidor diz o que houve com a espera, sem criar outra.
         </p>
       )}
       {esperas.envio.fase === "recusado" && (
         <p role="alert" className="mx-3.5 mt-2 text-sm text-ink" data-testid="erro-espera">
-          {mensagemDaEspera(esperas.envio.resultado, "guardar") ?? mensagemDoResultado(esperas.envio.resultado)} Nada foi gravado.
+          {mensagemDaEspera(esperas.envio.resultado, "guardar") ?? mensagemDoResultado(esperas.envio.resultado)} {encerrada ? "Nada foi guardado de novo: o conteúdo continua nesta tela." : "Nada foi gravado."}
           {ehEsperaAlterada(esperas.envio.resultado) && aberta && (
             <button type="button" className="ml-1 min-h-11 font-semibold text-[color:var(--color-accent-hover)] underline" disabled={ocupado} onClick={() => void tela.abrirVersaoAtual()} data-testid="abrir-versao-atual">
               Abrir a versão atual
+            </button>
+          )}
+          {encerrada && (
+            <button type="button" className="ml-1 min-h-11 font-semibold text-[color:var(--color-accent-hover)] underline disabled:opacity-50" disabled={ocupado || !podeGuardar} onClick={aoGuardar} data-testid="guardar-nova-espera">
+              Guardar em nova espera
             </button>
           )}
         </p>

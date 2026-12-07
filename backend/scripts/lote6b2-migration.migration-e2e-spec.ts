@@ -74,6 +74,7 @@ const MIGRATIONS_POSTERIORES_AO_6B2 = [
   'SaleDraftEnumValues1795392000000',
   'SaleDrafts1795478400000',
   'ProductPdvAvailability1795564800000',
+  'SaleDraftRequests1795651200000',
 ] as const;
 const TODAS_AS_MIGRATIONS = [...EXPECTED_LOTE_6B2_MIGRATION_NAMES, ...MIGRATIONS_POSTERIORES_AO_6B2];
 const PENDENTES_APOS_O_BASELINE = [
@@ -227,8 +228,8 @@ describe.skipIf(!DIRECT_URL)('Lote 6B.2 — integração real com PostgreSQL des
       // 70 com cash_session_counters, cash_sessions, cash_movements e
       // cash_session_totals (CashSessions).
       // 73 com sale_draft_counters, sale_drafts e sale_draft_lines
-      // (SaleDrafts).
-      expect(Number(tables.rows[0]?.n)).toBe(73);
+      // (SaleDrafts); 74 com sale_draft_requests (SaleDraftRequests).
+      expect(Number(tables.rows[0]?.n)).toBe(74);
       expect(migrations.rows.map((r) => r.name).sort()).toEqual([...TODAS_AS_MIGRATIONS].sort());
       expect(extensions.rows.map((r) => r.extname).sort()).toEqual(['btree_gist', 'citext']);
       expect(priceNullable.rows[0]?.is_nullable).toBe('YES');

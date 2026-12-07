@@ -1,6 +1,6 @@
 # Plano complementar: PDV do Balcão
 
-Data: 26/11/2026, revisão 9 (07/12/2026: P5 mesclado; "Disponível no PDV", o que restava do P2 e do P3, em PR próprio com a migration 39, seções 3.2, 6, 7 e 10). Revisão 8 (03/12/2026: P4 mesclado; etapa P5, venda em espera, em PR próprio com as migrations 37 e 38, seções 3.4, 6, 7, 8 e 10). Revisão 7 (03/12/2026: etapa P4, venda digitada, em PR próprio sobre o do P1, seções 3.3, 6, 7 e 10). Revisão 6 (02/12/2026: etapa P1 entregue em PR próprio; na revisão, a busca passou a ignorar maiúsculas e acentos; depois do teste visual, cartões destacados, produto sem preço fora do Balcão e cadastro rápido de cliente, seções 1, 3.6 e 10; por fim, os cartões azul-claro da prévia aprovada, seção 10). Situação: decisões de negócio aprovadas em 26/11/2026 e 02/12/2026. P1 (Balcão no formato do protótipo; migration 34), P4 (venda digitada; migrations 35 e 36) e P5 (venda em espera; migrations 37 e 38) mesclados na integração; "Disponível no PDV" (migration 39) em revisão; o troco gravado já veio com o caixa (migration 33, seção 3.5). Nada foi migrado no piloto nem publicado.
+Data: 26/11/2026, revisão 10 (07/12/2026: reenvio de "Guardar em espera" depois de a espera ser concluída ou descartada, em PR próprio com a migration 40, seções 3.4, 6 e 10; pendências separadas em aprovado, adiado e em aberto, seção 10). Revisão 9 (07/12/2026: P5 mesclado; "Disponível no PDV", o que restava do P2 e do P3, em PR próprio com a migration 39, seções 3.2, 6, 7 e 10). Revisão 8 (03/12/2026: P4 mesclado; etapa P5, venda em espera, em PR próprio com as migrations 37 e 38, seções 3.4, 6, 7, 8 e 10). Revisão 7 (03/12/2026: etapa P4, venda digitada, em PR próprio sobre o do P1, seções 3.3, 6, 7 e 10). Revisão 6 (02/12/2026: etapa P1 entregue em PR próprio; na revisão, a busca passou a ignorar maiúsculas e acentos; depois do teste visual, cartões destacados, produto sem preço fora do Balcão e cadastro rápido de cliente, seções 1, 3.6 e 10; por fim, os cartões azul-claro da prévia aprovada, seção 10). Situação: decisões de negócio aprovadas em 26/11/2026 e 02/12/2026. P1 (Balcão no formato do protótipo; migration 34), P4 (venda digitada; migrations 35 e 36) e P5 (venda em espera; migrations 37 e 38) mesclados na integração; "Disponível no PDV" (migration 39) e o reenvio da espera (migration 40) em revisão; o troco gravado já veio com o caixa (migration 33, seção 3.5). Nada foi migrado no piloto nem publicado.
 
 Complementa `docs/plans/permissoes-individuais.md`. As permissões, o caixa e a lista "A receber" estão lá; este plano trata do que acontece dentro do Balcão.
 
@@ -113,6 +113,13 @@ Código inspecionado: árvore `4e0d841` (igual a `8f71335`, o que está no pilot
   - **Preço digitado:** guardar um preço diferente do sugerido exige poder alterar o preço, direto ou "somente com autorização" (bloqueado: 403 `PRECO_NAO_AUTORIZADO`). Na retomada, o digitado volta só para quem pode alterar o preço agora (`PRECO_DIGITADO_DESCARTADO` para os outros); com "somente com autorização", volta marcado (`PRECO_DIGITADO_COM_AUTORIZACAO`) e a confirmação pede autorização nova. Nenhuma autorização é guardada na espera.
   - **Confirmar:** a rota da venda (ou da venda digitada) recebe `draft: { id, version }`. Na transação da venda: trava o cliente e depois a espera (`FOR UPDATE`), confere alcance, tipo e versão (409 `ESPERA_ALTERADA`), revalida saldo, disponibilidade e preço pelo caminho atual da venda, grava a venda e apaga a espera e as linhas. Recusa da venda (saldo, preço) mantém a espera. O reenvio com a chave da venda devolve a venda gravada; outra chave encontra a espera apagada (404). Três confirmações simultâneas da mesma espera gravam uma venda. A auditoria `SALE_RECORDED` leva `fromDraft`.
   - **Tela:** barra "Guardar em espera" / "Em espera (n)" no topo do carrinho do Balcão (computador e vista Carrinho do celular) e da Venda digitada (`src/components/balcao/esperas.tsx`, lógica em `use-esperas.ts`, regras em `src/lib/vendas/espera.ts`, contrato em `src/lib/api/esperas-api.ts`). Guardar limpa a tela; com uma espera aberta, o botão vira "Atualizar a Espera N" (PUT com a versão lida). A lista mostra número, hora, quem guardou (na de outra pessoa), cliente, itens ou descrição e total, com Retomar e Descartar (confirmação na linha). Carrinho cheio ao retomar: "Guardar atual e retomar" ou "Cancelar". A espera do outro tipo abre na tela dela (`?espera=<id>`). A faixa da retomada diz qual espera, de quando e quantos produtos mudaram; cada linha mostra a mudança dela. Resposta perdida ao guardar trava a tela e "Guardar de novo" repete a mesma chave e o mesmo corpo. Esvaziar o carrinho não apaga a espera retomada. Atalho "Em espera (n)" no Meu caixa, que abre a lista no Balcão (`?esperas=1`).
+- **Reenvio depois de encerrada (07/12/2026, migration 40):**
+  - **Problema:** a chave de "Guardar em espera" vivia só na linha da espera, apagada quando ela vira venda ou é descartada. Resposta perdida, espera encerrada por outra pessoa e reenvio com a mesma chave criavam outra espera.
+  - **Registro do pedido:** `sale_draft_requests`, uma linha por espera criada: quem guardou, chave, impressão do conteúdo, número, tipo e o que houve depois (`outcome`: `CONCLUIDA` ou `DESCARTADA`, com `closed_at`). Não guarda cliente, produto, preço nem valor. A chave primária (vínculo e chave) é a garantia final: um pedido nunca cria duas esperas.
+  - **Resposta do reenvio:** espera ainda guardada, a própria espera, como está agora; encerrada, 409 `ESPERA_ENCERRADA` com `number` e `outcome`, sem criar nem recriar nada. A mesma chave com outro conteúdo continua 409 `CHAVE_REUTILIZADA`. A permissão de vender é conferida antes. A atualização (PUT) de uma espera encerrada responde igual para quem a alcançava; fora do alcance, 404.
+  - **Uma saída só:** `encerrarEspera` (`sales/sale-drafts.ts`) é o único ponto que apaga uma espera, na mesma transação que grava o que houve com ela.
+  - **Tela:** diz qual espera foi guardada e se virou venda ou foi descartada. O conteúdo continua na tela e o botão de guardar fica desligado. Só "Guardar em nova espera", no aviso, cria outra, com outra chave.
+  - **Limite:** esperas encerradas antes da migration 40 não têm mais a chave, e as que já existiam ganham o registro na própria migration.
 
 ### 3.5 Troco
 
@@ -174,6 +181,9 @@ Nenhum item do PDV exige o controle de caixa.
   - **Retorno:** com zero produtos com `pdv_available = false`, o par anterior (o do P5, banco na 38) se comporta igual. Com qualquer um, só para frente: o par anterior voltaria a mostrar e vender o produto retirado. O `down` recusa nesse caso e só serve a bancos descartáveis.
   - **Essa contagem é adicional:** sozinha, só libera a volta ao par do P5. Um destino mais antigo exige também as condições do P5, do P4 e das etapas anteriores (acima e nas seções 6.1 e 6.2 de `docs/plans/permissoes-individuais.md`), somadas, com o ensaio do par de destino sobre uma cópia restaurada. Retorno real é só trocar API e web; nunca `down` nem backup antigo sobre o piloto.
   - **Consulta da contagem** (somente leitura): `SELECT count(*) AS retirados FROM stock_products WHERE NOT pdv_available;`
+- **Reenvio da espera (07/12/2026):** a 40, `SaleDraftRequests1795651200000`, só acrescenta `sale_draft_requests` e registra as esperas já guardadas. A API desta versão exige a 40.
+  - **Retorno:** a tabela não acrescenta contagem. O par anterior (o de "Disponível no PDV", banco na 39) não a lê nem a grava e continua lendo tudo; volta só o limite do reenvio. Uma espera criada por ele ganha o registro quando esta versão a encerrar.
+  - **Para destinos mais antigos,** continuam valendo, somadas, as condições de cada etapa entre o destino e esta versão: "Disponível no PDV" para voltar ao par do P5, mais as do P5 para o do P4, e assim por diante. Retorno real é só trocar API e web; nunca `down` nem backup antigo sobre o piloto.
 - **Plano original da migration do PDV** (uma só, antes de cada etapa levar a própria; tudo abaixo já foi entregue nas migrations 33 e 35 a 39), separada das migrations do plano de permissões e só aditiva:
   - enum: VENDAS_DIGITAR e VENDAS_ESPERA_OUTRAS, numa migration própria;
   - `sales.kind`, `sale_items.kind`, as colunas que passam a aceitar NULL, os CHECKs e os gatilhos reescritos;
@@ -265,20 +275,38 @@ Atualizado em 07/12/2026.
 - **Falta:** a revisão e a validação do responsável. O merge só acontece depois delas.
 - **Só neste computador:** as versões locais de teste e as worktrees.
 
-**O que falta do escopo aprovado de permissões e PDV, depois deste PR.** O lote não está pronto para produção enquanto faltarem os ensaios e o roteiro.
+**Reenvio de "Guardar em espera" (branch `fix/espera-reenvio`, PR próprio, worktree `C:\wt\espera-reenvio`, empilhado sobre `feat/pdv-disponivel` em `20867e0`; migration 40, seções 3.4 e 6):**
 
-- **Implementação:**
-  - delegação das áreas administrativas (escolha 2 do plano de permissões): gestão da equipe com as travas da seção 7 de lá, Visão geral, configurações, agendamento online, avisos e comissões de todos. Hoje continuam só do dono (`NOT_YET_AVAILABLE` em `team/individual-team-access.ts`);
-  - tela "A receber" e o detalhe limitado. A API existe (`GET sales/receivable`), mas nenhuma tela a chama: quem só recebe vendas de outras pessoas não as encontra pelo sistema;
-  - restrição do dono pelo portal nos códigos novos (os quatro de estoque e `VENDAS_RECEBER_OUTRAS`).
-- **Preparação da publicação:**
-  - backup novo do piloto e restauração numa cópia descartável (dependem de autorização);
-  - na cópia: migrations 29 a 39 com a preservação dos dados, o alcance real antes e depois e o par `8f71335` rodando sobre o banco migrado (as três provas da seção 5.5 do plano de permissões);
-  - levantamento dos gerentes afetados pela correção de Serviços, na mesma cópia;
-  - roteiro de publicação do lote, com a ordem migration, API e web, e as contagens de retorno somadas (seções 6.1 e 6.2 do plano de permissões, seção 3.6 e seção 6 deste).
-- **Só depois da publicação, por decisão do responsável:** liberar a ativação do caixa; aceitar entregue e troco sem caixa, encerrada a janela de retorno; o gatilho de caixa obrigatório e a retirada do cálculo LEGADO (etapa 8 do plano de permissões).
+- **Feito:** registro do pedido, resposta `ESPERA_ENCERRADA`, tela com "Guardar em nova espera" e documentação.
+- **Testes executados em 07/12/2026** (PostgreSQL descartável com TLS, bancos novos migrados até a 40):
+  - db-e2e novo `test/sale-draft-resend.db-e2e-spec.ts` (11): concluída, descartada e digitada; outra chave; alterada e ainda guardada; atualização reenviada; reenvio junto com o descarte ou a conclusão; pedido original ainda em andamento; sem permissão; migration; remoção do acesso. No código anterior, 8 falham;
+  - `test:db-e2e` completo num banco novo: 694 aprovados e 1 pulado (63 arquivos aprovados e 1 pulado);
+  - backend: `npm run test` (2.558), `test:e2e` (229), `typecheck` e `lint` limpos;
+  - web: `npm run test` (1.416), `lint`, `lint:types`, `tsc` e `build` limpos;
+  - navegador: `venda-espera` (passo novo: resposta perdida, descarte por outra pessoa e reenvio) e `balcao`, verdes;
+  - `test:migration-e2e` não roda neste Windows: vale o CI (`test-migration-lote6b2.yml`).
+- **Ordem de merge:** depois do #175. O PR aponta para a integração (o CI só dispara para ela), então o diff dele mostra também o #175 até o merge dele.
+- **Falta:** a revisão do responsável.
 
-**Próximo passo:** revisão deste PR pelo responsável, na versão local de teste; depois, o merge com o CI verde no head final.
+**Pendências do escopo de permissões e PDV, depois destes PRs.** O lote não está pronto para produção enquanto faltarem os ensaios e o roteiro.
+
+1. **Aprovado e ainda não feito:**
+   - tela "A receber" com o detalhe limitado (seção 2.5 do plano de permissões). A API existe (`GET sales/receivable`), mas nenhuma tela a chama. É o PR seguinte a este;
+   - delegação de gestão da equipe, Visão geral e comissões de todos, cada uma com permissão própria e as travas da seção 7 do plano de permissões (escolha 2). Hoje só o dono tem (`NOT_YET_AVAILABLE` em `team/individual-team-access.ts`);
+   - delegação de configurações: a escolha 2 aprova que sejam concedíveis, mas não diz quais. A parte em aberto está no grupo 3;
+   - restrição do dono pelo portal nos códigos novos (os quatro de estoque e `VENDAS_RECEBER_OUTRAS`);
+   - ativação do controle de caixa por estabelecimento, opcional e só pelo dono (escolha 8), e depois os recebimentos da Agenda no caixa (escolha 1), na ordem da etapa 6 do plano de permissões;
+   - preparação da publicação: backup novo do piloto e restauração numa cópia descartável (dependem de autorização); nessa cópia, as migrations 29 em diante, o alcance real antes e depois e o par `8f71335` sobre o banco migrado (seção 5.5 do plano de permissões); o levantamento dos gerentes afetados pela correção de Serviços; e o roteiro, com a ordem migration, API e web e as condições de retorno de cada versão de destino (seções 6.1 e 6.2 do plano de permissões, 3.6 e 6 deste).
+2. **Adiado de comum acordo:**
+   - pagamento parcial ou dividido, expiração automática de esperas, reserva de estoque, limite de valor na venda digitada e ordem manual de categorias (seção 5);
+   - número sequencial da venda (decisão de 30/11/2026): a busca usa o identificador;
+   - liberar a ativação do caixa no piloto e aceitar entregue e troco sem caixa: só depois de encerrada a janela de retorno da versão publicada.
+3. **Em aberto, sem aprovação:**
+   - quais configurações podem ser delegadas, e com quantas permissões (dados do estabelecimento, horários, agendamento online, avisos). Ativar o caixa, plano, contratação e titularidade ficam fora em qualquer opção;
+   - o gatilho que torna o caixa obrigatório no banco, para estabelecimentos ativados (etapa 8 do plano de permissões). Está descrito lá como possibilidade técnica posterior e fecha o retorno. Não significa caixa obrigatório para todos: o controle continua opcional;
+   - o fim do modelo LEGADO: depende de o responsável decidir converter as pessoas restantes. Nenhuma migration converte sozinha.
+
+**Próximo passo:** validação visual do #175 pelo responsável e revisão deste PR; depois, os merges nessa ordem, cada um com o CI verde no head final.
 
 (Registro do P5, de 03 a 07/12/2026.)
 
@@ -296,7 +324,7 @@ Atualizado em 07/12/2026.
   - navegador: suíte nova `venda-espera` (passo próprio no CI). Não rodou neste computador: as portas 3000 e 3001 estavam com a versão local da venda digitada, que não foi encerrada; a execução que vale é a do CI do PR. Ela pegou dois defeitos, corrigidos: o passo 6 clicava em "Cabelo" com o catálogo já dentro dessa categoria; e a espera digitada retomada pela lista do Balcão abria a Venda digitada vazia, porque a tela nova renderiza antes de o Next trocar o endereço e lia `?espera=` cedo demais. Agora o endereço é lido no efeito de montagem e limpo com `router.replace`, como o atalho de Agendamentos;
   - CI no head `2f97cb5f941020a5e4c715757dc0f4c93f8081b4`: as duas execuções verdes (47168348866, com `venda-espera` e `venda-digitada`; 47168348773, migration). Uma execução anterior da migration falhou por instabilidade do runner ("database system is shutting down") e passou ao ser repetida.
 - **Revisão final (07/12/2026):** conferidos o alcance (próprias e de outras pessoas), a versão na atualização e no descarte, a confirmação única, a ausência de efeito em estoque e caixa, preço e permissão relidos na confirmação, a autorização pontual (nunca gravada na espera), a retomada da digitada pela lista do Balcão, as migrations 37 e 38 e o retorno (seção 6). Um defeito corrigido: a lista cortava em 500 esperas do estabelecimento antes de aplicar o alcance, então muitas esperas de outras pessoas podiam esconder as próprias, e a recém-guardada podia não aparecer. Agora o limite conta só o que a pessoa alcança e, passando dele, ficam as mais novas (`SaleDraftsService.list`; caso novo em `test/sale-drafts.db-e2e-spec.ts`, que com `typed-sale` deu 26 aprovados num banco novo na 38; `typecheck` e `lint` limpos).
-- **Limite conhecido:** a chave de "Guardar em espera" vive na própria espera. Se a resposta se perde, outra pessoa conclui ou descarta essa espera e só então a primeira toca "Guardar de novo", nasce outra espera com o mesmo conteúdo. Não é venda nem mexe em estoque ou caixa, e aparece na lista para descarte.
+- **Limite conhecido na época, corrigido pela migration 40 (seção 3.4):** a chave de "Guardar em espera" vive na própria espera. Se a resposta se perde, outra pessoa conclui ou descarta essa espera e só então a primeira toca "Guardar de novo", nasce outra espera com o mesmo conteúdo. Não é venda nem mexe em estoque ou caixa, e aparece na lista para descarte.
 - **Só neste computador:** a versão local de teste da espera e as anteriores (`teste-venda-digitada` continua como estava).
 
 (Registro anterior, de 03/12/2026, fim do dia.)

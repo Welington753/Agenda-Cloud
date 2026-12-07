@@ -62,6 +62,15 @@ export function descartarRecusa<C>(estado: EstadoDoEnvio<C>): EstadoDoEnvio<C> {
   return estado.fase === "recusado" ? { fase: "pronto", chave: estado.chave } : estado;
 }
 
+/**
+ * Recusa de um pedido que o servidor já gravou uma vez e encerrou (a espera
+ * guardada que virou venda ou foi descartada): a chave está gasta. A mensagem
+ * fica, e só uma nova ação da pessoa envia outro pedido, com a chave nova.
+ */
+export function trocarChaveDaRecusa<C>(estado: EstadoDoEnvio<C>, chave: string): EstadoDoEnvio<C> {
+  return estado.fase === "recusado" ? { ...estado, chave } : estado;
+}
+
 /** Enquanto o resultado é desconhecido ou o envio corre, o formulário não
  * muda (o que está na tela é o que foi enviado). */
 export function formularioTravado(estado: EstadoDoEnvio<unknown>): boolean {

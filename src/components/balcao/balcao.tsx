@@ -211,6 +211,7 @@ export function Balcao({
    * antes de enviar): outra venda, com outra chave. */
   function novaVenda() {
     espera.soltar();
+    espera.esperas.esquecerRecusa();
     setLinhas([]);
     setLugares({});
     setModoCliente("balcao");

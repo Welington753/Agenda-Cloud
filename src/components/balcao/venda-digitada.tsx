@@ -116,6 +116,7 @@ export function VendaDigitada({
   /** Só depois de um resultado confirmado: outra venda, com outra chave. */
   function novaVenda() {
     espera.soltar();
+    espera.esperas.esquecerRecusa();
     setValor("");
     setDescricao("");
     setModoCliente("balcao");
