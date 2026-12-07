@@ -1,6 +1,6 @@
 # Plano complementar: PDV do Balcão
 
-Data: 26/11/2026, revisão 11 (07/12/2026: tela "A receber" em PR próprio, sem migration, seções 9 e 10). Revisão 10 (07/12/2026: reenvio de "Guardar em espera" depois de a espera ser concluída ou descartada, em PR próprio com a migration 40, seções 3.4, 6 e 10; pendências separadas em aprovado, adiado e em aberto, seção 10). Revisão 9 (07/12/2026: P5 mesclado; "Disponível no PDV", o que restava do P2 e do P3, em PR próprio com a migration 39, seções 3.2, 6, 7 e 10). Revisão 8 (03/12/2026: P4 mesclado; etapa P5, venda em espera, em PR próprio com as migrations 37 e 38, seções 3.4, 6, 7, 8 e 10). Revisão 7 (03/12/2026: etapa P4, venda digitada, em PR próprio sobre o do P1, seções 3.3, 6, 7 e 10). Revisão 6 (02/12/2026: etapa P1 entregue em PR próprio; na revisão, a busca passou a ignorar maiúsculas e acentos; depois do teste visual, cartões destacados, produto sem preço fora do Balcão e cadastro rápido de cliente, seções 1, 3.6 e 10; por fim, os cartões azul-claro da prévia aprovada, seção 10). Situação: decisões de negócio aprovadas em 26/11/2026 e 02/12/2026. P1 (Balcão no formato do protótipo; migration 34), P4 (venda digitada; migrations 35 e 36) e P5 (venda em espera; migrations 37 e 38) mesclados na integração; "Disponível no PDV" (migration 39) e o reenvio da espera (migration 40) em revisão; o troco gravado já veio com o caixa (migration 33, seção 3.5). Nada foi migrado no piloto nem publicado.
+Data: 26/11/2026, revisão 12 (07/12/2026: #175 a #178 mesclados e estado consolidado das migrations, seção 10). Revisão 11 (07/12/2026: tela "A receber" em PR próprio, sem migration, seções 9 e 10). Revisão 10 (07/12/2026: reenvio de "Guardar em espera" depois de a espera ser concluída ou descartada, em PR próprio com a migration 40, seções 3.4, 6 e 10; pendências separadas em aprovado, adiado e em aberto, seção 10). Revisão 9 (07/12/2026: P5 mesclado; "Disponível no PDV", o que restava do P2 e do P3, em PR próprio com a migration 39, seções 3.2, 6, 7 e 10). Revisão 8 (03/12/2026: P4 mesclado; etapa P5, venda em espera, em PR próprio com as migrations 37 e 38, seções 3.4, 6, 7, 8 e 10). Revisão 7 (03/12/2026: etapa P4, venda digitada, em PR próprio sobre o do P1, seções 3.3, 6, 7 e 10). Revisão 6 (02/12/2026: etapa P1 entregue em PR próprio; na revisão, a busca passou a ignorar maiúsculas e acentos; depois do teste visual, cartões destacados, produto sem preço fora do Balcão e cadastro rápido de cliente, seções 1, 3.6 e 10; por fim, os cartões azul-claro da prévia aprovada, seção 10). Situação: decisões de negócio aprovadas em 26/11/2026 e 02/12/2026. P1 (Balcão no formato do protótipo; migration 34), P4 (venda digitada; migrations 35 e 36), P5 (venda em espera; migrations 37 e 38), "Disponível no PDV" (migration 39), o reenvio da espera (migration 40) e a tela "A receber" mesclados na integração; o troco gravado já veio com o caixa (migration 33, seção 3.5). Nada foi migrado no piloto nem publicado.
 
 Complementa `docs/plans/permissoes-individuais.md`. As permissões, o caixa e a lista "A receber" estão lá; este plano trata do que acontece dentro do Balcão.
 
@@ -208,7 +208,7 @@ Nenhum item do PDV exige o controle de caixa.
 |---|---|
 | P1. Filtro por categoria e subcategoria, com busca | Nada; não usa permissão nova nem migration. |
 | P2. Migration do PDV (seção 6), com ensaio | Dividida: cada etapa levou as próprias migrations (33 e 35 a 39). O ensaio continua pendente e passa para a preparação da publicação. |
-| P3. Disponível no PDV e troco gravado | O troco veio com o caixa (migration 33, seção 3.5). Disponível no PDV em PR próprio, com a migration 39 (seções 3.2 e 6). |
+| P3. Disponível no PDV e troco gravado | O troco veio com o caixa (migration 33, seção 3.5). Disponível no PDV mesclado no #175, com a migration 39 (seções 3.2 e 6). |
 | P4. Venda digitada | A etapa 3 do plano de permissões (matriz nova) e o P1 (migration 34). Entregue antes do P2, com as migrations 35 e 36 (seção 6). |
 | P5. Venda em espera | P4 (a espera digitada usa a venda digitada) e a etapa 4 do plano de permissões (nova autorização de preço na retomada). Entregue antes do P2, com as migrations 37 e 38 (seção 6). |
 
@@ -258,11 +258,41 @@ O protótipo é referência visual e de navegação. Segurança, permissões e p
 
 ## 10. Estado e retomada
 
-Atualizado em 07/12/2026.
+Atualizado em 07/12/2026, depois dos merges do #175 ao #178.
+
+**Aprovação do responsável (07/12/2026), nestas palavras:** "Testei as demonstrações de Disponível no PDV e A receber, e deu tudo certo." O registro é só esse. Os cenários dos testes automáticos não são atribuídos a ele, e a validação não incluiu o #178, que entrou pela revisão do código e pelos testes automáticos.
+
+**Merges desta rodada**, todos com commit de merge, branch preservada e Auto-Deploy desligado na API e no web, conferido no Render antes de cada um:
+
+| PR | Head | Merge na integração | CI no head, sobre a base atualizada |
+|---|---|---|---|
+| #175 Disponível no PDV | `20867e0523fe7490d7c8d03770a6ad3f422291a0` | `18d2ffa33d063759e8aef736456e396e06aa11df` | 47808528270 e 47808528177 (a base não tinha mudado) |
+| #176 Reenvio da espera | `1aecede6ffc4c32b3f70b56f6a294377935da16f` | `e69d98ba7d24c1c1bc445b7f363541194e0c325b` | 47838031447 e 47838031299 |
+| #177 Tela "A receber" | `b45afc240ac4793aac5d8514ea4ca51f2ed64731` | `f69c8618b02ba921059fe9949bf81c5defdd037e` | 47843351122 e 47843351046 |
+| #178 Remover acesso | `9d1650b9daecaeeeb699686ee9d890decb07058e` | `93717b2c8421c907624880b0cdbb04fee7f6dee5` | 47847209706 e 47847209814 |
+
+- Em cada par, o primeiro run é `test-frontend-auth` e o segundo, `test-migration-lote6b2`.
+- Do #176 em diante, cada PR foi fechado e reaberto depois do merge anterior, para o CI rodar sobre a base nova sem mudar o head. Antes disso, o diff contra a integração foi comparado com o diff próprio revisado: idêntico, sem alteração repetida dos PRs anteriores.
+- **Revisão final:** nenhum defeito encontrado e nenhuma mudança de código nesta rodada, então as baterias locais não foram repetidas. No #178 foram conferidas as recusas pelo dono e pelo portal, a suspensão com a sessão aberta, a preservação de esperas, caixas e autoria, a corrida com uma espera em gravação e a retirada da opção inválida do portal.
+
+**Migrations, estado consolidado:** a integração exige 40 (`required-migrations.ts`). O piloto está na 28, pelo último registro de publicação (26/11/2026); o banco dele não foi consultado nesta rodada. Faltam 12 no piloto, e nenhuma foi aplicada em banco real:
+
+| Migrations | O que trazem | PR |
+|---|---|---|
+| 29 e 30 | Valores novos de permissão; modelo de acesso e cargo | #165 |
+| 31 | Autorização pontual | #169 |
+| 32 e 33 | Caixa e valor entregue | #171 |
+| 34 | Cliente sem telefone e com CPF ou CNPJ | #172 |
+| 35 e 36 | Venda digitada | #173 |
+| 37 e 38 | Venda em espera | #174 |
+| 39 | Disponível no PDV | #175 |
+| 40 | Pedidos de "Guardar em espera" | #176 |
+
+O #177 e o #178 não têm migration. As condições de retorno de cada etapa estão na seção 6 e nas seções 6.1 e 6.2 do plano de permissões, e se somam conforme a versão de destino.
 
 **P5 mesclado:** palavras do responsável, em 07/12/2026: "Testei a demonstração da venda em espera e deu certo." O registro é só esse; os cenários dos testes automáticos abaixo não são atribuídos ao teste manual. O #174 entrou na integração como `7602281` (merge commit em 07/12/2026, branch `feat/venda-em-espera` preservada), no head `dca8163b870928a16f31d9ce8c757af5cdc9f38c`, com o CI verde nele: `test-frontend-auth` (run 47803962708) e `test-migration-lote6b2` (run 47803962705). Auto-Deploy desligado na API e no web, conferido no Render antes do merge. Nada publicado: o piloto segue no par `8f71335`, banco na 28.
 
-**Disponível no PDV (branch `feat/pdv-disponivel`, PR próprio, worktree `C:\wt\pdv-disponivel`, base `integration/nestjs-typeorm-frontend` em `7602281`; migration 39, seções 3.2 e 6):**
+**Disponível no PDV (mesclado, #175; branch `feat/pdv-disponivel`, worktree `C:\wt\pdv-disponivel`, base `integration/nestjs-typeorm-frontend` em `7602281`; migration 39, seções 3.2 e 6):**
 
 - **Feito:** API, filtro único do catálogo, recusa na confirmação, aviso na retomada da espera, menu e etiqueta no Estoque, e documentação.
 - **Testes executados em 07/12/2026** (cluster PostgreSQL 18 descartável com TLS e locale C, bancos novos migrados até a 39):
@@ -273,10 +303,9 @@ Atualizado em 07/12/2026.
   - navegador, cada suíte em invocação própria: `pdv-disponivel` (nova, passo próprio no CI), `balcao` (2), `venda-espera` e `estoque`, todas verdes;
   - `test:migration-e2e` não roda neste Windows: vale o CI (`test-migration-lote6b2.yml`).
 - **Versão local de teste:** `%USERPROFILE%\AgendaCloud-operacoes\teste-pdv-disponivel` (`iniciar.ps1`, `parar.ps1`, `LEIA-ME.txt` com o roteiro curto, fora do repositório). Cópia dos dados de `teste-venda-espera` (que não mudou e segue na 38), migrada até a 39 num PostgreSQL próprio na porta 55457. Portas 3000 e 3001, uma versão local por vez.
-- **Falta:** a revisão e a validação do responsável. O merge só acontece depois delas.
 - **Só neste computador:** as versões locais de teste e as worktrees.
 
-**Reenvio de "Guardar em espera" (branch `fix/espera-reenvio`, PR #176, worktree `C:\wt\espera-reenvio`, empilhado sobre `feat/pdv-disponivel` em `20867e0`; migration 40, seções 3.4 e 6):**
+**Reenvio de "Guardar em espera" (mesclado, #176; branch `fix/espera-reenvio`, worktree `C:\wt\espera-reenvio`, empilhado sobre `feat/pdv-disponivel` em `20867e0`; migration 40, seções 3.4 e 6):**
 
 - **Feito:** registro do pedido, resposta `ESPERA_ENCERRADA`, tela com "Guardar em nova espera" e documentação.
 - **Testes executados em 07/12/2026** (PostgreSQL descartável com TLS, bancos novos migrados até a 40):
@@ -286,10 +315,8 @@ Atualizado em 07/12/2026.
   - web: `npm run test` (1.416), `lint`, `lint:types`, `tsc` e `build` limpos;
   - navegador: `venda-espera` (passo novo: resposta perdida, descarte por outra pessoa e reenvio) e `balcao`, verdes;
   - `test:migration-e2e` não roda neste Windows: vale o CI (`test-migration-lote6b2.yml`).
-- **Ordem de merge:** depois do #175. O PR aponta para a integração (o CI só dispara para ela), então o diff dele mostra também o #175 até o merge dele.
-- **Falta:** a revisão do responsável.
 
-**Tela "A receber" (branch `feat/a-receber`, PR #177, worktree `C:\wt\a-receber`, empilhado sobre `fix/espera-reenvio`; sem migration; regras na seção 2.5 do plano de permissões):**
+**Tela "A receber" (mesclada, #177; branch `feat/a-receber`, worktree `C:\wt\a-receber`, empilhado sobre `fix/espera-reenvio`; sem migration; regras na seção 2.5 do plano de permissões):**
 
 - **Feito:** lista com busca, recebimento na linha, detalhe limitado, recebimentos próprios, menu e rotas, identificador na venda concluída e no detalhe, e documentação.
 - **Testes executados em 07/12/2026** (PostgreSQL descartável com TLS, banco na 40):
@@ -299,14 +326,11 @@ Atualizado em 07/12/2026.
   - navegador: suíte nova `a-receber` (passo próprio no CI), com uma funcionária que só recebe vendas de outras pessoas: menu e endereços fechados, lista sem contato do cliente, busca, detalhe limitado, resposta perdida, outra pessoa recebendo antes, estorno e caixa. Também as suítes cujo menu mudou (`vendas`, `venda-digitada`, `equipe-individual`, `caixa` e `layout-por-tema`);
   - `test:db-e2e` completo: vale o CI do PR.
 - **Versão local de teste dos PRs #176 e #177:** `%USERPROFILE%\AgendaCloud-operacoes\teste-a-receber` (`iniciar.ps1`, `parar.ps1`, `LEIA-ME.txt` com o roteiro, fora do repositório), em `http://127.0.0.1:3200/login`. Cópia dos dados de `teste-pdv-disponivel` (que não mudou), migrada até a 40 num PostgreSQL próprio na porta 55458. Usa as portas 3200 e 3201 e roda junto com a do #175.
-- **Ordem de merge:** depois do #175 e do #176. O diff do PR mostra também os dois até os merges deles.
-- **Falta:** a revisão do responsável.
 
-**Remover acesso com espera ou histórico de caixa (branch `fix/remover-acesso-com-historico`, worktree `C:\wt\remover-acesso`, empilhado sobre `feat/a-receber` em `b45afc2`; sem migration; regras em `docs/plans/equipe-acessos-e-plano.md`, "Remover ou suspender"):**
+**Remover acesso com espera ou histórico de caixa (mesclado, #178; branch `fix/remover-acesso-com-historico`, worktree `C:\wt\remover-acesso`, empilhado sobre `feat/a-receber` em `b45afc2`; sem migration; regras em `docs/plans/equipe-acessos-e-plano.md`, "Remover ou suspender"):**
 
 - **Defeito confirmado antes da correção** (banco descartável na 40): a remoção pelo dono e pelo portal terminava em erro 500, com a recusa 23001 do banco, para quem guardou uma espera, para quem só alterou a de outra pessoa, para quem teve caixa e para quem só autorizou uma sangria. Nada era apagado.
 - **Feito:** recusas `ACESSO_COM_ESPERAS` e `ACESSO_COM_HISTORICO` nas duas remoções, janela da Equipe com a suspensão e o atalho das esperas, e documentação.
-- **Base e ordem de merge:** depois do #175, do #176 e do #177. O defeito já existe na integração (#171 e #174) e a correção não depende do código deles; o PR é empilhado para corrigir também esta lista, que só existe no #177.
 - **Retorno:** não grava dado novo nem acrescenta condição.
 - **Testes executados em 07/12/2026:**
   - db-e2e novo `test/remover-acesso-postgres.db-e2e-spec.ts` (11): espera guardada e só alterada, histórico de caixa, autorização de sangria, dono sem alcance, portal, corrida, suspensão com a sessão em uso, isolamento e a lista de chaves do banco. No código anterior, 8 falham;
@@ -314,7 +338,6 @@ Atualizado em 07/12/2026.
   - backend: `npm run test` (2.565; a lista de consumidores das políticas reprovou na primeira rodada, foi atualizada e o arquivo rodou de novo), `test:e2e` (229), `typecheck` e `lint` limpos;
   - web: `npm run test` (1.426), `lint`, `lint:types`, `tsc` e `build` limpos;
   - navegador: suíte nova `remover-acesso` (passo próprio no CI), `equipe-acessos`, `equipe-individual` e `portal-contas-e-acessos`.
-- **Falta:** a revisão do responsável.
 
 **Situação do escopo de permissões e PDV, conferida no código em 07/12/2026.** A lista anterior dava como faltantes a ativação do caixa e os recebimentos da Agenda nele. Estava errada: os dois entraram no #171.
 
@@ -324,18 +347,19 @@ Atualizado em 07/12/2026.
    - **ativação e desativação do controle de caixa por estabelecimento**, opcional e só pelo dono, com a escolha por pessoa (`cash/cash-activation.service.ts`, `/conta/configuracoes/caixa`);
    - **recebimentos e estornos da Agenda no caixa**, com totais separados dos de vendas (`payments/payments.service.ts`; caso "Agenda no caixa" de `test/caixa-postgres.db-e2e-spec.ts`);
    - valor entregue e troco, só com o controle de caixa ativo;
-   - Balcão, venda digitada e venda em espera (#172 a #174).
-2. **Implementado em PR aberto:** Disponível no PDV (#175), reenvio da espera (#176), tela "A receber" (#177) e recusa ao remover acesso.
+   - Balcão, venda digitada e venda em espera (#172 a #174);
+   - Disponível no PDV (#175), reenvio da espera (#176), tela "A receber" (#177) e recusa ao remover acesso (#178).
+2. **Implementado em PR aberto:** nada.
 3. **Pronto no código e bloqueado:**
    - **a publicação de todo o lote** (o piloto segue em `8f71335`, banco na 28), até existirem: backup novo do piloto e restauração numa cópia descartável, que dependem de autorização; nessa cópia, as migrations 29 em diante, o alcance real antes e depois e o par `8f71335` sobre o banco migrado (seção 5.5 do plano de permissões); o levantamento dos gerentes afetados pela correção de Serviços; e o roteiro, com a ordem migration, API e web e as condições de retorno de cada versão de destino (seções 6.1 e 6.2 do plano de permissões, 3.6 e 6 deste);
    - **a ativação do caixa**, mesmo depois de publicada: `CASH_CONTROL_ACTIVATION_ENABLED` ausente recusa com `ATIVACAO_INDISPONIVEL`. O responsável libera depois de encerrar a janela de retorno. Não há código a escrever para isso.
-4. **Aprovado e ainda sem código:** delegação de gestão da equipe, Visão geral e comissões de todos, cada uma com permissão própria e as travas da seção 7 do plano de permissões (escolha 2). Hoje só o dono tem (`NOT_YET_AVAILABLE` em `team/individual-team-access.ts`). A delegação de configurações está aprovada em princípio, mas depende da decisão do grupo 6.
+4. **Aprovado e ainda sem código:** delegação de gestão da equipe, Visão geral e comissões de todos, cada uma com permissão própria e as travas da seção 7 do plano de permissões (escolha 2). Hoje só o dono tem (`NOT_YET_AVAILABLE` em `team/individual-team-access.ts`). Plano e decisões que faltam: `docs/plans/delegacoes-administrativas.md`. A delegação de configurações está aprovada em princípio, mas depende da decisão do grupo 6.
 5. **Adiado de comum acordo:**
    - pagamento parcial ou dividido, expiração automática de esperas, reserva de estoque, limite de valor na venda digitada e ordem manual de categorias (seção 5);
    - número sequencial da venda (decisão de 30/11/2026): a busca usa o identificador;
    - aceitar entregue e troco sem caixa: só depois de encerrada a janela de retorno (pede uma mudança pequena no código, porque hoje a API recusa com `ENTREGUE_SO_COM_CAIXA`).
 6. **Em aberto, sem aprovação:**
-   - quais configurações podem ser delegadas, e com quantas permissões (dados do estabelecimento, horários, agendamento online, avisos). Ativar o caixa, plano, contratação e titularidade ficam fora em qualquer opção;
+   - quais configurações podem ser delegadas, e com quantas permissões (dados do estabelecimento, horários, agendamento online, avisos; o que existe hoje de cada uma está na seção 3 de `docs/plans/delegacoes-administrativas.md`). Ativar o caixa, plano, contratação e titularidade ficam fora em qualquer opção;
    - restringir o dono pelo portal em cada código novo (os quatro de estoque, `VENDAS_RECEBER_OUTRAS` e `VENDAS_ESPERA_OUTRAS`). Nenhuma decisão pediu isso; a lista anterior o dava como aprovado. Nos de estoque e em `VENDAS_RECEBER_OUTRAS`, o dono já é barrado pelas ações equivalentes de antes. Para `VENDAS_ESPERA_OUTRAS` não há restrição equivalente: bloquear "Registrar vendas" impede o dono de vender, não só de mexer nas esperas de outras pessoas;
    - o gatilho que torna o caixa obrigatório no banco, para estabelecimentos ativados (etapa 8 do plano de permissões). Está descrito lá como possibilidade técnica posterior e fecha o retorno. Não significa caixa obrigatório para todos: o controle continua opcional;
    - o fim do modelo LEGADO: depende de o responsável decidir converter as pessoas restantes. Nenhuma migration converte sozinha.
@@ -346,7 +370,7 @@ Atualizado em 07/12/2026.
 - **Ajuste já gravado:** a aplicação nunca conseguiu gravar esse `DENIED` num dono; só existiria por SQL direto. Se existir, não tem efeito nas rotas (o dono só é barrado por `VENDAS_REGISTRAR`), aparece na ficha em "Ajustes antigos sem efeito nas rotas" e é mantido quando outras restrições são salvas. O portal não o remove. O banco do piloto não foi consultado.
 - **Comissões:** a API aceita restringir `COMISSOES_VISUALIZAR` e `COMISSOES_GERENCIAR`, que o portal nunca ofereceu. Um ajuste desses já gravado tem efeito e é mantido ao salvar, mas não aparece como opção marcada: só no acesso efetivo. Nada mudou nisso.
 
-**Próximo passo:** validação visual do #175 pelo responsável e revisão do #176, da tela "A receber" e da recusa ao remover acesso; depois, os merges nessa ordem, cada um com o CI verde no head final.
+**Próximo passo:** as decisões da seção 3 de `docs/plans/delegacoes-administrativas.md`, antes de começar qualquer delegação. A preparação da publicação (grupo 3) é independente e depende de autorização para o backup novo.
 
 (Registro do P5, de 03 a 07/12/2026.)
 
