@@ -120,6 +120,11 @@ describe.skipIf(!url)('permissões individuais, etapa 3, bloco 2: receber, cance
       expect(await aReceber(caixa, 'ana fict')).not.toContain(semCliente.id);
       expect(await aReceber(caixa, semCliente.id.slice(-8))).toEqual([semCliente.id]);
       expect(await aReceber(caixa, 'ninguém com esse nome')).toEqual([]);
+      // Sem maiúsculas nem acentos, em qualquer locale; os curingas são literais.
+      expect(await aReceber(caixa, 'ANA FICTICIA')).toContain(doCliente.id);
+      expect(await aReceber(caixa, 'fictícia')).toContain(doCliente.id);
+      expect(await aReceber(caixa, semCliente.id.slice(-6).toUpperCase())).toEqual([semCliente.id]);
+      expect(await aReceber(caixa, '%')).toEqual([]);
       // Quem só recebe as próprias vendas não acha a do dono, nem buscando.
       const vende = await individual(est, 'vende-busca', 'PROFISSIONAL', ['VENDAS_REGISTRAR', 'VENDAS_RECEBER']);
       expect(await aReceber(vende, 'ana fict')).toEqual([]);
@@ -157,6 +162,11 @@ describe.skipIf(!url)('permissões individuais, etapa 3, bloco 2: receber, cance
       const naLista = await v.vendas.get(caixa.userId, est.tenantId, venda.id);
       expect(naLista.restricted).toBe(true);
       expect(naLista.payments).toEqual([]);
+      expect(naLista.receivable).toBe(true);
+      // Nada além da lista: nem o preço sugerido, nem contato do cliente.
+      expect(naLista.items.map((i) => i.suggestedPriceCents)).toEqual([null]);
+      expect(naLista.consumer).toEqual({ id: cliente, name: 'Ana Fictícia' });
+      expect(naLista).not.toHaveProperty('priceApprovedBy');
 
       const { payment } = await receber(caixa, venda.id);
       expect(await aReceber(caixa)).not.toContain(venda.id);
@@ -164,6 +174,7 @@ describe.skipIf(!url)('permissões individuais, etapa 3, bloco 2: receber, cance
       expect(recebida.restricted).toBe(true);
       expect(recebida.payments.map((p) => p.id)).toEqual([payment.id]);
       expect(recebida.activePaymentId).toBe(payment.id);
+      expect(recebida.receivable).toBe(false);
       expect(recebida.cancellation).toBeNull();
 
       const meus = await v.recebimentos.list(caixa.userId, est.tenantId, { scope: 'mine' } as never);
@@ -178,6 +189,9 @@ describe.skipIf(!url)('permissões individuais, etapa 3, bloco 2: receber, cance
       expect(depois.payments.map((p) => p.id)).toEqual([payment.id]);
       expect(depois.payments.some((p) => p.id === doDono.id)).toBe(false);
       expect(depois.activePaymentId).toBeNull();
+      // Sem recebimento ATIVO dela, mas recebida por outra pessoa: a tela não
+      // pode oferecer "Receber".
+      expect(depois.receivable).toBe(false);
       expect(await aReceber(caixa)).not.toContain(venda.id);
     });
 

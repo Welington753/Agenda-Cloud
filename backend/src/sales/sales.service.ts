@@ -713,8 +713,8 @@ export class SalesService {
 
   /** Lista "A receber": vendas ATIVAS sem recebimento ativo, no alcance de
    * receber desta pessoa, da mais recente para a mais antiga. Busca pelo
-   * nome do cliente ou pelo identificador da venda (inteiro ou parte), só
-   * dentro do alcance. Sem recurso, como a manutenção das vendas:
+   * nome do cliente (sem maiúsculas nem acentos) ou pelo identificador da
+   * venda (inteiro ou parte), só dentro do alcance. Sem recurso, como a manutenção das vendas:
    * retirar VENDAS não prende o recebimento das vendas já registradas. */
   async receivable(
     userId: string,
@@ -732,8 +732,8 @@ export class SalesService {
     if (alcance === null) return { sales: [], nextCursor: null };
     const filtros = ['s.tenant_id = $1', VENDA_A_RECEBER_SQL, alcance];
     if (query.q) {
-      const termo = parametro(termoDeBusca(query.q));
-      filtros.push(`(c.name ILIKE ${termo} OR s.id ILIKE ${termo})`);
+      const nome = nomeContemSemAcento('c.name', parametro(literalDeLike(query.q)));
+      filtros.push(`(${nome} OR s.id ILIKE ${parametro(termoDeBusca(query.q))})`);
     }
     const cursor = decodificarCursor(query.cursor, 2);
     if (cursor) filtros.push(`(s.recorded_at, s.id) < (${parametro(cursor[0])}::timestamptz, ${parametro(cursor[1])})`);
@@ -770,9 +770,8 @@ export class SalesService {
     const venda = await vendaPorId(manager, a.tenantId, saleId);
     const deQuemPediu = venda.recordedBy.id === userId;
     if ((deQuemPediu && canRegisterSales(a.subject, ov(a))) || canViewAllSales(a.subject, ov(a))) return venda;
-    const elegivel = venda.status === 'ATIVA' && venda.activePaymentId === null;
     const recebeu = venda.payments.some((p) => p.recordedBy.id === userId);
-    if (inReceivableScope(receivableScope(a.subject, ov(a)), { ownSale: deQuemPediu }) && (elegivel || recebeu)) {
+    if (inReceivableScope(receivableScope(a.subject, ov(a)), { ownSale: deQuemPediu }) && (venda.receivable || recebeu)) {
       return detalheLimitado(venda, userId);
     }
     throw VENDA_NAO_ENCONTRADA();

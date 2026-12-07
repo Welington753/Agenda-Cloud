@@ -83,6 +83,9 @@ export interface SaleView {
   /** Quem autorizou o preço diferente do sugerido (etapa 4); ausente quando a
    * venda não precisou de autorização. */
   priceApprovedBy?: Pessoa;
+  /** A venda está a receber agora: ativa e sem recebimento ativo de NINGUÉM.
+   * No detalhe limitado `activePaymentId` só conhece os próprios recebimentos. */
+  receivable: boolean;
   /** Detalhe limitado de quem só recebe (sales-receivable.ts): só os
    * recebimentos da própria pessoa e nada do cancelamento. */
   restricted: boolean;
@@ -291,6 +294,7 @@ export async function vendaPorId(manager: EntityManager, tenantId: string, saleI
   const pagamentos = linhasDe<PagamentoRow>(
     await manager.query(`${SELECT_PAGAMENTO} WHERE sp.tenant_id = $1 AND sp.sale_id = $2 ORDER BY sp.recorded_at, sp.id`, [tenantId, saleId]),
   ).map(toPaymentView);
+  const ativo = pagamentos.find((p) => p.refund === null) ?? null;
   return {
     id: v.id,
     kind: v.kind,
@@ -312,7 +316,7 @@ export async function vendaPorId(manager: EntityManager, tenantId: string, saleI
       lineTotalCents: numero(i.line_total_cents),
     })),
     payments: pagamentos,
-    activePaymentId: pagamentos.find((p) => p.refund === null)?.id ?? null,
+    activePaymentId: ativo?.id ?? null,
     cancellation:
       v.status === 'CANCELADA' && v.cancelled_at && v.cancel_reason && v.cancelled_by_user_id
         ? {
@@ -323,6 +327,7 @@ export async function vendaPorId(manager: EntityManager, tenantId: string, saleI
           }
         : null,
     ...(v.price_approved_by_user_id ? { priceApprovedBy: { id: v.price_approved_by_user_id, name: v.price_approved_by_name ?? '' } } : {}),
+    receivable: v.status === 'ATIVA' && ativo === null,
     restricted: false,
   };
 }

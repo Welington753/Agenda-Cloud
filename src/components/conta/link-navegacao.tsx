@@ -8,6 +8,7 @@ import {
   Banknote,
   CalendarCheck,
   CalendarDays,
+  CircleDollarSign,
   ClipboardCheck,
   ClipboardList,
   Contact,
@@ -48,6 +49,7 @@ import {
   ROTA_VENDA_DIGITADA,
   ROTA_MEU_CAIXA,
   ROTA_CAIXAS,
+  ROTA_A_RECEBER,
 } from "@/lib/conta/rotas";
 
 export const ICONE_POR_HREF: Record<string, LucideIcon> = {
@@ -71,6 +73,7 @@ export const ICONE_POR_HREF: Record<string, LucideIcon> = {
   [ROTA_VENDA_DIGITADA]: ReceiptText,
   [ROTA_MEU_CAIXA]: Banknote,
   [ROTA_CAIXAS]: Archive,
+  [ROTA_A_RECEBER]: CircleDollarSign,
 };
 
 /** `<li>` de cada área. No celular, uma coluna da faixa que rola na

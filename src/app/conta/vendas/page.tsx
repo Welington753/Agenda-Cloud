@@ -140,7 +140,7 @@ export default function VendasPage() {
                 userId={userId}
                 escopo="all"
                 podeReceber={tem("VENDAS_RECEBER")}
-                podeReceberDeOutros={tem("VENDAS_VER_TODAS")}
+                podeReceberDeOutros={tem("VENDAS_RECEBER_OUTRAS")}
                 versao={versao}
                 aoMudar={mudou}
               />

@@ -32,6 +32,7 @@ import {
   ROTA_BALCAO,
   ROTA_VENDA_DIGITADA,
   ROTA_MEU_CAIXA,
+  ROTA_A_RECEBER,
   emSecaoDoEstabelecimento,
 } from "./rotas";
 
@@ -140,6 +141,7 @@ const PAGINAS_DO_GERENTE: readonly { href: string; areas: readonly AreaDoEstabel
   { href: ROTA_BALCAO, areas: ["VENDAS_NOVA"] },
   { href: ROTA_VENDA_DIGITADA, areas: ["VENDAS_DIGITAR"] },
   { href: ROTA_VENDAS, areas: AREAS_DE_VENDAS },
+  { href: ROTA_A_RECEBER, areas: ["VENDAS_RECEBER"] },
   // O próprio caixa (etapa 5). Caixas é só do dono: o gerente que abre o
   // endereço vai para o começo dele.
   { href: ROTA_MEU_CAIXA, areas: ["CAIXA_MEU"] },
@@ -159,6 +161,7 @@ const ORDEM_DE_INICIO_DO_GERENTE = [
   ROTA_BALCAO,
   ROTA_VENDA_DIGITADA,
   ROTA_VENDAS,
+  ROTA_A_RECEBER,
   ROTA_MEU_CAIXA,
   ROTA_RECEBIMENTOS,
   ROTA_SERVICOS,
@@ -169,6 +172,13 @@ const ORDEM_DE_INICIO_DO_GERENTE = [
 /** A sessão abre alguma aba de `/conta/vendas`. */
 export function temAlgumaAreaDeVendas(contexto: Pick<TenantContextReal, "role" | "areas"> | null | undefined): boolean {
   return AREAS_DE_VENDAS.some((area) => temArea(contexto, area));
+}
+
+/** O detalhe de UMA venda (`/conta/vendas/[id]`) também abre para quem só
+ * recebe: o servidor devolve o detalhe limitado do que está no alcance dela e
+ * 404 no resto. A lista de Vendas continua fechada. */
+function abreDetalheDeVenda(caminho: string, contexto: Pick<TenantContextReal, "role" | "areas"> | null | undefined): boolean {
+  return caminho !== ROTA_VENDAS && dentro(caminho, ROTA_VENDAS) && temArea(contexto, "VENDAS_RECEBER");
 }
 
 /** Onde cada perfil começa (depois de entrar ou trocar de estabelecimento).
@@ -188,6 +198,7 @@ export function inicioDoPerfil(
   }
   if (perfil === "recepcionista" && temArea(contexto, "VENDAS_NOVA")) return ROTA_BALCAO;
   if (perfil === "recepcionista" && temAlgumaAreaDeVendas(contexto)) return ROTA_VENDAS;
+  if (perfil === "recepcionista" && temArea(contexto, "VENDAS_RECEBER")) return ROTA_A_RECEBER;
   return ROTA_CONFIGURACOES;
 }
 
@@ -225,6 +236,7 @@ export function redirecionamentoDoPerfil(
   const caminho = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   if (!caminho.startsWith("/conta") || paginaComum(caminho)) return null;
   if (perfil === "dono") return dentro(caminho, ROTA_MINHA_AGENDA) ? ROTA_AGENDA : null;
+  if ((perfil === "gerente" || perfil === "recepcionista") && abreDetalheDeVenda(caminho, contexto)) return null;
   if (perfil === "gerente") {
     // A página mais específica decide (Solicitações mora dentro da Agenda).
     const pagina = [...PAGINAS_DO_GERENTE]
@@ -235,11 +247,12 @@ export function redirecionamentoDoPerfil(
     return inicio === caminho ? null : inicio;
   }
   if (perfil === "recepcionista") {
-    // Só o Balcão, a venda digitada e Vendas (com a área de cada um) e as
-    // configurações pessoais.
+    // Só o Balcão, a venda digitada, Vendas e A receber (com a área de cada
+    // um) e as configurações pessoais.
     if (dentro(caminho, ROTA_BALCAO) && temArea(contexto, "VENDAS_NOVA")) return null;
     if (dentro(caminho, ROTA_VENDA_DIGITADA) && temArea(contexto, "VENDAS_DIGITAR")) return null;
     if (dentro(caminho, ROTA_VENDAS) && temAlgumaAreaDeVendas(contexto)) return null;
+    if (dentro(caminho, ROTA_A_RECEBER) && temArea(contexto, "VENDAS_RECEBER")) return null;
     const inicio = inicioDoPerfil("recepcionista", contexto);
     return inicio === caminho ? null : inicio;
   }

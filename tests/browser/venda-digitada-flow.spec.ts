@@ -82,7 +82,7 @@ test("Venda digitada: registrar sem duplicar, receber, estornar e cancelar sem e
     const menu = page.getByRole("navigation", { name: "Áreas da conta" });
     const grupoPdv = menu.getByRole("list", { name: "PDV" });
     const ordem = grupoPdv.locator("a");
-    await expect(ordem).toHaveText(["Balcão", "Venda digitada", "Vendas"]);
+    await expect(ordem).toHaveText(["Balcão", "Venda digitada", "Vendas", "A receber"]);
     await grupoPdv.getByRole("link", { name: "Venda digitada" }).click();
     await expect(page).toHaveURL(/\/conta\/venda-digitada$/);
     await expect(page.getByRole("heading", { name: "Venda digitada", level: 1 })).toBeVisible();

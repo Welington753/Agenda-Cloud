@@ -102,12 +102,16 @@ export function toReceivableView(l: ReceivableRow): ReceivableSaleView {
 }
 
 /** Detalhe de uma venda para quem só recebe: a venda e os itens, só os
- * recebimentos que a própria pessoa gravou, e nada do cancelamento. A
- * situação continua visível; `restricted` avisa a tela do recorte. */
+ * recebimentos que a própria pessoa gravou, e nada do cancelamento, do preço
+ * sugerido nem de quem autorizou o preço. A situação continua visível;
+ * `receivable` diz se ainda está a receber e `restricted` avisa a tela do
+ * recorte. */
 export function detalheLimitado(venda: SaleView, userId: string): SaleView {
   const proprios = venda.payments.filter((p) => p.recordedBy.id === userId);
+  const { priceApprovedBy: _autorizacao, ...visivel } = venda;
   return {
-    ...venda,
+    ...visivel,
+    items: venda.items.map((i) => ({ ...i, suggestedPriceCents: null })),
     payments: proprios,
     activePaymentId: proprios.find((p) => p.refund === null)?.id ?? null,
     cancellation: null,

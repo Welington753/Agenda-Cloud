@@ -54,7 +54,7 @@ export function ListaDeVendas({
   escopo: EscopoDeVendas;
   /** `VENDAS_RECEBER`: receber as próprias vendas. */
   podeReceber: boolean;
-  /** `VENDAS_VER_TODAS` também: receber vendas de outras pessoas. */
+  /** `VENDAS_RECEBER_OUTRAS`: receber vendas de outras pessoas. */
   podeReceberDeOutros: boolean;
   /** Muda quando outra parte da página gravou algo: relê. */
   versao: number;

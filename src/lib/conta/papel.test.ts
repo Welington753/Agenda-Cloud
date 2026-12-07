@@ -153,14 +153,16 @@ describe("estoque: acesso pelo endereço", () => {
 describe("vendas no menu e no começo", () => {
   const recepcionista = (areas: string[]) => ({ role: "RECEPCIONISTA" as const, areas });
 
-  it("recepcionista com vendas: começa no Balcão e só abre o Balcão, Vendas e as configurações pessoais", () => {
+  it("recepcionista com vendas: começa no Balcão e só abre o Balcão, Vendas, A receber e as configurações pessoais", () => {
     const r = recepcionista(["VENDAS_NOVA", "VENDAS_HISTORICO", "VENDAS_RECEBER"]);
     expect(inicioDoPerfil("recepcionista", r)).toBe("/conta/balcao");
     expect(itensDaNavegacao({ comEstabelecimento: true, perfil: "recepcionista", contexto: r }).map((i) => i.href)).toEqual([
       "/conta/balcao",
       "/conta/vendas",
+      "/conta/a-receber",
       "/conta/configuracoes",
     ]);
+    expect(redirecionamentoDoPerfil("recepcionista", "/conta/a-receber", r)).toBeNull();
     expect(redirecionamentoDoPerfil("recepcionista", "/conta/balcao", r)).toBeNull();
     expect(redirecionamentoDoPerfil("recepcionista", "/conta/vendas", r)).toBeNull();
     expect(redirecionamentoDoPerfil("recepcionista", "/conta/vendas/abc", r)).toBeNull();
@@ -196,6 +198,23 @@ describe("vendas no menu e no começo", () => {
     // Dono sem a área (restrição do portal ou adicional retirado): sem o item.
     const dono = itensDaNavegacao({ comEstabelecimento: true, perfil: "dono", contexto: { role: "DONO", areas: ["VENDAS_NOVA", "VENDAS_HISTORICO"] } });
     expect(dono.map((i) => i.rotulo)).not.toContain("Venda digitada");
+  });
+
+  it("quem só recebe: começa em A receber, abre o detalhe de uma venda e nada mais de vendas", () => {
+    for (const [perfil, role] of [["gerente", "GERENTE"], ["recepcionista", "RECEPCIONISTA"]] as const) {
+      const c = { role, areas: ["VENDAS_RECEBER", "VENDAS_RECEBER_OUTRAS"] };
+      expect(inicioDoPerfil(perfil, c), perfil).toBe("/conta/a-receber");
+      expect(itensDaNavegacao({ comEstabelecimento: true, perfil, contexto: c }).map((i) => i.rotulo), perfil).toEqual(["A receber", "Configurações"]);
+      expect(redirecionamentoDoPerfil(perfil, "/conta/a-receber", c), perfil).toBeNull();
+      expect(redirecionamentoDoPerfil(perfil, "/conta/vendas/abc", c), perfil).toBeNull();
+      for (const fechada of ["/conta/vendas", "/conta/vendas/", "/conta/balcao", "/conta/venda-digitada", "/conta/clientes", "/conta/recebimentos", "/conta/caixas"]) {
+        expect(redirecionamentoDoPerfil(perfil, fechada, c), `${perfil} ${fechada}`).toBe("/conta/a-receber");
+      }
+      // Sem receber, A receber e o detalhe fecham.
+      const sem = { role, areas: [] as string[] };
+      expect(redirecionamentoDoPerfil(perfil, "/conta/a-receber", sem), perfil).toBe("/conta/configuracoes");
+      expect(redirecionamentoDoPerfil(perfil, "/conta/vendas/abc", sem), perfil).toBe("/conta/configuracoes");
+    }
   });
 
   it("recepcionista sem concessão: só Configurações", () => {

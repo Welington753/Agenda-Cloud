@@ -13,6 +13,9 @@
 // Estorno e cancelamento repetidos com o MESMO motivo devolvem o registro já
 // gravado; por isso, sem resposta, o motivo fica travado e "Repetir" reenvia
 // o mesmo conteúdo. Venda que a pessoa não pode ver responde 404.
+//
+// Quem só recebe (`restricted`) vê o detalhe limitado: os itens, o total e os
+// recebimentos que ela mesma gravou. O servidor faz o recorte.
 import { useState } from "react";
 import { useParams } from "next/navigation";
 import { RefreshCw } from "lucide-react";
@@ -29,7 +32,8 @@ import { ROTULO_FORMA } from "@/lib/api/recebimentos-api";
 import { caminhoDaVenda, ehVenda } from "@/lib/api/vendas-api";
 import { formatarMoeda } from "@/lib/format";
 import { dataCurta } from "@/lib/conta/inicio";
-import { ROTA_VENDAS } from "@/lib/conta/rotas";
+import { AREAS_DE_VENDAS } from "@/lib/conta/papel";
+import { ROTA_A_RECEBER, ROTA_VENDAS } from "@/lib/conta/rotas";
 import { CANCELAMENTO_NO_ESTOQUE, ROTULO_VENDA_DIGITADA, rotuloDoItem } from "@/lib/vendas/venda-digitada";
 import { useAreas } from "@/lib/conta/use-areas";
 import {
@@ -38,6 +42,7 @@ import {
   acoesDaVenda,
   corDaSituacaoDoRecebimento,
   hojeParaRecebimento,
+  identificadorDaVenda,
   situacaoDoRecebimentoNoDetalhe,
 } from "@/lib/vendas/apresentacao";
 import { ReceberVenda } from "../receber-venda";
@@ -73,7 +78,7 @@ function Detalhe() {
   const [operacao, setOperacao] = useState<"cancelar" | "estornar" | null>(null);
 
   if (sessao.status !== "autenticado" || !tenantId || !userId) return null;
-  const voltar = { href: ROTA_VENDAS, rotulo: "Voltar para Vendas" };
+  const voltar = AREAS_DE_VENDAS.some(tem) ? { href: ROTA_VENDAS, rotulo: "Voltar para Vendas" } : { href: ROTA_A_RECEBER, rotulo: "Voltar para A receber" };
 
   if (!venda) {
     return (
@@ -141,7 +146,7 @@ function Detalhe() {
               </dd>
             </div>
             <div>
-              <dt className="text-ink-soft">Recebido</dt>
+              <dt className="text-ink-soft">{venda.restricted ? "Recebido por você" : "Recebido"}</dt>
               <dd className="text-lg font-bold text-ink tabular-nums" data-testid="detalhe-recebido">
                 {ativo ? formatarMoeda(ativo.amountCents) : formatarMoeda(0)}
               </dd>
@@ -149,6 +154,10 @@ function Detalhe() {
             <div>
               <dt className="text-ink-soft">Registrada por</dt>
               <dd className="break-words text-ink">{venda.recordedBy.name}</dd>
+            </div>
+            <div>
+              <dt className="text-ink-soft">Identificador da venda</dt>
+              <dd className="font-mono text-ink" data-testid="identificador-da-venda">{identificadorDaVenda(venda.id)}</dd>
             </div>
           </dl>
           <div>
@@ -165,7 +174,7 @@ function Detalhe() {
                     <span className="text-ink-soft tabular-nums">
                       {formatarMoeda(i.unitPriceCents)} / {i.unit}
                       {i.suggestedPriceCents !== null && i.suggestedPriceCents !== i.unitPriceCents && ` (sugerido ${formatarMoeda(i.suggestedPriceCents)})`}
-                      {i.suggestedPriceCents === null && " (sem preço sugerido)"} · <strong className="text-ink">{formatarMoeda(i.lineTotalCents)}</strong>
+                      {i.suggestedPriceCents === null && !venda.restricted && " (sem preço sugerido)"} · <strong className="text-ink">{formatarMoeda(i.lineTotalCents)}</strong>
                     </span>
                   )}
                 </li>
@@ -192,7 +201,7 @@ function Detalhe() {
           Recebimento
         </h2>
         {venda.payments.length === 0 ? (
-          <p className="text-sm text-ink-soft">Nenhum recebimento registrado para esta venda.</p>
+          <p className="text-sm text-ink-soft">{venda.restricted ? "Nenhum recebimento seu nesta venda." : "Nenhum recebimento registrado para esta venda."}</p>
         ) : (
           <ul className="space-y-2" data-testid="recebimentos-da-venda">
             {venda.payments.map((p) => (
@@ -221,6 +230,11 @@ function Detalhe() {
               </li>
             ))}
           </ul>
+        )}
+        {venda.restricted && venda.receivable === false && !ativo && (
+          <p className="text-sm text-ink" data-testid="nao-esta-a-receber">
+            Esta venda não está mais a receber.
+          </p>
         )}
         {acoes.receber &&
           (recebendo ? (

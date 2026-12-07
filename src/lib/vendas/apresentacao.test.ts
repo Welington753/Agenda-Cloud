@@ -8,6 +8,7 @@ import {
   clienteDoPedido,
   clienteTocado,
   hojeParaRecebimento,
+  identificadorDaVenda,
   idsComNomeRepetido,
   mensagemDaRecusa,
   rotuloDoCliente,
@@ -60,6 +61,16 @@ describe("ações da venda pelas áreas da sessão", () => {
     expect(acoesDaVenda(venda({ quem: "outra" }), "eu", com("VENDAS_RECEBER", "VENDAS_VER_TODAS")).receber).toBe(false);
     // ...e a área sem a consulta geral recebe.
     expect(acoesDaVenda(venda({ quem: "outra" }), "eu", com("VENDAS_RECEBER", "VENDAS_RECEBER_OUTRAS")).receber).toBe(true);
+  });
+
+  it("detalhe limitado: recebida por outra pessoa, sem recebimento ativo próprio, não oferece receber", () => {
+    const tem = com("VENDAS_RECEBER", "VENDAS_RECEBER_OUTRAS");
+    expect(acoesDaVenda({ ...venda({ quem: "outra" }), receivable: false }, "eu", tem).receber).toBe(false);
+    expect(acoesDaVenda({ ...venda({ quem: "outra" }), receivable: true }, "eu", tem).receber).toBe(true);
+  });
+
+  it("identificador: o trecho final, que a busca aceita", () => {
+    expect(identificadorDaVenda("0123456789abcdef")).toBe("abcdef");
   });
 
   it("cancelar a própria venda não exige a consulta geral; a de outra pessoa exige", () => {

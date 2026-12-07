@@ -463,7 +463,7 @@ test("vendas: dono, recepcionista, gerente e adicional retirado com a manutenç�
     await rp.goto("/login");
     await entrarPeloFormulario(rp, loginRecepcao, SENHA_RECEPCAO);
     await expect(rp).toHaveURL(/\/conta\/balcao/);
-    await expect(navConta(rp).getByRole("link")).toHaveText(["Balcão", "Vendas", "Configurações"]);
+    await expect(navConta(rp).getByRole("link")).toHaveText(["Balcão", "Vendas", "A receber", "Configurações"]);
     await rp.getByTestId("bloco-do-catalogo").filter({ hasText: "Cabelo" }).click();
     const catalogoR = rp.getByTestId("catalogo");
     // Disponibilidade sem saldo numérico.
