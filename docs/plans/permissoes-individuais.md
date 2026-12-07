@@ -23,7 +23,7 @@ As referências a "escolha N" no texto apontam para a decisão N da lista "Escol
 
 **Escolhas resolvidas:**
 1. **Recebimentos da Agenda entram no caixa** quando o controle estiver ativo, identificados como Atendimento. Vendas e atendimentos mantêm indicadores separados; o ticket médio nunca mistura os dois (seção 4.8).
-2. **Áreas administrativas delegáveis:** Visão geral, configurações, comissões de todos e gestão da equipe viram permissões concedíveis separadamente. O delegado nunca altera o próprio acesso nem o do dono, e nunca concede o que não tem (seção 7). Titularidade, portal administrativo e contratação continuam fora do estabelecimento.
+2. **Áreas administrativas delegáveis:** Visão geral, configurações, comissões de todos e gestão da equipe viram permissões concedíveis separadamente. O delegado nunca altera o próprio acesso nem o do dono, e nunca concede o que não tem (seção 7). Titularidade, portal administrativo e contratação continuam fora do estabelecimento. Etapas e situação de cada área: `docs/plans/delegacoes-administrativas.md` (comissões de todos implementada em 07/12/2026).
 3. **Estorno:** sai do caixa aberto de quem executa a devolução, ligado ao recebimento original. Só dinheiro afeta a gaveta. Caixa fechado não muda.
 4. **Caixa esquecido:** o dono pode encerrar o caixa de outra pessoa, com o valor realmente contado ou como "Encerrado sem conferência". Sem contagem, a diferença fica desconhecida (NULL), nunca zero por suposição (seção 4.4).
 5. **Autorizar** exige a permissão `*_AUTORIZAR` e a ação em GRANTED (permissão direta), respeitando as restrições do dono. Sem limite de valor nesta versão.

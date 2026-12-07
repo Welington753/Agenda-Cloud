@@ -349,11 +349,11 @@ O #177 e o #178 não têm migration. As condições de retorno de cada etapa est
    - valor entregue e troco, só com o controle de caixa ativo;
    - Balcão, venda digitada e venda em espera (#172 a #174);
    - Disponível no PDV (#175), reenvio da espera (#176), tela "A receber" (#177) e recusa ao remover acesso (#178).
-2. **Implementado em PR aberto:** nada.
+2. **Implementado em PR aberto:** delegação das comissões de todos, consultar e configurar em separado (`docs/plans/delegacoes-administrativas.md`, seção 4.1). Sem migration.
 3. **Pronto no código e bloqueado:**
    - **a publicação de todo o lote** (o piloto segue em `8f71335`, banco na 28), até existirem: backup novo do piloto e restauração numa cópia descartável, que dependem de autorização; nessa cópia, as migrations 29 em diante, o alcance real antes e depois e o par `8f71335` sobre o banco migrado (seção 5.5 do plano de permissões); o levantamento dos gerentes afetados pela correção de Serviços; e o roteiro, com a ordem migration, API e web e as condições de retorno de cada versão de destino (seções 6.1 e 6.2 do plano de permissões, 3.6 e 6 deste);
    - **a ativação do caixa**, mesmo depois de publicada: `CASH_CONTROL_ACTIVATION_ENABLED` ausente recusa com `ATIVACAO_INDISPONIVEL`. O responsável libera depois de encerrar a janela de retorno. Não há código a escrever para isso.
-4. **Aprovado e ainda sem código:** delegação de gestão da equipe, Visão geral e comissões de todos, cada uma com permissão própria e as travas da seção 7 do plano de permissões (escolha 2). Hoje só o dono tem (`NOT_YET_AVAILABLE` em `team/individual-team-access.ts`). Plano e decisões que faltam: `docs/plans/delegacoes-administrativas.md`. A delegação de configurações está aprovada em princípio, mas depende da decisão do grupo 6.
+4. **Aprovado e ainda sem código:** delegação de gestão da equipe e Visão geral, cada uma com permissão própria e as travas da seção 7 do plano de permissões (escolha 2). Hoje só o dono tem (`NOT_YET_AVAILABLE` em `team/individual-team-access.ts`). Plano e decisões que faltam: `docs/plans/delegacoes-administrativas.md`. A delegação de configurações está aprovada em princípio, mas depende da decisão do grupo 6.
 5. **Adiado de comum acordo:**
    - pagamento parcial ou dividido, expiração automática de esperas, reserva de estoque, limite de valor na venda digitada e ordem manual de categorias (seção 5);
    - número sequencial da venda (decisão de 30/11/2026): a busca usa o identificador;
