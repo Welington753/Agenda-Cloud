@@ -1,6 +1,6 @@
 "use client";
 
-// Comissões apuradas (dono), por profissional e período. Lê o relatório do
+// Comissões apuradas de todos (o dono e quem ele liberou), por profissional e período. Lê o relatório do
 // servidor (GET /tenants/:id/commissions), que só usa o que foi gravado na
 // conclusão de cada atendimento. Nada aqui registra pagamento ao
 // profissional; as regras ficam em Profissionais → Comissões.
@@ -11,7 +11,9 @@ import { useLeituraPlataforma } from "@/lib/administracao/use-leitura-plataforma
 import { caminhoComissoes, ehRelatorioDeComissoes } from "@/lib/api/comissoes-api";
 import { mesDe, rotuloDoPeriodo, type PeriodoLocal } from "@/lib/conta/inicio";
 import { deslocar } from "@/lib/profissionais/calendario";
-import { ROTA_INICIO } from "@/lib/conta/rotas";
+import { encontrarContextoPorTenantId } from "@/lib/auth/real-session-state";
+import { retornoDeComissoes } from "@/lib/conta/navegacao";
+import { perfilDoPapel } from "@/lib/conta/papel";
 import { PaginaConta } from "@/components/conta/pagina-conta";
 import { AvisoDeApuracao, RelatorioComissoes } from "@/components/conta/relatorio-comissoes";
 import { Botao } from "@/components/ui/button";
@@ -57,12 +59,13 @@ export default function ComissoesPage() {
   const dados = estado.status === "pronto" ? estado.dados : anterior;
   if (sessao.status !== "autenticado" || !tenantId || !escolha) return null;
   const periodo = escolha === "mes-atual" ? (dados?.period ?? null) : escolha;
+  const perfil = perfilDoPapel(encontrarContextoPorTenantId(sessao.sessao, tenantId)?.role);
 
   return (
     <PaginaConta
       titulo="Comissões"
       descricao="Quanto cada profissional tem de comissão pelos atendimentos concluídos no período."
-      voltar={{ href: ROTA_INICIO, rotulo: "Voltar à Visão geral" }}
+      voltar={retornoDeComissoes(perfil)}
       acoes={
         <Botao type="button" variante="secundaria" className="min-h-11" onClick={recarregar}>
           <RefreshCw size={16} aria-hidden="true" />
@@ -121,7 +124,7 @@ export default function ComissoesPage() {
           </CartaoCorpo>
         </Cartao>
       )}
-      {dados && <RelatorioComissoes relatorio={dados} visaoDoDono />}
+      {dados && <RelatorioComissoes relatorio={dados} deTodos />}
     </PaginaConta>
   );
 }

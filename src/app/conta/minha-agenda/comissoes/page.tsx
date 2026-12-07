@@ -89,7 +89,7 @@ export default function MinhasComissoesPage() {
           </CartaoCorpo>
         </Cartao>
       )}
-      {dados && <RelatorioComissoes relatorio={dados} visaoDoDono={false} />}
+      {dados && <RelatorioComissoes relatorio={dados} deTodos={false} />}
     </PaginaConta>
   );
 }

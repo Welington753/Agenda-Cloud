@@ -116,6 +116,18 @@ describe("gerente: só as áreas que o servidor liberou", () => {
   });
 });
 
+describe("comissões de todos: acesso pelo endereço", () => {
+  it("abre só com COMISSOES_VER; quem vê as próprias ou já perdeu a consulta vai para o começo dele", () => {
+    const g = (areas: string[]) => ({ role: "GERENTE" as const, areas });
+    expect(redirecionamentoDoPerfil("gerente", "/conta/comissoes", g(["AGENDA_VER", "COMISSOES_VER"]))).toBeNull();
+    expect(redirecionamentoDoPerfil("gerente", "/conta/comissoes", g(["AGENDA_VER"]))).toBe("/conta/agendamentos");
+    const proprias = g(["AGENDA_PROPRIA_VER", "AGENDA_PROPRIA_COMISSOES"]);
+    expect(redirecionamentoDoPerfil("gerente", "/conta/comissoes", proprias)).toBe("/conta/minha-agenda");
+    expect(redirecionamentoDoPerfil("gerente", "/conta/minha-agenda/comissoes", proprias)).toBeNull();
+    expect(redirecionamentoDoPerfil("funcionario", "/conta/comissoes")).toBe("/conta/minha-agenda");
+  });
+});
+
 describe("acesso do estabelecimento vencido", () => {
   it("só o bloqueio informado pelo servidor conta; API anterior (sem a validade) não vence", () => {
     expect(acessoVencido({ access: { state: "EXPIRED", blocked: true, validUntil: null, expiredAt: null, expiredKind: "TRIAL" } })).toBe(true);

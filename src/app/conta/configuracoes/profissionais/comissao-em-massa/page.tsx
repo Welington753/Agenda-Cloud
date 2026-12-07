@@ -1,6 +1,6 @@
 "use client";
 
-// Aplicação de comissão em massa (dono): uma regra geral para vários
+// Aplicação de comissão em massa (quem configura comissões): uma regra geral para vários
 // profissionais ativos de uma vez, com prévia antes de gravar. PRESERVAR (o
 // padrão) só completa quem recebe comissão sem regra geral; SUBSTITUIR troca
 // a regra geral de todos e liga "Recebe comissão", com confirmação

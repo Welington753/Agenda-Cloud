@@ -144,6 +144,7 @@ export function itensDoGerente(contexto: Pick<TenantContextReal, "role" | "areas
   if (tem("RECEBIMENTOS_VER")) itens.push({ href: ROTA_RECEBIMENTOS, rotulo: "Recebimentos de atendimentos" });
   if (tem("SERVICOS_VER")) itens.push({ href: ROTA_SERVICOS, rotulo: "Serviços" });
   if (tem("PROFISSIONAIS_VER")) itens.push({ href: ROTA_PROFISSIONAIS, rotulo: "Profissionais" });
+  if (tem("COMISSOES_VER")) itens.push({ href: ROTA_COMISSOES, rotulo: "Comissões" });
   // O estoque vem depois das áreas do dia a dia.
   if (tem("ESTOQUE_VER")) itens.push(...ITENS_DO_ESTOQUE);
   return [...itens, ITEM_CONFIGURACOES];
@@ -246,6 +247,12 @@ export function retornoDeRecebimentos(perfil: PerfilDaArea): { href: string; rot
   return perfil === "dono"
     ? { href: ROTA_CONFIGURACOES, rotulo: "Voltar para Configurações" }
     : { href: ROTA_INICIO, rotulo: "Voltar ao Início" };
+}
+
+/** Retorno da página de Comissões. A Visão geral é só do dono: quem recebeu a
+ * consulta volta ao próprio começo (o endereço encaminha). */
+export function retornoDeComissoes(perfil: PerfilDaArea): { href: string; rotulo: string } {
+  return { href: ROTA_INICIO, rotulo: perfil === "dono" ? "Voltar à Visão geral" : "Voltar ao Início" };
 }
 
 /** Nome acessível do sino do cabeçalho. Sem lista carregada (`null`), não
