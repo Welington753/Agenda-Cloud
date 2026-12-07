@@ -77,7 +77,12 @@ Sem migration e sem valor novo: `COMISSOES_VISUALIZAR` e `COMISSOES_GERENCIAR` j
 | `COMISSOES_VISUALIZAR` | Consultar as comissões de todos | agenda, profissionais e recebimentos (consultas) | o mesmo relatório do dono, em Comissões |
 | `COMISSOES_GERENCIAR` | Configurar comissões | a consulta acima, o que ela exige e consultar serviços | regra geral, exceções por serviço e aplicação em massa, em Profissionais |
 
-- **Profissionais e serviços:** consultar profissionais já era exigido por agenda e recebimentos. Configurar exige também consultar serviços, como já era no dono, porque as exceções são por serviço.
+- **Por que também profissionais e serviços:**
+  - **Consultar profissionais** já era exigido por agenda e por recebimentos, que mostram de quem é cada atendimento. No relatório, as comissões são por profissional.
+  - **Consultar serviços** só é exigido para configurar, como já era no dono: as exceções são por serviço, e a tela de regras mostra o nome e o preço de cada um.
+  - **São só consultas.** Cadastrar e editar são outras concessões (`PROFISSIONAIS_GERENCIAR` e `SERVICOS_GERENCIAR`), que não vêm junto. O mesmo vale para agenda e recebimentos: não dão criar, remarcar, concluir, receber nem estornar.
+  - **O que a pessoa passa a ver:** profissionais, com serviços e horários de trabalho; a agenda e os recebimentos de todos; e, se configura, os serviços com preço e duração e os horários livres.
+  - **Na retirada,** essas consultas continuam marcadas. O dono desmarca as que também quiser tirar.
 - **Uma fonte:** catálogo e dependências em `common/individual-permissions.ts`; as duas políticas, em `commissions/commission-access.ts`. A tela recebe as dependências do servidor, marca e trava o que cada item exige e diz por quê. O servidor confere de novo ao salvar (`PERMISSOES_INCOMPLETAS`) e a cada requisição: uma concessão sem as dependências não vale.
 - **Dono:** as mesmas restrições de antes. Restrito numa das duas, ele não a concede (`PERMISSAO_NAO_DISPONIVEL`).
 - **Adicional Comissões:** sem ele, não se concede (`RECURSO_NAO_CONTRATADO`) e uma concessão já gravada fica sem efeito até ele voltar.
@@ -85,7 +90,39 @@ Sem migration e sem valor novo: `COMISSOES_VISUALIZAR` e `COMISSOES_GERENCIAR` j
 - **"Liberar todas as disponíveis":** inclui as duas, porque é uma escolha do dono, com o resumo na tela antes de salvar.
 - **Próprias comissões:** continuam na própria agenda, com a concessão delas. Uma não dá a outra.
 - **Cálculo, lançamentos e histórico:** sem mudança. Configurar vale só para as próximas conclusões, e a auditoria registra quem mudou a regra.
-- **Retorno:** sem condição nova. Pela leitura do código, a versão anterior não lê essas linhas num funcionário: ele perde as duas telas, sem erro. Se o dono salvar o acesso naquela versão, as linhas são apagadas e ele precisa conceder de novo depois. Se não salvar, elas voltam a valer quando a versão nova voltar.
+- **Retirada:** o servidor relê as concessões em toda requisição, sem depender de a tela atualizar. Com uma tela antiga aberta, o próximo pedido dela (salvar uma regra, aplicar uma prévia em massa, atualizar o relatório) recebe 403 e nada é gravado. O que já estava desenhado continua visível até esse pedido, e uma gravação que o servidor já tinha autorizado quando o dono salvou pode terminar.
+- **Retorno:** tem condição própria, na seção 4.2.
+
+### 4.2 Condição de retorno da etapa A
+
+**Não há migration, mas há condição.** Só se volta ao par anterior (API e web de `2ec3198`, banco na 40) com **zero** concessões de comissões de todos em funcionários. Com qualquer uma, a publicação é só para frente. Consulta da contagem (somente leitura; inclui acessos suspensos e deixa de fora as restrições do dono, que já existiam):
+
+```sql
+SELECT count(*) AS concessoes, count(DISTINCT o.membership_id) AS pessoas
+  FROM membership_permission_overrides o
+  JOIN memberships m ON m.id = o.membership_id AND m.tenant_id = o.tenant_id
+ WHERE o.permission::text IN ('COMISSOES_VISUALIZAR', 'COMISSOES_GERENCIAR')
+   AND o.mode::text <> 'DENIED'
+   AND m.role::text <> 'DONO';
+```
+
+**Por quê, conferido em 07/12/2026** num PostgreSQL descartável na 40, com dados fictícios. A versão deste PR gravou as concessões; depois, as versões de destino rodaram sobre o mesmo banco, com as mesmas sessões:
+
+| Situação | Par de `2ec3198` (API e web) | API do piloto, `8f71335` |
+|---|---|---|
+| Funcionário com a concessão | Perde o acesso: 403 no relatório e nas regras | Igual |
+| Dono só abre Equipe e acessos | As linhas ficam, mas a concessão não aparece | Igual |
+| Dono salva o acesso sem mexer em permissões | **Apaga as concessões.** Mudando só o cargo, a tela diz "Nenhuma permissão muda." e a auditoria não registra a retirada | **Apaga as concessões,** salvando o mesmo conjunto que ela mostra |
+| Dono suspende e reativa o acesso | As linhas ficam | Não testado |
+| Regras de comissão gravadas pelo funcionário | Continuam valendo nas próximas conclusões | Não testado |
+| Volta à versão nova | Quem foi salvo continua sem acesso, e o dono precisa conceder de novo. Quem não foi salvo recupera o acesso sem nova decisão do dono | Não testado |
+
+- **Zerar a contagem é decisão do dono:** só retirando as concessões em Equipe e acessos, sabendo que a pessoa perde o acesso. Nunca por SQL.
+- **Esta contagem se soma às anteriores.** Sozinha, só libera a volta a `2ec3198`. Um destino mais antigo exige também as condições de todas as etapas entre ele e esta versão:
+  - Disponível no PDV, venda em espera, venda digitada e cliente sem telefone: `docs/plans/pdv-balcao.md`, seções 6 e 3.6;
+  - caixa e permissões individuais, até o piloto (`8f71335`, banco na 28): `docs/plans/permissoes-individuais.md`, seções 6.1 e 6.2.
+- **Para o piloto, zero não basta.** Continua obrigatório o ensaio da seção 5.5 do plano de permissões, com o par inteiro sobre uma cópia restaurada. O teste acima usou só a API do piloto e dados fictícios: não substitui esse ensaio.
+- **Retorno real é só trocar API e web.** Nunca `down` nem backup antigo sobre o piloto.
 
 ## 5. Provas exigidas em cada etapa
 
@@ -99,8 +136,9 @@ Sem migration e sem valor novo: `COMISSOES_VISUALIZAR` e `COMISSOES_GERENCIAR` j
 
 - **Feito:** etapa A, na branch `feat/delegar-comissoes` (worktree `C:/wt/delegar-comissoes`), criada de `2ec3198`. Não mesclada e não publicada.
 - **Provas da etapa A:**
-  - `backend/test/delegar-comissoes-postgres.db-e2e-spec.ts`: por HTTP, com a sessão da pessoa aberta antes de cada mudança. Dependências, adicional, restrição do dono, todas as rotas de configuração para quem só consulta, próprias comissões, retirada, apurações intactas, LEGADO e outro estabelecimento;
-  - `tests/browser/delegar-comissoes-flow.spec.ts` (`npm run test:browser:delegar-comissoes`): conceder, consultar, configurar e retirar, pela tela;
+  - `backend/test/delegar-comissoes-postgres.db-e2e-spec.ts`: por HTTP, com a sessão da pessoa aberta antes de cada mudança. Dependências, adicional, restrição do dono, todas as rotas de configuração para quem só consulta, próprias comissões, retirada (inclusive com uma prévia em massa válida já aberta), consultas exigidas sem nenhuma escrita, apurações intactas, LEGADO e outro estabelecimento;
+  - `tests/browser/delegar-comissoes-flow.spec.ts` (`npm run test:browser:delegar-comissoes`): conceder, consultar, configurar e retirar, pela tela. A retirada é conferida no pedido da tela que já estava aberta, sem recarregar: salvar uma regra e atualizar o relatório;
+  - retorno: ensaio manual com as versões de destino, na seção 4.2. Não há teste automático dele;
   - a comparação geral de acessos e a equivalência do LEGADO e do dono passaram sem mudar a referência; só a lista de quem usa as políticas (`consumidores-das-politicas.json`) foi atualizada.
 - **Só neste computador:** a demonstração `AgendaCloud-operacoes/teste-comissoes-delegadas` (PostgreSQL descartável, dados fictícios).
-- **Próximo passo:** revisão do responsável e merge da etapa A. Depois, a etapa B precisa da decisão 2; a C, das decisões 4 e 5. Configurações dependem da decisão 1.
+- **Próximo passo:** validação do responsável, em andamento; o PR fica sem merge até ela terminar. Depois, a etapa B precisa da decisão 2; a C, das decisões 4 e 5. Configurações dependem da decisão 1.

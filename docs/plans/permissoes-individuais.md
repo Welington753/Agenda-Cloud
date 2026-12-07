@@ -519,7 +519,7 @@ O ensaio segue o roteiro de Vendas: backup, restauração, janelas com o par ant
 
 ## 6. Condições de retorno ao par anterior
 
-Cada publicação tem as próprias condições. Se alguma contagem for maior que zero no momento da decisão, a publicação é só para frente. Nunca se usa `down` e nunca se restaura backup antigo sobre o piloto. As consultas dessas contagens entram no runbook de cada publicação.
+Cada publicação tem as próprias condições. Se alguma contagem for maior que zero no momento da decisão, a publicação é só para frente. Nunca se usa `down` e nunca se restaura backup antigo sobre o piloto. As consultas dessas contagens entram no runbook de cada publicação. Uma etapa sem migration também pode ter condição: a das comissões de todos está em `docs/plans/delegacoes-administrativas.md`, seção 4.2, e se soma às daqui.
 
 ### 6.1 Publicação das permissões (etapas 1 a 4)
 
