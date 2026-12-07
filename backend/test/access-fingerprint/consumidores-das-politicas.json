@@ -388,6 +388,7 @@
   "common/access-evaluation.ts#accessGrantedPermissions",
   "common/access-evaluation.ts#accessSubject",
   "common/access-evaluation.ts#effectiveAccess",
+  "sales/sales-access.ts#canHandleSaleDraft",
   "team/individual-team-access.ts#accessVersion",
   "team/individual-team-access.ts#individualApprovalFromRows",
   "team/individual-team-access.ts#individualGrantedFromRows",

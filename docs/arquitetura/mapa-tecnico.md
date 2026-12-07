@@ -30,7 +30,7 @@ navegador ── web Next.js (raiz) ── /agenda_api/* (proxy) ── API Nest
 |---|---|---|
 | `auth/` | Login (e-mail ou usuário interno), sessão, `/auth/me`, troca de senha, rate limit por IP, `SessionGuard`, áreas da sessão (`session-areas.ts`) | `config/` (cookie, IP do cliente), `entities/` |
 | `common/` | Prova de vínculo com o estabelecimento (`tenant-authorization.ts`), catálogo de permissões do gerente (`manager-permissions.ts`), `ZodValidationPipe`, filtro de erro de banco, `exclusion-violation`, `linhasDe` (retorno de `manager.query`) | `entities/` |
-| `team/` | Equipe e acessos (dono): criar acesso, senha do dono, editar perfil e profissional, permissões, vagas do plano (`seats.ts`); "Minha agenda" (`my-agenda.service.ts`) | `common/`, `auth/`, `accounts/` (auditoria) |
+| `team/` | Equipe e acessos (dono): criar acesso, senha do dono, editar perfil e profissional, permissões, vagas do plano (`seats.ts`), o que impede remover um acesso (`membership-removal.ts`, usado também pelo portal); "Minha agenda" (`my-agenda.service.ts`) | `common/`, `auth/`, `accounts/` (auditoria) |
 | `appointments/` | Criar, listar (dia e período), cancelar, remarcar, mudar andamento; pedido público vira `PENDING` aqui | `availability/`, `consumers/`, `notifications/` (agendador), `push/` |
 | `availability/` | Motor de horários livres, jornada, fuso (`time-zone.ts`), `STATUS_QUE_OCUPAM` | `common/` |
 | `professionals/` | Profissionais, vínculo com serviços, jornada semanal | `common/` |

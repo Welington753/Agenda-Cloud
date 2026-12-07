@@ -43,6 +43,6 @@ export function explicacao(pergunta: Pergunta, acesso: AcessoNaLista): string {
     case "reativar":
       return `${pessoa} volta a acessar este estabelecimento com as permissões que tinha. Ocupa de novo uma vaga do plano.`;
     case "remover":
-      return `O vínculo de ${pessoa} com este estabelecimento é apagado, com as permissões dele. A conta da pessoa, o acesso a outros estabelecimentos, o cadastro do profissional e as reservas continuam. Para dar acesso de novo, crie outro acesso.`;
+      return `O vínculo de ${pessoa} com este estabelecimento é apagado, com as permissões dele. A conta da pessoa, o acesso a outros estabelecimentos, o cadastro do profissional e as reservas continuam. Para dar acesso de novo, crie outro acesso. Quem tem venda em espera ou histórico de caixa não pode ser removido, só suspenso.`;
   }
 }

@@ -12,7 +12,6 @@ import { useState } from "react";
 import { CircleSlash } from "lucide-react";
 import { Badge } from "@/components/ui/badge-base";
 import { Botao } from "@/components/ui/button";
-import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { useAcaoSensivel } from "@/components/administracao/reautenticacao";
 import { acaoAdministrativa, mensagemDoResultado, type ResultadoAcao } from "@/lib/administracao/api-contas";
@@ -27,7 +26,8 @@ import { catalogoDoPerfil, mesmasPermissoes, resumoDasPermissoes } from "@/lib/e
 import { EditorDePermissoes } from "./editor-de-permissoes";
 import { DefinirSenha } from "./definir-senha";
 import { EditarAcesso } from "./editar-acesso";
-import { SituacaoDoAcesso, TEXTO_PERGUNTA, explicacao, type Pergunta } from "./situacao-do-acesso";
+import { PerguntaDoAcesso } from "./pergunta-do-acesso";
+import { SituacaoDoAcesso, type Pergunta } from "./situacao-do-acesso";
 import { PainelIndividual } from "./acesso-individual";
 import { rotulosDe } from "@/lib/equipe/permissoes-individuais";
 
@@ -77,22 +77,6 @@ export function AcessoEquipe({
       notificar(sucesso, "sucesso");
       aoMudar();
     } else setMensagem(mensagemDoResultado(r));
-  }
-
-  async function confirmar() {
-    if (!pergunta || ocupado) return;
-    setOcupado(true);
-    const id = encodeURIComponent(acesso.membershipId);
-    const chamadas: Record<Pergunta, [() => Promise<ResultadoAcao<unknown>>, string]> = {
-      suspender: [() => acaoAdministrativa(`${base}/members/${id}/suspend`, "POST"), "Acesso suspenso."],
-      reativar: [() => acaoAdministrativa(`${base}/members/${id}/reactivate`, "POST"), "Acesso reativado."],
-      remover: [() => acaoAdministrativa(`${base}/members/${id}`, "DELETE"), "Acesso removido."],
-    };
-    const [chamada, sucesso] = chamadas[pergunta];
-    const r = await executarSensivel(chamada);
-    setOcupado(false);
-    setPergunta(null);
-    responder(r, sucesso);
   }
 
   async function salvarPermissoes() {
@@ -317,28 +301,9 @@ export function AcessoEquipe({
         </p>
       )}
 
-      <Modal
-        aberto={pergunta !== null}
-        aoFechar={() => !ocupado && setPergunta(null)}
-        titulo={pergunta ? TEXTO_PERGUNTA[pergunta].titulo : ""}
-        rodape={
-          <>
-            <Botao variante="secundaria" onClick={() => setPergunta(null)} disabled={ocupado} className="min-h-11">
-              Cancelar
-            </Botao>
-            <Botao
-              variante={pergunta && TEXTO_PERGUNTA[pergunta].perigo ? "perigo" : "primaria"}
-              onClick={() => void confirmar()}
-              disabled={ocupado}
-              className="min-h-11"
-            >
-              {pergunta ? TEXTO_PERGUNTA[pergunta].botao : ""}
-            </Botao>
-          </>
-        }
-      >
-        {pergunta && <p>{explicacao(pergunta, acesso)}</p>}
-      </Modal>
+      {pergunta && (
+        <PerguntaDoAcesso pergunta={pergunta} acesso={acesso} base={base} aoFechar={() => setPergunta(null)} aoResponder={responder} />
+      )}
     </li>
   );
 }

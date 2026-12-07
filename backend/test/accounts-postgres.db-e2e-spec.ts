@@ -816,6 +816,27 @@ describe.skipIf(!url)('gestão de contas contra PostgreSQL descartável', () => 
     ).rejects.toThrow(ConflictException);
   });
 
+  it('um ajuste gravado fora da lista aceita aparece como sem efeito e sobrevive às outras gravações', async () => {
+    const master = await conta('fora-master', { role: 'MASTER_OWNER' });
+    const pessoa = await conta('fora-pessoa');
+    const t = await tenant('fora');
+    const m = id();
+    await db.query(`INSERT INTO memberships (id, user_id, tenant_id, role) VALUES ($1, $2, $3, 'DONO')`, [m, pessoa.userId, t]);
+    const ajuste = id();
+    await db.query(
+      `INSERT INTO membership_permission_overrides (id, tenant_id, membership_id, permission, mode) VALUES ($1, $2, $3, 'VENDAS_ESPERA_OUTRAS', 'DENIED')`,
+      [ajuste, t, m],
+    );
+    const ficha = async () => (await directory.userDetail(master.userId, pessoa.userId)).memberships[0];
+    const gravado = () => db.query(`SELECT id, mode FROM membership_permission_overrides WHERE membership_id = $1 AND permission = 'VENDAS_ESPERA_OUTRAS'`, [m]);
+    await reauth(master.userId, master.sessionId);
+    for (const [expectedDenied, denied] of [[[], ['VENDAS_CANCELAR']], [['VENDAS_CANCELAR'], []]]) {
+      await admin.setDeniedPermissions(master.userId, master.sessionId, m, { expectedDenied, denied });
+      expect(await ficha()).toMatchObject({ deniedPermissions: denied, ineffectiveOverrides: ['DENIED:VENDAS_ESPERA_OUTRAS'] });
+      expect(await gravado()).toEqual([{ id: ajuste, mode: 'DENIED' }]);
+    }
+  });
+
   it('redefinição de senha: link único, senha nova, sessões encerradas', async () => {
     const master = await conta('reset-master', { role: 'MASTER_OWNER' });
     const pessoa = await conta('reset-pessoa');
