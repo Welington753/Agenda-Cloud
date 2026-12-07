@@ -1,6 +1,6 @@
 "use client";
 
-// Comissão de um profissional (dono): "Recebe comissão", regra geral e
+// Comissão de um profissional (quem configura comissões): "Recebe comissão", regra geral e
 // exceções por serviço. Precedência, a mesma da apuração (calculada no
 // servidor, campo `effective`): exceção do serviço (inclusive "Sem
 // comissão") > regra geral > não configurada (conferência). Desligado,

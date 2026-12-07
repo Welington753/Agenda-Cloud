@@ -37,6 +37,7 @@ const RV: P = 'RECEBIMENTOS_VISUALIZAR';
 const EV: P = 'ESTOQUE_VISUALIZAR';
 const VV: P = 'VENDAS_VISUALIZAR';
 const PROPRIA: P = 'ATENDIMENTO_PROPRIO_VER';
+const KV: P = 'COMISSOES_VISUALIZAR';
 
 /** Operação, política pública e o que a libera no INDIVIDUAL. */
 const MATRIZ: readonly { op: string; politica: Politica; libera: readonly (readonly P[])[] | null }[] = [
@@ -101,9 +102,12 @@ const MATRIZ: readonly { op: string; politica: Politica; libera: readonly (reado
   { op: 'vendas.cancelar-propria', politica: (s, o) => vendas.canCancelSale(s, o, { ownSale: true }), libera: [['VENDAS_CANCELAR']] },
   { op: 'vendas.cancelar-de-outra-pessoa', politica: (s, o) => vendas.canCancelSale(s, o, { ownSale: false }), libera: [['VENDAS_CANCELAR', VV]] },
   { op: 'vendas.estornar-recebimento', politica: vendas.canRefundSalePayments, libera: [['VENDAS_ESTORNAR_RECEBIMENTO', VV]] },
+  // Comissões de todos (docs/plans/delegacoes-administrativas.md, etapa A):
+  // consultar exige a agenda e os recebimentos; configurar exige consultar e,
+  // como no dono, ver profissionais e serviços.
+  { op: 'comissoes.ver-todas', politica: comissoes.canViewCommissions, libera: [[KV, RV, AV, PV]] },
+  { op: 'comissoes.configurar', politica: comissoes.canManageCommissionRules, libera: [['COMISSOES_GERENCIAR', KV, RV, AV, PV, SV]] },
   // Áreas administrativas (escolha 2): delegação ainda não implementada.
-  { op: 'comissoes.ver-todas', politica: comissoes.canViewCommissions, libera: null },
-  { op: 'comissoes.configurar', politica: comissoes.canManageCommissionRules, libera: null },
   { op: 'agendamento-online.configurar', politica: online.canManagePublicBooking, libera: null },
   { op: 'equipe.gerenciar', politica: equipe.canManageTeam, libera: null },
 ];
@@ -238,8 +242,6 @@ describe('modelo INDIVIDUAL contra a matriz aprovada', { timeout: 20_000 }, () =
       'RELATORIOS_VISUALIZAR',
       'EQUIPE_VISUALIZAR',
       'EQUIPE_GERENCIAR',
-      'COMISSOES_VISUALIZAR',
-      'COMISSOES_GERENCIAR',
       'PERSONALIZACAO_GERENCIAR',
       'CONFIGURACOES_GERENCIAR',
     ];
@@ -322,8 +324,8 @@ describe('modelo INDIVIDUAL contra a matriz aprovada', { timeout: 20_000 }, () =
       RECEBIMENTOS_VER: [[RV, AV, PV]],
       RECEBIMENTOS_REGISTRAR: [['RECEBIMENTOS_REGISTRAR', RV, AV, PV]],
       RECEBIMENTOS_ESTORNAR: [['RECEBIMENTOS_ESTORNAR', RV, AV, PV]],
-      COMISSOES_VER: null,
-      COMISSOES_CONFIGURAR: null,
+      COMISSOES_VER: [[KV, RV, AV, PV]],
+      COMISSOES_CONFIGURAR: [['COMISSOES_GERENCIAR', KV, RV, AV, PV, SV]],
       CLIENTES_VER: [[CV]],
       CLIENTES_GERENCIAR: [['CONSUMIDORES_GERENCIAR', CV]],
       SERVICOS_VER: [[SV]],
@@ -393,6 +395,8 @@ describe('modelo INDIVIDUAL contra a matriz aprovada', { timeout: 20_000 }, () =
         RV,
         'RECEBIMENTOS_REGISTRAR',
         'RECEBIMENTOS_ESTORNAR',
+        KV,
+        'COMISSOES_GERENCIAR',
         EV,
         'ESTOQUE_PRODUTOS',
         'ESTOQUE_MOVIMENTAR',

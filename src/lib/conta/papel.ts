@@ -19,6 +19,7 @@ import type { PapelEstabelecimentoReal, TenantContextReal } from "@/lib/api/auth
 import {
   ROTA_AGENDA,
   ROTA_CLIENTES,
+  ROTA_COMISSOES,
   ROTA_CONFIGURACOES,
   ROTA_ESTOQUE,
   ROTA_INICIO,
@@ -148,6 +149,9 @@ const PAGINAS_DO_GERENTE: readonly { href: string; areas: readonly AreaDoEstabel
   { href: ROTA_RECEBIMENTOS, areas: ["RECEBIMENTOS_VER"] },
   { href: ROTA_SERVICOS, areas: ["SERVICOS_VER"] },
   { href: ROTA_PROFISSIONAIS, areas: ["PROFISSIONAIS_VER"] },
+  // As comissões de todos (permissão individual). As próprias ficam em Minha
+  // agenda; as regras, em Profissionais, com `COMISSOES_CONFIGURAR`.
+  { href: ROTA_COMISSOES, areas: ["COMISSOES_VER"] },
   // Todo o estoque (produtos, categorias, movimentações e conferência) com a
   // mesma área: a página esconde cada operação sem a área dela
   // (src/lib/estoque/operacoes.ts).
@@ -166,6 +170,7 @@ const ORDEM_DE_INICIO_DO_GERENTE = [
   ROTA_RECEBIMENTOS,
   ROTA_SERVICOS,
   ROTA_PROFISSIONAIS,
+  ROTA_COMISSOES,
   ROTA_ESTOQUE,
 ];
 

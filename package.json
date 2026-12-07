@@ -41,6 +41,7 @@
     "test:browser:pdv-disponivel": "playwright test tests/browser/pdv-disponivel-flow.spec.ts",
     "test:browser:a-receber": "playwright test tests/browser/a-receber-flow.spec.ts",
     "test:browser:remover-acesso": "playwright test tests/browser/remover-acesso-flow.spec.ts",
+    "test:browser:delegar-comissoes": "playwright test tests/browser/delegar-comissoes-flow.spec.ts",
     "test:browser:caixa": "playwright test tests/browser/caixa-flow.spec.ts",
     "test:browser:calendario-funcionario": "playwright test tests/browser/calendario-funcionario-flow.spec.ts",
     "test:browser:recebimentos": "playwright test tests/browser/recebimentos-flow.spec.ts",

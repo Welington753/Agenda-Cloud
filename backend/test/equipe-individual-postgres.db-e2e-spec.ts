@@ -273,6 +273,9 @@ describe.skipIf(!url)('Equipe e acessos do dono: permissões individuais pelos s
       'RECEBIMENTOS_VISUALIZAR',
       'RECEBIMENTOS_REGISTRAR',
       'RECEBIMENTOS_ESTORNAR',
+      // Comissões de todos (delegacoes-administrativas.md, etapa A).
+      'COMISSOES_VISUALIZAR',
+      'COMISSOES_GERENCIAR',
       'ESTOQUE_VISUALIZAR',
       'ESTOQUE_PRODUTOS',
       'ESTOQUE_MOVIMENTAR',
@@ -299,7 +302,7 @@ describe.skipIf(!url)('Equipe e acessos do dono: permissões individuais pelos s
     const todas = await criar(est, { username: `${marca}.todas`, granted: disponiveis as never });
     expect(await linhas(todas.membershipId)).toContain('ESTOQUE_GERENCIAR:GRANTED');
     expect(await areas(est, todas.membershipId)).not.toContain('EQUIPE');
-    expect(await areas(est, todas.membershipId)).not.toContain('COMISSOES_VER');
+    expect(await areas(est, todas.membershipId)).toEqual(expect.arrayContaining(['COMISSOES_VER', 'COMISSOES_CONFIGURAR']));
     await editar(est, todas.membershipId, { granted: disponiveis.filter((p) => p !== 'ESTOQUE_MOVIMENTAR') });
     const depois = await linhas(todas.membershipId);
     expect(depois).not.toContain('ESTOQUE_GERENCIAR:GRANTED');
@@ -347,7 +350,7 @@ describe.skipIf(!url)('Equipe e acessos do dono: permissões individuais pelos s
     const base = { requestKey: novaChave(), name: 'Xis', username: `${marca}.x`, password: SENHA, jobTitle: null, professionalId: null };
     // O caixa é do catálogo, mas sem o controle de caixa ativo o servidor recusa.
     expect(await codigoDe(criar(est, { username: `${marca}.caixa`, granted: ['CAIXA_ABRIR'] }))).toBe('PERMISSAO_NAO_DISPONIVEL');
-    for (const fora of ['ESTOQUE_GERENCIAR', 'EQUIPE_GERENCIAR', 'COMISSOES_VISUALIZAR', 'CONFIGURACOES_GERENCIAR']) {
+    for (const fora of ['ESTOQUE_GERENCIAR', 'EQUIPE_GERENCIAR', 'CONFIGURACOES_GERENCIAR']) {
       expect(individualAccountSchema.safeParse({ ...base, granted: [fora] }).success).toBe(false);
     }
     expect(individualAccountSchema.safeParse({ ...base, granted: [], role: 'DONO' }).success).toBe(false);

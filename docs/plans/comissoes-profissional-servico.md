@@ -162,6 +162,10 @@ concedida pelo dono em "Equipe e acessos" e o recurso no plano.
 | Gerente | não | não | com profissional ligado, confirmação do dono e a concessão |
 | Funcionário | não | não | com a concessão |
 
+A tabela vale para o modelo de acesso anterior. Com permissões individuais, o dono
+concede a consulta de todas e a configuração em separado
+(`docs/plans/delegacoes-administrativas.md`, seção 4.1).
+
 - **Gerente:** não há concessão de comissões ao gerente neste lote.
 - **Concessão ao funcionário:** só é oferecida com o recurso no plano e quando
   o próprio dono vê as comissões.

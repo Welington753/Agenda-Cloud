@@ -148,7 +148,7 @@
   "common/approval-access.ts#needsApproval"
  ],
  "commissions/commission-access.ts": [
-  "common/access-evaluation.ts#accessAllows",
+  "common/access-evaluation.ts#accessCan",
   "common/access-evaluation.ts#accessCanOwn",
   "common/access-evaluation.ts#effectiveAccess"
  ],
@@ -321,6 +321,7 @@
   "appointments/appointment-access.ts#canViewAppointments",
   "cash/cash-access.ts#canCash",
   "cash/cash-access.ts#isCashOperation",
+  "commissions/commission-access.ts#canManageCommissionRules",
   "commissions/commission-access.ts#canViewCommissions",
   "common/access-evaluation.ts#accessCan",
   "common/access-evaluation.ts#accessCanOwn",

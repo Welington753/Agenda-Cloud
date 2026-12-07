@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gruposDaNavegacao, itemAtivo, itensDaNavegacao, itensDoDono, retornoDeRecebimentos, rotuloDoSino } from "./navegacao";
+import { gruposDaNavegacao, itemAtivo, itensDaNavegacao, itensDoDono, retornoDeComissoes, retornoDeRecebimentos, rotuloDoSino } from "./navegacao";
 
 const DONO_COM_COMISSOES = { role: "DONO" as const, areas: ["AGENDA_VER", "COMISSOES_VER", "COMISSOES_CONFIGURAR"] };
 const DONO_SEM_COMISSOES = { role: "DONO" as const, areas: ["AGENDA_VER", "RECEBIMENTOS_VER"] };
@@ -51,10 +51,10 @@ describe("itensDaNavegacao", () => {
     expect(itensDaNavegacao({ comEstabelecimento: true, contexto: DONO_COM_COMISSOES })).toEqual(itensDoDono(DONO_COM_COMISSOES));
   });
 
-  it("o gerente não ganha Visão geral, Equipe e acessos nem Comissões, e o termo dele não muda", () => {
+  it("o gerente não ganha Visão geral nem Equipe e acessos, e o termo dele não muda", () => {
     const contexto = {
       role: "GERENTE" as const,
-      areas: ["AGENDA_VER", "PROFISSIONAIS_VER", "COMISSOES_VER"],
+      areas: ["AGENDA_VER", "PROFISSIONAIS_VER"],
       tenantCategory: "BARBERSHOP",
     };
     expect(itensDaNavegacao({ comEstabelecimento: true, perfil: "gerente", contexto }).map((i) => i.rotulo)).toEqual([
@@ -62,6 +62,15 @@ describe("itensDaNavegacao", () => {
       "Profissionais",
       "Configurações",
     ]);
+  });
+
+  it("Comissões no menu da equipe só com a consulta de todas (as próprias ficam em Minha agenda)", () => {
+    const rotulos = (areas: string[]) =>
+      itensDaNavegacao({ comEstabelecimento: true, perfil: "gerente", contexto: { role: "GERENTE", areas } }).map((i) => i.rotulo);
+    const base = ["AGENDA_VER", "RECEBIMENTOS_VER", "PROFISSIONAIS_VER"];
+    expect(rotulos([...base, "COMISSOES_VER"])).toEqual(["Agenda", "Recebimentos de atendimentos", "Profissionais", "Comissões", "Configurações"]);
+    expect(rotulos(base)).not.toContain("Comissões");
+    expect(rotulos(["AGENDA_PROPRIA_VER", "AGENDA_PROPRIA_COMISSOES"])).toEqual(["Minha agenda", "Configurações"]);
   });
 
   it("nenhum perfil ganha atalho para o portal da plataforma nem grupo próprio", () => {
@@ -135,6 +144,11 @@ describe("itemAtivo", () => {
   it("o retorno de Recebimentos leva o dono a Configurações; os outros perfis ficam como antes", () => {
     expect(retornoDeRecebimentos("dono")).toEqual({ href: "/conta/configuracoes", rotulo: "Voltar para Configurações" });
     expect(retornoDeRecebimentos("gerente")).toEqual({ href: "/conta/visao-geral", rotulo: "Voltar ao Início" });
+  });
+
+  it("o retorno de Comissões só fala em Visão geral para o dono", () => {
+    expect(retornoDeComissoes("dono")).toEqual({ href: "/conta/visao-geral", rotulo: "Voltar à Visão geral" });
+    expect(retornoDeComissoes("gerente").rotulo).toBe("Voltar ao Início");
   });
 
   it("não confunde prefixos parecidos nem rota ausente", () => {

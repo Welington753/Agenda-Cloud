@@ -1,4 +1,5 @@
-// Regras de comissão por profissional e serviço, e o relatório do dono.
+// Regras de comissão por profissional e serviço, e o relatório de todos
+// (o dono e quem ele liberou, cada ação com a permissão dela).
 // Autorização refeita a cada requisição (vínculo, estabelecimento, validade,
 // recurso `COMISSOES` do plano e política do papel). Ids de profissional ou
 // serviço de outro estabelecimento são indistinguíveis de inexistentes.

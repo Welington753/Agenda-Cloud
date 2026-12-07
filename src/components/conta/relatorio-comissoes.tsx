@@ -1,9 +1,10 @@
 "use client";
 
-// Relatório de comissões APURADAS (dono e funcionário). Só apresentação do
+// Relatório de comissões APURADAS: o de todos (o dono e quem ele liberou) e o
+// das próprias (funcionário). Só apresentação do
 // que o servidor calculou na conclusão de cada atendimento: nenhuma conta é
 // refeita aqui. Comissão apurada não é pagamento ao profissional, e o
-// recebimento do cliente aparece à parte (só para o dono).
+// recebimento do cliente aparece à parte (só no relatório de todos).
 import { AlertTriangle, CheckCircle2, CircleSlash, Info, Wallet } from "lucide-react";
 import {
   ROTULO_ORIGEM_APURADA,
@@ -38,7 +39,7 @@ export function AvisoDeApuracao() {
   );
 }
 
-export function RelatorioComissoes({ relatorio, visaoDoDono }: { relatorio: RelatorioDeComissoes; visaoDoDono: boolean }) {
+export function RelatorioComissoes({ relatorio, deTodos }: { relatorio: RelatorioDeComissoes; deTodos: boolean }) {
   const conferir = relatorio.professionals.reduce(
     (soma, p) =>
       soma + p.review.notConfigured + p.review.withoutPrice + p.review.abovePrice + (p.review.refundedPayment ?? 0) + p.review.outOfTotal,
@@ -57,7 +58,7 @@ export function RelatorioComissoes({ relatorio, visaoDoDono }: { relatorio: Rela
         />
       </section>
 
-      {visaoDoDono && (
+      {deTodos && (
         <section aria-labelledby="titulo-por-profissional" className="space-y-3">
           <h2 id="titulo-por-profissional" className="text-base font-semibold text-ink">
             Por profissional
@@ -107,7 +108,7 @@ export function RelatorioComissoes({ relatorio, visaoDoDono }: { relatorio: Rela
                     <p className="font-semibold break-words text-ink">{a.consumerName}</p>
                     <p className="text-ink-soft">
                       {dataCurta(a.localDate)} · {a.localStart}
-                      {visaoDoDono ? ` · ${a.professional.name}` : ""}
+                      {deTodos ? ` · ${a.professional.name}` : ""}
                     </p>
                   </div>
                   <p className={`font-bold tabular-nums ${a.counted ? "text-ink" : "text-ink-soft line-through"}`}>

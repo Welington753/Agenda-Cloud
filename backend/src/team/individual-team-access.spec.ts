@@ -48,6 +48,9 @@ const OFERTA_ESPERADA = [
   'RECEBIMENTOS_VISUALIZAR',
   'RECEBIMENTOS_REGISTRAR',
   'RECEBIMENTOS_ESTORNAR',
+  // Comissões de todos (plano das delegações administrativas, etapa A).
+  'COMISSOES_VISUALIZAR',
+  'COMISSOES_GERENCIAR',
   'ESTOQUE_VISUALIZAR',
   'ESTOQUE_PRODUTOS',
   'ESTOQUE_MOVIMENTAR',
@@ -99,14 +102,13 @@ describe('catálogo oferecido ao dono', () => {
     expect([...INDIVIDUAL_OFFER]).toEqual(OFERTA_ESPERADA);
   });
 
-  it('nada de gestão da equipe, áreas administrativas nem ESTOQUE_GERENCIAR; o caixa só com o controle ativo', () => {
+  it('nada de gestão da equipe, Visão geral, configurações nem ESTOQUE_GERENCIAR; o caixa só com o controle ativo', () => {
     for (const fora of [
       'ESTOQUE_GERENCIAR',
       'EQUIPE_GERENCIAR',
       'EQUIPE_VISUALIZAR',
       'CONFIGURACOES_GERENCIAR',
-      'COMISSOES_VISUALIZAR',
-      'COMISSOES_GERENCIAR',
+      'DASHBOARD_VISUALIZAR',
       'RELATORIOS_VISUALIZAR',
     ]) {
       expect(INDIVIDUAL_OFFER as readonly string[]).not.toContain(fora);
@@ -143,6 +145,20 @@ describe('catálogo oferecido ao dono', () => {
     expect(OFFER_REQUIRES.VENDAS_ESPERA_OUTRAS).toEqual(['VENDAS_REGISTRAR']);
     expect(individualMeta('VENDAS_ESPERA_OUTRAS').area).toBe('VENDAS');
     expect(OFFER_REQUIRES.ESTOQUE_CONFERIR).toEqual(['ESTOQUE_VISUALIZAR']);
+    // Comissões de todos: consultar exige agenda e recebimentos; configurar
+    // exige consultar. As próprias não exigem nem trazem nenhuma das duas.
+    expect([...OFFER_REQUIRES.COMISSOES_VISUALIZAR].sort()).toEqual(['AGENDA_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR', 'RECEBIMENTOS_VISUALIZAR']);
+    expect([...OFFER_REQUIRES.COMISSOES_GERENCIAR].sort()).toEqual([
+      'AGENDA_VISUALIZAR',
+      'COMISSOES_VISUALIZAR',
+      'PROFISSIONAIS_VISUALIZAR',
+      'RECEBIMENTOS_VISUALIZAR',
+      'SERVICOS_VISUALIZAR',
+    ]);
+    expect(individualMeta('COMISSOES_VISUALIZAR').area).toBe('COMISSOES');
+    expect(individualMeta('COMISSOES_GERENCIAR').area).toBe('COMISSOES');
+    expect(INDIVIDUAL_OFFER.filter((p) => (individualMeta(p).suggests ?? []).some((s) => s.startsWith('COMISSOES_')))).toEqual([]);
+    expect(INDIVIDUAL_OFFER.filter((p) => OFFER_REQUIRES[p].some((r) => r.startsWith('COMISSOES_')))).toEqual(['COMISSOES_GERENCIAR']);
     expect([...OFFER_REQUIRES.AGENDAMENTO_CRIAR].sort()).toEqual(
       ['AGENDA_VISUALIZAR', 'CONSUMIDORES_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR', 'SERVICOS_VISUALIZAR'].sort(),
     );
@@ -165,9 +181,11 @@ describe('o que ESTE dono pode conceder', () => {
     expect(indisponiveis(individualAvailability(DONO, [], TODOS, true))).toEqual([]);
   });
 
-  it('sem os adicionais: estoque, vendas e as próprias comissões ficam indisponíveis pelo adicional', () => {
+  it('sem os adicionais: estoque, vendas e comissões ficam indisponíveis pelo adicional', () => {
     expect(indisponiveis(individualAvailability(DONO, [], new Set()))).toEqual([
       'COMISSOES_PROPRIAS_VISUALIZAR:ADICIONAL',
+      'COMISSOES_VISUALIZAR:ADICIONAL',
+      'COMISSOES_GERENCIAR:ADICIONAL',
       'ESTOQUE_VISUALIZAR:ADICIONAL',
       'ESTOQUE_PRODUTOS:ADICIONAL',
       'ESTOQUE_MOVIMENTAR:ADICIONAL',
@@ -220,6 +238,14 @@ describe('o que ESTE dono pode conceder', () => {
     ]);
     // Venda digitada barrada pelo portal: o dono não a concede, e o resto segue.
     expect(indisponiveis(individualAvailability(DONO, d('VENDAS_DIGITAR'), TODOS, true))).toEqual(['VENDAS_DIGITAR:DONO_SEM_PERMISSAO']);
+    // Comissões: sem configurar, o dono ainda concede a consulta; sem a
+    // consulta, nenhuma das três.
+    expect(indisponiveis(individualAvailability(DONO, d('COMISSOES_GERENCIAR'), TODOS, true))).toEqual(['COMISSOES_GERENCIAR:DONO_SEM_PERMISSAO']);
+    expect(indisponiveis(individualAvailability(DONO, d('COMISSOES_VISUALIZAR'), TODOS, true))).toEqual([
+      'COMISSOES_PROPRIAS_VISUALIZAR:DONO_SEM_PERMISSAO',
+      'COMISSOES_VISUALIZAR:DONO_SEM_PERMISSAO',
+      'COMISSOES_GERENCIAR:DONO_SEM_PERMISSAO',
+    ]);
   });
 
   it('sem a gestão da equipe, ou quem não é dono: nada', () => {

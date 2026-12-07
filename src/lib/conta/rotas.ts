@@ -30,7 +30,8 @@ export const ROTA_MINHA_AGENDA = "/conta/minha-agenda";
 export const ROTA_SELECIONAR_ESTABELECIMENTO = "/conta/selecionar-estabelecimento";
 /** Recebimentos manuais (dono), abertos pela Visão geral e por Configurações. */
 export const ROTA_RECEBIMENTOS = "/conta/recebimentos";
-/** Comissões apuradas por profissional (dono, com o recurso no plano). */
+/** Comissões apuradas de todos os profissionais (o dono e quem ele liberou,
+ * com o recurso no plano). */
 export const ROTA_COMISSOES = "/conta/comissoes";
 /** As próprias comissões (funcionário, quando o dono libera). */
 export const ROTA_MINHAS_COMISSOES = "/conta/minha-agenda/comissoes";
@@ -80,7 +81,8 @@ export const ROTA_PERFIL = `${ROTA_CONFIGURACOES}/perfil`;
  * ou o controle já está ativo). */
 export const ROTA_CONFIG_CAIXA = `${ROTA_CONFIGURACOES}/caixa`;
 
-/** Uma regra geral de comissão para vários profissionais de uma vez (dono). */
+/** Uma regra geral de comissão para vários profissionais de uma vez (o dono e
+ * quem ele liberou para configurar). */
 export const ROTA_COMISSAO_EM_MASSA = `${ROTA_PROFISSIONAIS}/comissao-em-massa`;
 
 /** Regras de comissão de um profissional, por serviço. */

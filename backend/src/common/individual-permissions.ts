@@ -10,9 +10,10 @@
 // - `ESTOQUE_GERENCIAR`: no modelo novo só valem os quatro códigos de
 //   estoque (seção 5.3); no LEGADO ele continua valendo como os quatro;
 // - os `*_AUTORIZAR`: só com a autorização pontual (etapa 4);
-// - as áreas administrativas delegáveis (escolha 2: Visão geral,
-//   configurações, comissões de todos e gestão da equipe): continuam só do
-//   dono até a etapa que implementar a delegação com as travas da seção 7;
+// - as áreas administrativas ainda não delegadas (escolha 2: Visão geral,
+//   configurações e gestão da equipe): continuam só do dono até a etapa que
+//   implementar cada delegação. As comissões de todos já são concedíveis
+//   (docs/plans/delegacoes-administrativas.md, etapa A);
 // - `CAIXA_*`: etapa 5.
 import type { ManagerPermission } from './manager-permissions.js';
 import { STAFF_PERMISSIONS, type StaffPermission } from './staff-permissions.js';
@@ -40,6 +41,17 @@ export const INDIVIDUAL_ONLY_OWNER_DENIALS = {
   // Esperas de outras pessoas (seção 3.4 do plano do PDV): o dono vê todas;
   // só o `DENIED` de registrar vendas o barra, como em toda nova venda.
   VENDAS_ESPERA_OUTRAS: ['VENDAS_REGISTRAR'],
+  // Comissões de todos (docs/plans/delegacoes-administrativas.md, etapa A): as
+  // restrições que o dono já tinha nas duas ações. Ver os recebimentos, no
+  // dono, olha só `AGENDA_VISUALIZAR` (payments/payment-access.ts).
+  COMISSOES_VISUALIZAR: ['COMISSOES_VISUALIZAR', 'AGENDA_VISUALIZAR'],
+  COMISSOES_GERENCIAR: [
+    'COMISSOES_VISUALIZAR',
+    'AGENDA_VISUALIZAR',
+    'COMISSOES_GERENCIAR',
+    'PROFISSIONAIS_VISUALIZAR',
+    'SERVICOS_VISUALIZAR',
+  ],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 export type IndividualOnlyPermission = keyof typeof INDIVIDUAL_ONLY_OWNER_DENIALS;
 
@@ -87,6 +99,8 @@ export const INDIVIDUAL_GRANTS = [
   'RECEBIMENTOS_VISUALIZAR',
   'RECEBIMENTOS_REGISTRAR',
   'RECEBIMENTOS_ESTORNAR',
+  'COMISSOES_VISUALIZAR',
+  'COMISSOES_GERENCIAR',
   'ESTOQUE_VISUALIZAR',
   'ESTOQUE_PRODUTOS',
   'ESTOQUE_MOVIMENTAR',
@@ -125,6 +139,17 @@ export const INDIVIDUAL_PERMISSION_REQUIRES: Readonly<Record<IndividualGrant, re
   RECEBIMENTOS_VISUALIZAR: ['AGENDA_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR'],
   RECEBIMENTOS_REGISTRAR: ['RECEBIMENTOS_VISUALIZAR', 'AGENDA_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR'],
   RECEBIMENTOS_ESTORNAR: ['RECEBIMENTOS_VISUALIZAR', 'AGENDA_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR'],
+  // O relatório de todos mostra atendimentos, clientes e dinheiro: exige as
+  // duas consultas. Configurar exige consultar e, como no dono, ver os
+  // profissionais e os serviços das regras.
+  COMISSOES_VISUALIZAR: ['RECEBIMENTOS_VISUALIZAR', 'AGENDA_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR'],
+  COMISSOES_GERENCIAR: [
+    'COMISSOES_VISUALIZAR',
+    'RECEBIMENTOS_VISUALIZAR',
+    'AGENDA_VISUALIZAR',
+    'PROFISSIONAIS_VISUALIZAR',
+    'SERVICOS_VISUALIZAR',
+  ],
   ESTOQUE_VISUALIZAR: [],
   ESTOQUE_PRODUTOS: ['ESTOQUE_VISUALIZAR'],
   ESTOQUE_MOVIMENTAR: ['ESTOQUE_VISUALIZAR'],

@@ -15,6 +15,8 @@ export type PermissaoIndividual =
   | "VENDAS_DIGITAR"
   // Esperas de outras pessoas (seção 3.4 do plano do PDV): só individual.
   | "VENDAS_ESPERA_OUTRAS"
+  // Comissões de todos: consultar e configurar, em separado; só individual.
+  | `COMISSOES_${"VISUALIZAR" | "GERENCIAR"}`
   // O próprio caixa: só vem no catálogo com o controle de caixa ativo.
   | `CAIXA_${"ABRIR" | "FECHAR" | "ENTRADA" | "SANGRIA"}`
   | `${AcaoComAutorizacao}_AUTORIZAR`;
