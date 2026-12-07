@@ -974,6 +974,22 @@ jobs:
           PLAYWRIGHT_OUTPUT_DIR: test-results/remover-acesso
         run: bash .github/scripts/playwright-na-imagem.sh npm run test:browser:remover-acesso
 
+      # Comissões de todos delegadas a um funcionário: consultar, configurar e
+      # retirar com a sessão aberta. Invocação própria (1 aceite de convite e
+      # 1 login).
+      - name: Run delegated commissions flow (view, configure, withdraw with an open session)
+        id: browser_delegar_comissoes
+        env:
+          NODE_ENV: development
+          DATABASE_URL: "postgresql://disposable_user:disposable_pass@127.0.0.1:55433/disposable_db"
+          DIRECT_URL: "postgresql://disposable_user:disposable_pass@127.0.0.1:55433/disposable_db"
+          FRONTEND_URL: "http://localhost:3000"
+          NEXT_PUBLIC_API_URL: "http://localhost:3001"
+          NODE_EXTRA_CA_CERTS: /tmp/frontend-auth-e2e-certs/server.crt
+          CI: "true"
+          PLAYWRIGHT_OUTPUT_DIR: test-results/delegar-comissoes
+        run: bash .github/scripts/playwright-na-imagem.sh npm run test:browser:delegar-comissoes
+
       # Invocação SEPARADA do Playwright, mesmo motivo das anteriores
       # (orçamento de POST /auth/register por IP): a visualização da agenda
       # real — ordem, filtro, navegação de dias, estados de carregamento, erro
@@ -1375,6 +1391,7 @@ jobs:
             steps.browser_pdv_disponivel.outcome == 'failure' ||
             steps.browser_a_receber.outcome == 'failure' ||
             steps.browser_remover_acesso.outcome == 'failure' ||
+            steps.browser_delegar_comissoes.outcome == 'failure' ||
             steps.browser_proxy.outcome == 'failure'
           )
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
