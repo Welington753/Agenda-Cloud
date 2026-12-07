@@ -336,11 +336,15 @@ Atualizado em 07/12/2026.
    - aceitar entregue e troco sem caixa: só depois de encerrada a janela de retorno (pede uma mudança pequena no código, porque hoje a API recusa com `ENTREGUE_SO_COM_CAIXA`).
 6. **Em aberto, sem aprovação:**
    - quais configurações podem ser delegadas, e com quantas permissões (dados do estabelecimento, horários, agendamento online, avisos). Ativar o caixa, plano, contratação e titularidade ficam fora em qualquer opção;
-   - restringir o dono pelo portal em cada código novo (os quatro de estoque, `VENDAS_RECEBER_OUTRAS` e `VENDAS_ESPERA_OUTRAS`). Nenhuma decisão pediu isso; a lista anterior o dava como aprovado. O dono já é barrado pelas ações equivalentes de antes;
+   - restringir o dono pelo portal em cada código novo (os quatro de estoque, `VENDAS_RECEBER_OUTRAS` e `VENDAS_ESPERA_OUTRAS`). Nenhuma decisão pediu isso; a lista anterior o dava como aprovado. Nos de estoque e em `VENDAS_RECEBER_OUTRAS`, o dono já é barrado pelas ações equivalentes de antes. Para `VENDAS_ESPERA_OUTRAS` não há restrição equivalente: bloquear "Registrar vendas" impede o dono de vender, não só de mexer nas esperas de outras pessoas;
    - o gatilho que torna o caixa obrigatório no banco, para estabelecimentos ativados (etapa 8 do plano de permissões). Está descrito lá como possibilidade técnica posterior e fecha o retorno. Não significa caixa obrigatório para todos: o controle continua opcional;
    - o fim do modelo LEGADO: depende de o responsável decidir converter as pessoas restantes. Nenhuma migration converte sozinha.
 
-**Defeito encontrado na conferência, sem correção:** na ficha do dono, o portal mostra "Bloquear: Retomar esperas de outras pessoas" (`src/lib/administracao/rotulos.ts`, desde o #174), mas a API não aceita `VENDAS_ESPERA_OUTRAS` nessa lista (`EFFECTIVE_TENANT_PERMISSIONS`). Pela leitura do código, salvar com essa opção marcada é recusado com 400 e nada é gravado. A correção é retirar a opção ou aceitá-la na API, conforme a decisão do grupo 6.
+**Opção inválida retirada do portal (07/12/2026, decisão do responsável, no #178):** a ficha do dono oferecia "Bloquear: Retomar esperas de outras pessoas" (desde o #174), mas a API não aceita `VENDAS_ESPERA_OUTRAS` nessa gravação (`EFFECTIVE_TENANT_PERMISSIONS`). Reproduzido pela tela, com API e banco descartável: 400, e nada gravado, nem as restrições válidas marcadas junto.
+
+- **Correção:** a opção saiu de `PERMISSOES_ESTABELECIMENTO` (`src/lib/administracao/rotulos.ts`). A API não mudou, e a permissão continua em Equipe e acessos. `rotulos.test.ts` reprova qualquer opção do portal que a API não aceite.
+- **Ajuste já gravado:** a aplicação nunca conseguiu gravar esse `DENIED` num dono; só existiria por SQL direto. Se existir, não tem efeito nas rotas (o dono só é barrado por `VENDAS_REGISTRAR`), aparece na ficha em "Ajustes antigos sem efeito nas rotas" e é mantido quando outras restrições são salvas. O portal não o remove. O banco do piloto não foi consultado.
+- **Comissões:** a API aceita restringir `COMISSOES_VISUALIZAR` e `COMISSOES_GERENCIAR`, que o portal nunca ofereceu. Um ajuste desses já gravado tem efeito e é mantido ao salvar, mas não aparece como opção marcada: só no acesso efetivo. Nada mudou nisso.
 
 **Próximo passo:** validação visual do #175 pelo responsável e revisão do #176, da tela "A receber" e da recusa ao remover acesso; depois, os merges nessa ordem, cada um com o CI verde no head final.
 

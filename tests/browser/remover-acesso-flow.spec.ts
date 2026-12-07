@@ -8,6 +8,9 @@
 // 3. Caio estava com o Balcão aberto: a próxima ação dele é recusada e nenhum
 //    registro saiu. Com o acesso já suspenso, a recusa não oferece suspender.
 // 4. No portal, a mesma recusa aparece na ficha de Caio e na da dona.
+// 5. Na ficha da dona, as restrições não oferecem "Retomar esperas de outras
+//    pessoas" (a API não aceita); as demais são salvas e retiradas, sem mexer
+//    nos ajustes já gravados que a lista não mostra.
 //
 // As seis chaves do banco, a corrida e o isolamento ficam no db-e2e
 // (backend/test/remover-acesso-postgres.db-e2e-spec.ts).
@@ -179,6 +182,39 @@ test("remover acesso: recusa com esperas ou histórico de caixa, suspensão com 
       await expect(vinculo.getByRole("alert")).toContainText(texto);
     }
     expect(await guardados()).toEqual(antes);
+
+    // ---------------------------------------- 5. restrições da dona no portal
+    const ajustes = async () =>
+      (
+        await db.query(
+          `SELECT o.permission::text AS permission FROM membership_permission_overrides o JOIN memberships m ON m.id = o.membership_id
+            WHERE o.tenant_id = $1 AND m.user_id = $2 AND o.mode = 'DENIED' ORDER BY 1`,
+          [tenantId, dona.user.id],
+        )
+      ).rows.map((l: { permission: string }) => l.permission);
+    const jaGravados = ["COMISSOES_VISUALIZAR", "VENDAS_ESPERA_OUTRAS"];
+    for (const permissao of jaGravados) {
+      await db.query(
+        `INSERT INTO membership_permission_overrides (id, tenant_id, membership_id, permission, mode)
+         SELECT $1, tenant_id, id, $4::permission, 'DENIED' FROM memberships WHERE tenant_id = $2 AND user_id = $3`,
+        [id(), tenantId, dona.user.id, permissao],
+      );
+    }
+    await portal.reload();
+    const daDona = portal.getByTestId("vinculo");
+    const cancelar = daDona.getByLabel("Bloquear: Cancelar vendas");
+    await expect(cancelar).not.toBeChecked();
+    await expect(daDona.getByLabel(/esperas de outras pessoas/i)).toHaveCount(0);
+    await expect(daDona).toContainText("Ajustes antigos sem efeito nas rotas: DENIED:VENDAS_ESPERA_OUTRAS.");
+    for (const bloquear of [true, false]) {
+      await cancelar.setChecked(bloquear);
+      await daDona.getByRole("button", { name: "Salvar restrições" }).click();
+      await portal.getByRole("dialog").getByRole("button", { name: "Salvar", exact: true }).click();
+      await confirmarSenhaSePedir(portal, SENHA_ADMIN);
+      await expect.poll(ajustes).toEqual([...jaGravados, ...(bloquear ? ["VENDAS_CANCELAR"] : [])].sort());
+      await portal.reload();
+      await expect(cancelar).toBeChecked({ checked: bloquear });
+    }
   } finally {
     try {
       // Acesso individual tem papel interno GERENTE: suspende os deste

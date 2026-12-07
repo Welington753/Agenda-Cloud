@@ -156,6 +156,11 @@ describe('gestão de contas — HTTP', () => {
       .put('/platform/memberships/m1/denied-permissions')
       .send({ expectedDenied: [], denied: ['DASHBOARD_VISUALIZAR'] })
       .expect(400);
+    // Um código não aceito recusa a gravação inteira, inclusive o que é aceito.
+    await request(server())
+      .put('/platform/memberships/m1/denied-permissions')
+      .send({ expectedDenied: [], denied: ['VENDAS_CANCELAR', 'VENDAS_ESPERA_OUTRAS'] })
+      .expect(400);
     expect(invites.inviteMember).not.toHaveBeenCalled();
     expect(invites.invitePlatform).not.toHaveBeenCalled();
     expect(admin.setPlatformAccess).not.toHaveBeenCalled();

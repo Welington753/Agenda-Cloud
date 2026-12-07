@@ -43,6 +43,9 @@ export const PERMISSOES_PLATAFORMA: Record<string, string> = {
   SUPPORT_ACCESS: "SUPPORT_ACCESS (sem efeito nesta versão)",
 };
 
+/** As restrições que a ficha do dono oferece ("Bloquear: ..."). Só entra código
+ * que a API aceita nessa gravação (`EFFECTIVE_TENANT_PERMISSIONS` no backend):
+ * um código a mais faz a API recusar a gravação inteira (rotulos.test.ts). */
 export const PERMISSOES_ESTABELECIMENTO: Record<string, string> = {
   AGENDA_VISUALIZAR: "Ver a agenda",
   AGENDA_GERENCIAR: "Operar a agenda (confirmar, iniciar, concluir)",
@@ -66,7 +69,6 @@ export const PERMISSOES_ESTABELECIMENTO: Record<string, string> = {
   VENDAS_CANCELAR: "Cancelar vendas",
   VENDAS_ESTORNAR_RECEBIMENTO: "Estornar recebimentos de vendas",
   VENDAS_DIGITAR: "Registrar venda digitada",
-  VENDAS_ESPERA_OUTRAS: "Retomar esperas de outras pessoas",
 };
 
 export const ACOES_HISTORICO: Record<string, string> = {
