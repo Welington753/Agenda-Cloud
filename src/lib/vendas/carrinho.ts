@@ -158,6 +158,8 @@ export function corpoDaVenda(
  *   aviso.
  * - `UNIDADE_ALTERADA`: a unidade passa à atual e a quantidade é conferida de
  *   novo.
+ * - `PRODUTO_SEM_PRECO` e `PRODUTO_PAUSADO_NO_PDV`: a linha fica, marcada;
+ *   nenhuma outra linha muda.
  * - `SALDO_INSUFICIENTE`: só o aviso (com o saldo apenas quando o servidor o
  *   mandou, isto é, para quem vê o estoque).
  */
@@ -184,6 +186,9 @@ export function aplicarRecusa(
     // A linha fica, marcada: quem vende decide tirar ou pedir o preço.
     if (codigo === "PRODUTO_SEM_PRECO") {
       return { ...l, aviso: "Sem preço de venda no Estoque. Tire este produto da venda ou cadastre o preço no Estoque." };
+    }
+    if (codigo === "PRODUTO_PAUSADO_NO_PDV") {
+      return { ...l, aviso: "Retirado do PDV no Estoque. Tire este produto da venda; os outros continuam no carrinho." };
     }
     if (codigo === "UNIDADE_ALTERADA" && p.unit) {
       return { ...l, unidade: p.unit, aviso: `A unidade deste produto mudou para ${p.unit}. Confira a quantidade.` };

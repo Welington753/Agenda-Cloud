@@ -24,7 +24,7 @@ import {
   type ProdutoEstoque,
   type ResultadoEstoque,
 } from "@/lib/api/estoque-api";
-import { contar, listaVaziaDeProdutos, resumoDeProdutos } from "@/lib/estoque/apresentacao";
+import { avisoDaSituacao, contar, listaVaziaDeProdutos, resumoDeProdutos, type AcaoDoProduto } from "@/lib/estoque/apresentacao";
 import { modeloDaCopia, subcategoriaCriada, type ModeloDeProduto } from "@/lib/estoque/atalhos-produto";
 import { consultaDeProdutos, FILTROS_INICIAIS, trocarCategoria, type FiltrosDeProduto } from "@/lib/estoque/filtros";
 import { mensagemDaFalha } from "@/lib/estoque/mensagens";
@@ -145,7 +145,7 @@ export default function ProdutosDoEstoquePage() {
   const criarNaHora = async (gravar: () => Promise<ResultadoEstoque<CategoriaEstoque>>, escolher: (c: CategoriaEstoque) => string | null) =>
     respostaDoAtalho(await comTrava(gravar), escolher, (c) => (categorias.status === "carregada" ? substituirCategoria(c) : void recarregarCategorias()), () => void recarregarCategorias());
 
-  function aoMudarSituacao(produto: ProdutoEstoque, acao: "archive" | "reactivate") {
+  function aoMudarSituacao(produto: ProdutoEstoque, acao: AcaoDoProduto) {
     void comTrava(async () => {
       const r = await situacaoDoProduto(tenantId!, produto.id, acao);
       setArquivando(null);
@@ -155,7 +155,7 @@ export default function ProdutosDoEstoquePage() {
       }
       substituir(r.dados);
       atualizarResumo();
-      notificar(acao === "archive" ? "Produto arquivado. Saldo e histórico preservados." : "Produto reativado.", "sucesso");
+      notificar(avisoDaSituacao(acao, r.dados), "sucesso");
     });
   }
 
@@ -294,6 +294,7 @@ export default function ProdutosDoEstoquePage() {
                     aoDuplicar={() => abrirPainel({ modo: "novo", chave: novaChaveDeEnvio(), modelo: modeloDaCopia(p, listaDeCategorias) })}
                     aoArquivar={() => setArquivando(p)}
                     aoReativar={() => aoMudarSituacao(p, "reactivate")}
+                    aoMudarPdv={(acao) => aoMudarSituacao(p, acao)}
                   />
                 ))}
               </tbody>

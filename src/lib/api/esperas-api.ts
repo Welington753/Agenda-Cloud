@@ -34,6 +34,7 @@ export interface ResumoDaEspera {
 export type CodigoDaMudanca =
   | "PRECO_ALTERADO"
   | "PRODUTO_INDISPONIVEL"
+  | "PRODUTO_PAUSADO_NO_PDV"
   | "UNIDADE_ALTERADA"
   | "SALDO_INSUFICIENTE"
   | "PRECO_DIGITADO_DESCARTADO"
@@ -73,6 +74,7 @@ export interface EsperaRetomada extends Omit<ResumoDaEspera, "consumer"> {
 const CODIGOS_DE_MUDANCA: readonly unknown[] = [
   "PRECO_ALTERADO",
   "PRODUTO_INDISPONIVEL",
+  "PRODUTO_PAUSADO_NO_PDV",
   "UNIDADE_ALTERADA",
   "SALDO_INSUFICIENTE",
   "PRECO_DIGITADO_DESCARTADO",

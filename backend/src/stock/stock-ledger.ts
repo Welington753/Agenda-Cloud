@@ -25,6 +25,9 @@ export interface ProdutoTravado {
   archived: boolean;
   /** Preço sugerido de venda no momento da trava (`null` = sem sugerido). */
   salePriceCents: number | null;
+  /** "Disponível no PDV" no momento da trava. Só a venda confere; as
+   * movimentações e a conferência do estoque não dependem dela. */
+  pdvAvailable: boolean;
 }
 
 export async function travarProduto(manager: EntityManager, tenantId: string, productId: string): Promise<ProdutoTravado> {
@@ -37,10 +40,11 @@ export async function travarProduto(manager: EntityManager, tenantId: string, pr
     balance_version: number;
     archived_at: Date | null;
     sale_price_cents: string | null;
+    pdv_available: boolean;
   }>(
     await manager.query(
       `SELECT id, name, unit, purpose, balance_milli::text AS balance_milli, balance_version, archived_at,
-              sale_price_cents::text AS sale_price_cents
+              sale_price_cents::text AS sale_price_cents, pdv_available
          FROM stock_products WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
       [tenantId, productId],
     ),
@@ -55,6 +59,7 @@ export async function travarProduto(manager: EntityManager, tenantId: string, pr
     balanceVersion: Number(linha.balance_version),
     archived: linha.archived_at !== null,
     salePriceCents: linha.sale_price_cents === null ? null : Number(linha.sale_price_cents),
+    pdvAvailable: linha.pdv_available,
   };
 }
 

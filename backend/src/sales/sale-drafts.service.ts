@@ -54,7 +54,7 @@ import {
   canUseSaleDrafts,
 } from './sales-access.js';
 import type { CreateSaleDraftDto, DiscardSaleDraftDto, UpdateSaleDraftDto } from './sales.dto.js';
-import { autorizarVendas, travarCliente } from './sales.service.js';
+import { CADASTRO_VENDAVEL, autorizarVendas, travarCliente } from './sales.service.js';
 
 /** Teto da lista de esperas no alcance de quem pede. */
 export const LIMITE_DA_LISTA_DE_ESPERAS = 500;
@@ -82,6 +82,7 @@ export interface SaleDraftSummaryView {
 export type SaleDraftChangeCode =
   | 'PRECO_ALTERADO'
   | 'PRODUTO_INDISPONIVEL'
+  | 'PRODUTO_PAUSADO_NO_PDV'
   | 'UNIDADE_ALTERADA'
   | 'SALDO_INSUFICIENTE'
   | 'PRECO_DIGITADO_DESCARTADO'
@@ -108,8 +109,8 @@ export interface SaleDraftLineView {
   salePriceCents: number | null;
   /** Preço digitado guardado: só volta para quem pode alterar o preço agora. */
   manualPriceCents: number | null;
-  /** Produto ainda no catálogo do Balcão (não arquivado, de venda, com preço
-   * e categoria ativa). */
+  /** Produto ainda no catálogo do Balcão (não arquivado, de venda, com preço,
+   * categoria ativa e disponível no PDV). */
   visible: boolean;
   /** Saldo suficiente para a quantidade guardada agora (sem reserva). */
   enough: boolean;
@@ -426,7 +427,8 @@ export class SaleDraftsService {
       manual_price_cents: string | null;
       sale_price_cents: string | null;
       balance_milli: string;
-      visible: boolean;
+      sellable: boolean;
+      pdv_available: boolean;
       category_id: string;
       category_name: string;
       subcategory_id: string | null;
@@ -436,8 +438,7 @@ export class SaleDraftsService {
         `SELECT l.product_id, p.name, p.unit, l.unit AS saved_unit, l.quantity_milli::text AS quantity_milli,
                 l.suggested_price_cents::text AS suggested_price_cents, l.manual_price_cents::text AS manual_price_cents,
                 p.sale_price_cents::text AS sale_price_cents, p.balance_milli::text AS balance_milli,
-                (p.archived_at IS NULL AND p.purpose IN ('VENDA', 'AMBOS') AND COALESCE(p.sale_price_cents, 0) > 0
-                 AND c.archived_at IS NULL AND (p.subcategory_id IS NULL OR sc.archived_at IS NULL)) AS visible,
+                COALESCE(${CADASTRO_VENDAVEL.join(' AND ')}, false) AS sellable, p.pdv_available,
                 c.id AS category_id, c.name AS category_name, sc.id AS subcategory_id, sc.name AS subcategory_name
            FROM sale_draft_lines l
            JOIN stock_products p ON p.tenant_id = l.tenant_id AND p.id = l.product_id
@@ -455,12 +456,14 @@ export class SaleDraftsService {
       const digitado = x.manual_price_cents === null ? null : numero(x.manual_price_cents);
       const quantidade = numero(x.quantity_milli);
       const saldo = numero(x.balance_milli);
+      const visible = x.sellable && x.pdv_available;
       const mudanca = (code: SaleDraftChangeCode, extra: Partial<SaleDraftChange> = {}) =>
         changes.push({ productId: x.product_id, name: x.name, code, ...extra });
-      if (!x.visible) mudanca('PRODUTO_INDISPONIVEL');
+      if (!x.sellable) mudanca('PRODUTO_INDISPONIVEL');
+      else if (!x.pdv_available) mudanca('PRODUTO_PAUSADO_NO_PDV');
       if (x.unit !== x.saved_unit) mudanca('UNIDADE_ALTERADA');
-      if (x.visible && atual !== visto) mudanca('PRECO_ALTERADO', { fromCents: visto, toCents: atual });
-      if (x.visible && saldo < quantidade) mudanca('SALDO_INSUFICIENTE');
+      if (visible && atual !== visto) mudanca('PRECO_ALTERADO', { fromCents: visto, toCents: atual });
+      if (visible && saldo < quantidade) mudanca('SALDO_INSUFICIENTE');
       let manual: number | null = null;
       if (digitado !== null) {
         if (modo === 'DIRETO') manual = digitado;
@@ -477,7 +480,7 @@ export class SaleDraftsService {
         savedSuggestedPriceCents: visto,
         salePriceCents: atual,
         manualPriceCents: manual,
-        visible: x.visible,
+        visible,
         enough: saldo >= quantidade,
         ...(veSaldo ? { balanceMilli: saldo } : {}),
         category: { id: x.category_id, name: x.category_name },

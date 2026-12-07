@@ -118,6 +118,7 @@ describe("retomar no Balcão", () => {
   it("cada mudança em uma frase", () => {
     const m = (code: MudancaDaEspera["code"], extra: Partial<MudancaDaEspera> = {}) => textoDaMudanca({ productId: "p", name: "X", code, ...extra });
     expect(m("PRODUTO_INDISPONIVEL")).toBe("Não está mais disponível no Balcão: tire da venda.");
+    expect(m("PRODUTO_PAUSADO_NO_PDV")).toBe("Retirado do PDV no Estoque: tire da venda para confirmar os outros itens.");
     expect(m("UNIDADE_ALTERADA")).toContain("unidade");
     expect(m("SALDO_INSUFICIENTE")).toBe("Saldo insuficiente para esta quantidade agora.");
     expect(m("PRECO_ALTERADO", { fromCents: 100, toCents: null })).toBe("O preço sugerido mudou de R$ 1,00 para sem preço.");
