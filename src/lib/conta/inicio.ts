@@ -1,6 +1,8 @@
-// Regras puras do Início (dashboard do dono) — sem React, sem fetch e sem
-// relógio implícito. Os números vêm prontos do servidor
-// (GET /tenants/:id/dashboard); aqui só o período escolhido e os textos.
+// Regras puras da Visão geral — sem React, sem fetch e sem relógio implícito.
+// Os números vêm prontos e já recortados do servidor
+// (GET /tenants/:id/dashboard); aqui só o período escolhido, os textos e o que
+// dizer das partes que não vieram.
+import type { PainelDoEstabelecimento } from "@/lib/api/dashboard-api";
 
 export type EscolhaDePeriodo = "hoje" | "mes" | "personalizado";
 
@@ -65,6 +67,38 @@ export function dataCurta(data: string): string {
 export function rotuloDoPeriodo(periodo: PeriodoLocal): string {
   if (periodo.from === periodo.to) return dataCurta(periodo.from);
   return `${dataCurta(periodo.from)} a ${dataCurta(periodo.to)}`;
+}
+
+/** O que dizer do que não veio na resposta. O dono (`plan` presente) recebe
+ * tudo: nele, só o adicional dos indicadores pode faltar. */
+export interface FaltasDoPainel {
+  /** Consultas que a pessoa não tem, para dizer o que não aparece. */
+  foraDoAcesso: string[];
+  /** A pessoa vê a agenda, mas o estabelecimento não tem os indicadores do
+   * período. Sem eles os recebimentos também não vêm, com ou sem a consulta:
+   * a tela não diz que falta permissão. */
+  semPeriodo: boolean;
+}
+
+type PartesDoPainel = Pick<PainelDoEstabelecimento, "todaySummary" | "periodSummary" | "pendingRequests" | "finance" | "plan">;
+
+export function faltasDoPainel(painel: PartesDoPainel): FaltasDoPainel {
+  const semPeriodo = painel.todaySummary !== null && painel.periodSummary === null;
+  if (painel.plan !== null) return { foraDoAcesso: [], semPeriodo };
+  return {
+    foraDoAcesso: [
+      ...(painel.todaySummary === null ? ["atendimentos da agenda"] : []),
+      ...(painel.pendingRequests === null ? ["solicitações"] : []),
+      ...(painel.finance === null && !semPeriodo ? ["recebimentos"] : []),
+    ],
+    semPeriodo,
+  };
+}
+
+/** "agenda", "agenda e solicitações", "agenda, solicitações e recebimentos". */
+export function emLista(itens: readonly string[]): string {
+  if (itens.length < 2) return itens.join("");
+  return `${itens.slice(0, -1).join(", ")} e ${itens[itens.length - 1]}`;
 }
 
 /** "1 cliente", "3 clientes": contagem de PESSOAS. */

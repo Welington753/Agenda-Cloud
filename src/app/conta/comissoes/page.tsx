@@ -59,13 +59,13 @@ export default function ComissoesPage() {
   const dados = estado.status === "pronto" ? estado.dados : anterior;
   if (sessao.status !== "autenticado" || !tenantId || !escolha) return null;
   const periodo = escolha === "mes-atual" ? (dados?.period ?? null) : escolha;
-  const perfil = perfilDoPapel(encontrarContextoPorTenantId(sessao.sessao, tenantId)?.role);
+  const contexto = encontrarContextoPorTenantId(sessao.sessao, tenantId);
 
   return (
     <PaginaConta
       titulo="Comissões"
       descricao="Quanto cada profissional tem de comissão pelos atendimentos concluídos no período."
-      voltar={retornoDeComissoes(perfil)}
+      voltar={retornoDeComissoes(perfilDoPapel(contexto?.role), contexto)}
       acoes={
         <Botao type="button" variante="secundaria" className="min-h-11" onClick={recarregar}>
           <RefreshCw size={16} aria-hidden="true" />

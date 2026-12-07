@@ -46,6 +46,8 @@ export interface ItemNavegacaoConta {
 
 const ITEM_CONFIGURACOES: ItemNavegacaoConta = { href: ROTA_CONFIGURACOES, rotulo: "Configurações" };
 
+const ITEM_VISAO_GERAL: ItemNavegacaoConta = { href: ROTA_INICIO, rotulo: "Visão geral" };
+
 /** Vendas (adicional VENDAS): nova venda com o adicional; as próprias
  * operações e a consulta geral também depois da retirada, enquanto houver
  * vendas registradas (o servidor calcula as áreas). */
@@ -101,7 +103,7 @@ export type ContextoDoMenu = Pick<TenantContextReal, "role" | "areas"> & { tenan
  */
 export function itensDoDono(contexto?: ContextoDoMenu | null): ItemNavegacaoConta[] {
   const itens: ItemNavegacaoConta[] = [
-    { href: ROTA_INICIO, rotulo: "Visão geral" },
+    ITEM_VISAO_GERAL,
     { href: ROTA_AGENDA, rotulo: "Agenda" },
     { href: ROTA_PROFISSIONAIS, rotulo: rotuloDosProfissionais(contexto?.tenantCategory) },
     { href: ROTA_SERVICOS, rotulo: "Serviços" },
@@ -132,7 +134,8 @@ export const ITENS_NAVEGACAO_FUNCIONARIO: readonly ItemNavegacaoConta[] = [
  * item próprio. Configurações sempre por último. */
 export function itensDoGerente(contexto: Pick<TenantContextReal, "role" | "areas"> | null | undefined): ItemNavegacaoConta[] {
   const tem = (area: AreaDoEstabelecimento) => temArea(contexto, area);
-  const itens: ItemNavegacaoConta[] = [];
+  // A Visão geral é permissão própria: nenhuma outra área a traz.
+  const itens: ItemNavegacaoConta[] = tem("VISAO_GERAL") ? [ITEM_VISAO_GERAL] : [];
   if (tem("AGENDA_VER")) itens.push({ href: ROTA_AGENDA, rotulo: "Agenda" });
   else if (tem("SOLICITACOES_VER")) itens.push({ href: ROTA_SOLICITACOES, rotulo: "Solicitações" });
   if (tem("AGENDA_PROPRIA_VER")) itens.push({ href: ROTA_MINHA_AGENDA, rotulo: "Minha agenda" });
@@ -241,18 +244,25 @@ export function itemAtivo(pathname: string | null, href: string, perfil?: Perfil
 
 const dentroDe = (atual: string, base: string) => atual === base || atual.startsWith(`${base}/`);
 
+type Retorno = { href: string; rotulo: string };
+type ContextoDoRetorno = Pick<TenantContextReal, "role" | "areas"> | null | undefined;
+
+/** Sem a Visão geral, o mesmo endereço encaminha ao começo da pessoa. */
+const retornoAoInicio = (comVisaoGeral: boolean): Retorno => ({
+  href: ROTA_INICIO,
+  rotulo: comVisaoGeral ? "Voltar à Visão geral" : "Voltar ao Início",
+});
+
 /** Retorno da página de Recebimentos. O dono chega por Configurações e volta
- * para lá. Para os outros perfis fica como sempre foi. */
-export function retornoDeRecebimentos(perfil: PerfilDaArea): { href: string; rotulo: string } {
-  return perfil === "dono"
-    ? { href: ROTA_CONFIGURACOES, rotulo: "Voltar para Configurações" }
-    : { href: ROTA_INICIO, rotulo: "Voltar ao Início" };
+ * para lá. */
+export function retornoDeRecebimentos(perfil: PerfilDaArea, contexto?: ContextoDoRetorno): Retorno {
+  if (perfil === "dono") return { href: ROTA_CONFIGURACOES, rotulo: "Voltar para Configurações" };
+  return retornoAoInicio(temArea(contexto, "VISAO_GERAL"));
 }
 
-/** Retorno da página de Comissões. A Visão geral é só do dono: quem recebeu a
- * consulta volta ao próprio começo (o endereço encaminha). */
-export function retornoDeComissoes(perfil: PerfilDaArea): { href: string; rotulo: string } {
-  return { href: ROTA_INICIO, rotulo: perfil === "dono" ? "Voltar à Visão geral" : "Voltar ao Início" };
+/** Retorno da página de Comissões. */
+export function retornoDeComissoes(perfil: PerfilDaArea, contexto?: ContextoDoRetorno): Retorno {
+  return retornoAoInicio(perfil === "dono" || temArea(contexto, "VISAO_GERAL"));
 }
 
 /** Nome acessível do sino do cabeçalho. Sem lista carregada (`null`), não

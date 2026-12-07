@@ -9,8 +9,9 @@
 //   pessoais (Aparência, Perfil e segurança).
 // - GERENTE: só as áreas que o dono concedeu (`areas` do contexto, calculadas
 //   no servidor pelas mesmas políticas das rotas), a própria agenda se tiver
-//   profissional ligado, e as configurações pessoais. Nunca o Início, as
-//   configurações do estabelecimento ou a equipe.
+//   profissional ligado, e as configurações pessoais. A Visão geral, só com a
+//   permissão individual própria. Nunca as configurações do estabelecimento ou
+//   a equipe.
 // - RECEPCIONISTA: só as vendas que o dono concedeu (registrar, receber as
 //   próprias vendas, alterar o preço numa venda nova) e as configurações
 //   pessoais. Sem concessão, só as configurações pessoais.
@@ -58,6 +59,8 @@ export type AreaDoEstabelecimento =
   | "RECEBIMENTOS_ESTORNAR"
   | "COMISSOES_VER"
   | "COMISSOES_CONFIGURAR"
+  // Abrir a Visão geral; o servidor decide o que vem nela.
+  | "VISAO_GERAL"
   | "CLIENTES_VER"
   | "CLIENTES_GERENCIAR"
   | "SERVICOS_VER"
@@ -156,6 +159,7 @@ const PAGINAS_DO_GERENTE: readonly { href: string; areas: readonly AreaDoEstabel
   // mesma área: a página esconde cada operação sem a área dela
   // (src/lib/estoque/operacoes.ts).
   { href: ROTA_ESTOQUE, areas: ["ESTOQUE_VER"] },
+  { href: ROTA_INICIO, areas: ["VISAO_GERAL"] },
 ];
 const ORDEM_DE_INICIO_DO_GERENTE = [
   ROTA_AGENDA,
@@ -172,6 +176,8 @@ const ORDEM_DE_INICIO_DO_GERENTE = [
   ROTA_PROFISSIONAIS,
   ROTA_COMISSOES,
   ROTA_ESTOQUE,
+  // Por último: receber a Visão geral não muda onde a pessoa já começava.
+  ROTA_INICIO,
 ];
 
 /** A sessão abre alguma aba de `/conta/vendas`. */

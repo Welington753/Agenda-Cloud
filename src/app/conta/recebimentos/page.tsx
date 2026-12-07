@@ -80,6 +80,8 @@ export default function RecebimentosPage() {
   const periodo = escolha === "mes-atual" ? (dados?.period ?? null) : escolha;
   const hoje = (dados ? hojeNoFuso(dados.timezone, new Date()) : null) ?? periodo?.to ?? "";
 
+  const contexto = encontrarContextoPorTenantId(sessao.sessao, tenantId);
+
   function mudou(mensagem: string) {
     setQuitando(null);
     notificar(mensagem, "sucesso");
@@ -91,7 +93,7 @@ export default function RecebimentosPage() {
       <PaginaConta
         titulo="Recebimentos de atendimentos"
         descricao="O dinheiro que entrou por atendimento, registrado por você. É daqui que vêm os valores da Visão geral. Os recebimentos de vendas ficam em Vendas."
-        voltar={retornoDeRecebimentos(perfilDoPapel(encontrarContextoPorTenantId(sessao.sessao, tenantId)?.role))}
+        voltar={retornoDeRecebimentos(perfilDoPapel(contexto?.role), contexto)}
         acoes={
           <Botao type="button" variante="secundaria" className="min-h-11" onClick={recarregar}>
             <RefreshCw size={16} aria-hidden="true" />

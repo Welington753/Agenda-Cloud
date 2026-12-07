@@ -64,6 +64,14 @@ describe("itensDaNavegacao", () => {
     ]);
   });
 
+  it("Visão geral no menu da equipe só com a permissão própria, e em primeiro", () => {
+    const rotulos = (areas: string[]) =>
+      itensDaNavegacao({ comEstabelecimento: true, perfil: "gerente", contexto: { role: "GERENTE", areas } }).map((i) => i.rotulo);
+    expect(rotulos(["VISAO_GERAL"])).toEqual(["Visão geral", "Configurações"]);
+    expect(rotulos(["AGENDA_VER", "VISAO_GERAL"])).toEqual(["Visão geral", "Agenda", "Configurações"]);
+    expect(rotulos(["AGENDA_VER", "SOLICITACOES_VER", "RECEBIMENTOS_VER", "COMISSOES_VER"])).not.toContain("Visão geral");
+  });
+
   it("Comissões no menu da equipe só com a consulta de todas (as próprias ficam em Minha agenda)", () => {
     const rotulos = (areas: string[]) =>
       itensDaNavegacao({ comEstabelecimento: true, perfil: "gerente", contexto: { role: "GERENTE", areas } }).map((i) => i.rotulo);
@@ -146,7 +154,11 @@ describe("itemAtivo", () => {
     expect(retornoDeRecebimentos("gerente")).toEqual({ href: "/conta/visao-geral", rotulo: "Voltar ao Início" });
   });
 
-  it("o retorno de Comissões só fala em Visão geral para o dono", () => {
+  it("os retornos só falam em Visão geral para quem a abre", () => {
+    const liberada = { role: "GERENTE" as const, areas: ["VISAO_GERAL", "RECEBIMENTOS_VER"] };
+    expect(retornoDeComissoes("gerente", liberada).rotulo).toBe("Voltar à Visão geral");
+    expect(retornoDeRecebimentos("gerente", liberada)).toEqual({ href: "/conta/visao-geral", rotulo: "Voltar à Visão geral" });
+    expect(retornoDeComissoes("gerente", { role: "GERENTE", areas: ["COMISSOES_VER"] }).rotulo).toBe("Voltar ao Início");
     expect(retornoDeComissoes("dono")).toEqual({ href: "/conta/visao-geral", rotulo: "Voltar à Visão geral" });
     expect(retornoDeComissoes("gerente").rotulo).toBe("Voltar ao Início");
   });
