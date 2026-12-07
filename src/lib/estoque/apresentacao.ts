@@ -2,7 +2,7 @@
 // resumos dos cartões, cor da diferença da conferência e o filtro da árvore
 // de categorias. Só mostram o que a API devolveu; nenhuma decide acesso.
 import type { FiltrosDeProduto } from "./filtros";
-import type { TipoMovimentacao } from "./rotulos";
+import type { FinalidadeEstoque, TipoMovimentacao } from "./rotulos";
 
 export type SituacaoVisual = "arquivado" | "baixo" | "regular";
 
@@ -16,6 +16,33 @@ export const ROTULO_SITUACAO: Record<SituacaoVisual, string> = {
 export function situacaoVisual(produto: { archived: boolean; low: boolean }): SituacaoVisual {
   if (produto.archived) return "arquivado";
   return produto.low ? "baixo" : "regular";
+}
+
+/** O que o menu do produto muda: arquivar, reativar e a disponibilidade no PDV
+ * (separada de arquivar). Idempotentes pelo estado: repetir é seguro. */
+export type AcaoDoProduto = "archive" | "reactivate" | "pdv/pause" | "pdv/resume";
+
+/** "Disponível no PDV" (docs/plans/pdv-balcao.md, seção 3.2): o que o menu do
+ * produto oferece. `null`: arquivado, de consumo interno (nunca vai ao
+ * Balcão) ou API anterior à marcação. */
+export function acaoDoPdv(produto: { archived: boolean; purpose: FinalidadeEstoque; pdvAvailable?: boolean }): "pdv/pause" | "pdv/resume" | null {
+  if (produto.archived || produto.purpose === "CONSUMO_INTERNO" || produto.pdvAvailable === undefined) return null;
+  return produto.pdvAvailable ? "pdv/pause" : "pdv/resume";
+}
+
+/** O aviso depois de mudar a situação. Recolocado sem preço de venda, o
+ * produto ainda não aparece no Balcão: o aviso diz o que falta. */
+export function avisoDaSituacao(acao: AcaoDoProduto, produto: { salePriceCents?: number | null }): string {
+  switch (acao) {
+    case "archive":
+      return "Produto arquivado. Saldo e histórico preservados.";
+    case "reactivate":
+      return "Produto reativado.";
+    case "pdv/pause":
+      return "Produto retirado do PDV. Ele continua no Estoque.";
+    case "pdv/resume":
+      return produto.salePriceCents ? "Produto de volta ao PDV." : "Produto liberado no PDV. Cadastre o preço de venda para ele aparecer no Balcão.";
+  }
 }
 
 /** "Cabelos / Finalizadores", ou só a categoria quando não há subcategoria. */

@@ -97,6 +97,8 @@ export function textoDaMudanca(m: MudancaDaEspera): string {
       return `O preço sugerido mudou de ${preco(m.fromCents)} para ${preco(m.toCents)}.`;
     case "PRODUTO_INDISPONIVEL":
       return "Não está mais disponível no Balcão: tire da venda.";
+    case "PRODUTO_PAUSADO_NO_PDV":
+      return "Retirado do PDV no Estoque: tire da venda para confirmar os outros itens.";
     case "UNIDADE_ALTERADA":
       return "A unidade do produto mudou: confira a quantidade.";
     case "SALDO_INSUFICIENTE":

@@ -6,6 +6,7 @@
 // Nada é reenviado sozinho: um envio que falhou na rede fica "incerto" e a
 // pessoa decide repetir, com a MESMA chave (a API devolve o original).
 import { apiRequest, mensagemDoBackend, type ApiRequestInit } from "./http-client";
+import type { AcaoDoProduto } from "@/lib/estoque/apresentacao";
 import type { UnidadeEstoque } from "@/lib/estoque/quantidade";
 import type { FinalidadeEstoque, TipoManual, TipoMovimentacao } from "@/lib/estoque/rotulos";
 
@@ -42,6 +43,9 @@ export interface ProdutoEstoque {
   /** Preço sugerido de venda em centavos (`null`: sem preço; nunca zero).
    * Ausente numa API anterior às vendas. */
   salePriceCents?: number | null;
+  /** `false`: retirado do Balcão, sem arquivar. Ausente numa API anterior
+   * à marcação. */
+  pdvAvailable?: boolean;
   balanceMilli: number;
   balanceVersion: number;
   low: boolean;
@@ -91,13 +95,7 @@ export interface ConferenciaEstoque {
   items?: ItemDaConferencia[];
 }
 
-export interface ItemDesatualizado {
-  productId: string;
-  balanceMilli: number;
-  balanceVersion: number;
-  unit: UnidadeEstoque;
-  archived: boolean;
-}
+export type ItemDesatualizado = { productId: string } & Pick<ProdutoEstoque, "balanceMilli" | "balanceVersion" | "unit" | "archived">;
 
 export type FalhaEstoque =
   | { tipo: "nao_autenticado" }
@@ -144,6 +142,7 @@ export function ehProduto(v: unknown): v is ProdutoEstoque {
     texto(v.unit) &&
     inteiro(v.minQuantityMilli) &&
     (v.salePriceCents === undefined || talvez(inteiro)(v.salePriceCents)) &&
+    (v.pdvAvailable === undefined || typeof v.pdvAvailable === "boolean") &&
     inteiro(v.balanceMilli) &&
     inteiro(v.balanceVersion) &&
     typeof v.low === "boolean" &&
@@ -290,7 +289,7 @@ export function editarProduto(tenantId: string, productId: string, dados: DadosD
   return pedir(`${base(tenantId)}/products/${id(productId)}`, { method: "PATCH", body: dados }, direto(ehProduto));
 }
 
-export function situacaoDoProduto(tenantId: string, productId: string, acao: "archive" | "reactivate") {
+export function situacaoDoProduto(tenantId: string, productId: string, acao: AcaoDoProduto) {
   return pedir(`${base(tenantId)}/products/${id(productId)}/${acao}`, { method: "POST" }, direto(ehProduto));
 }
 

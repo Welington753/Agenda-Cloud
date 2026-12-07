@@ -73,4 +73,19 @@ export class StockProductsController {
   reactivate(@Req() req: AuthenticatedRequest, @Param('tenantId') tenantId: string, @Param('productId', id) productId: string) {
     return this.products.reactivate(usuario(req), tenantId, productId);
   }
+
+  /** "Disponível no PDV": sem corpo, uma rota por estado (repetir é seguro). */
+  @Post(':productId/pdv/pause')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  pausePdv(@Req() req: AuthenticatedRequest, @Param('tenantId') tenantId: string, @Param('productId', id) productId: string) {
+    return this.products.setPdvAvailable(usuario(req), tenantId, productId, false);
+  }
+
+  @Post(':productId/pdv/resume')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  resumePdv(@Req() req: AuthenticatedRequest, @Param('tenantId') tenantId: string, @Param('productId', id) productId: string) {
+    return this.products.setPdvAvailable(usuario(req), tenantId, productId, true);
+  }
 }

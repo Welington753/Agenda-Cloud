@@ -102,6 +102,13 @@ describe("carrinho da nova venda", () => {
       expect(linhas[0].aviso).toMatch(/Sem preço de venda no Estoque/);
     });
 
+    it("PRODUTO_PAUSADO_NO_PDV: só a linha do produto é marcada; as outras não mudam", () => {
+      const antes = [novaLinha(xampu), novaLinha({ ...xampu, id: "p9", name: "Outro" })];
+      const linhas = aplicarRecusa(antes, "PRODUTO_PAUSADO_NO_PDV", [{ productId: "p1" }], formatarQuantidade);
+      expect(linhas[0]).toEqual({ ...antes[0], aviso: "Retirado do PDV no Estoque. Tire este produto da venda; os outros continuam no carrinho." });
+      expect(linhas[1]).toEqual(antes[1]);
+    });
+
     it("PRECO_ALTERADO: o preço digitado por quem pode alterar fica", () => {
       const digitado = alterarLinha([novaLinha(xampu)], "p1", { preco: "15,00" });
       const linhas = aplicarRecusa(digitado, "PRECO_ALTERADO", [{ productId: "p1", salePriceCents: 2190 }], formatarQuantidade);

@@ -156,20 +156,23 @@ export interface CatalogCategoryView {
   subcategories: { id: string; name: string; productCount: number }[];
 }
 
-/** O que o catálogo do Balcão mostra, a mesma regra na lista e nas categorias:
- * produto não arquivado, de venda ou ambos, COM PREÇO DE VENDA maior que zero
+/** O cadastro permite vender no Balcão (sem a marcação do PDV, que a retomada
+ * da espera explica à parte; sale-drafts.service.ts): produto não arquivado,
+ * de venda ou ambos, COM PREÇO DE VENDA maior que zero
  * (decisão de 02/12/2026: produto sem preço fica só no Estoque, onde o preço é
  * cadastrado, inclusive para quem altera preço), com categoria e subcategoria
  * não arquivadas. Todo produto tem categoria (`category_id NOT NULL`); sem
  * subcategoria, aparece na categoria e em "Sem subcategoria". */
-const CATALOGO_VISIVEL: readonly string[] = [
-  'p.tenant_id = $1',
+export const CADASTRO_VENDAVEL: readonly string[] = [
   'p.archived_at IS NULL',
   `p.purpose IN ('VENDA', 'AMBOS')`,
   'p.sale_price_cents > 0',
   'c.archived_at IS NULL',
   '(p.subcategory_id IS NULL OR sc.archived_at IS NULL)',
 ];
+/** O que o catálogo do Balcão mostra, a mesma regra na lista, na busca, nas
+ * categorias e nas contagens: cadastro vendável e "Disponível no PDV". */
+const CATALOGO_VISIVEL: readonly string[] = ['p.tenant_id = $1', 'p.pdv_available', ...CADASTRO_VENDAVEL];
 const CATALOGO_FROM = `
   FROM stock_products p
   JOIN stock_categories c ON c.tenant_id = p.tenant_id AND c.id = p.category_id
@@ -428,6 +431,19 @@ export class SalesService {
       throw conflito('FINALIDADE_INCOMPATIVEL', 'Um produto da venda não é mais de venda. Tire-o da venda.', {
         products: foraDeVenda.map((i) => ({ productId: i.productId })),
       });
+    }
+    // Retirado do PDV depois que o produto entrou no carrinho ou na espera:
+    // a venda inteira é recusada e a resposta diz qual produto tirar. Vale
+    // para todos, inclusive o dono.
+    const pausados = recusar((_, p) => !p.pdvAvailable);
+    if (pausados.length) {
+      throw conflito(
+        'PRODUTO_PAUSADO_NO_PDV',
+        pausados.length === 1
+          ? `"${de(pausados[0].productId).name}" foi retirado do PDV no Estoque. Tire-o da venda ou recoloque-o no PDV.`
+          : `${pausados.length} produtos da venda foram retirados do PDV no Estoque. Tire-os da venda ou recoloque-os no PDV.`,
+        { products: pausados.map((i) => ({ productId: i.productId, name: de(i.productId).name })) },
+      );
     }
     // Preço de venda retirado no Estoque depois que o produto entrou no
     // carrinho: recusa clara, nunca a linha tirada sem aviso (o produto também

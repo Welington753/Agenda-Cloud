@@ -21,7 +21,7 @@ const CHAVE = 'chave_de_teste_0001';
 describe('rotas do estoque (e2e)', () => {
   let app: INestApplication<App>;
   const categorias = { list: vi.fn(), create: vi.fn(), rename: vi.fn(), archive: vi.fn(), reactivate: vi.fn(), createSubcategory: vi.fn(), renameSubcategory: vi.fn(), archiveSubcategory: vi.fn(), reactivateSubcategory: vi.fn() };
-  const produtos = { list: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), archive: vi.fn(), reactivate: vi.fn() };
+  const produtos = { list: vi.fn(), get: vi.fn(), create: vi.fn(), update: vi.fn(), archive: vi.fn(), reactivate: vi.fn(), setPdvAvailable: vi.fn() };
   const movimentos = { list: vi.fn(), create: vi.fn(), reverse: vi.fn() };
   const conferencias = { list: vi.fn(), get: vi.fn(), create: vi.fn() };
 
@@ -140,6 +140,8 @@ describe('rotas do estoque (e2e)', () => {
     await servidor().post('/tenants/t/stock/categories/c1/subcategories').send({ name: 'Pomadas' }).expect(200);
     await servidor().post('/tenants/t/stock/subcategories/s1/reactivate').expect(200);
     await servidor().post('/tenants/t/stock/products/p1/archive').expect(200);
+    await servidor().post('/tenants/t/stock/products/p1/pdv/pause').expect(200);
+    await servidor().post('/tenants/t/stock/products/p1/pdv/resume').expect(200);
     await servidor().get('/tenants/t/stock/counts/k1').expect(200);
     await servidor().post('/tenants/t/stock/movements/m1/reversal').send({ requestKey: CHAVE, reason: 'Lançado errado' }).expect(200);
     expect(categorias.create).toHaveBeenCalledWith('user_1', 't', { name: 'Cabelo' });
@@ -148,6 +150,10 @@ describe('rotas do estoque (e2e)', () => {
     expect(categorias.createSubcategory).toHaveBeenCalledWith('user_1', 't', 'c1', { name: 'Pomadas' });
     expect(categorias.reactivateSubcategory).toHaveBeenCalledWith('user_1', 't', 's1');
     expect(produtos.archive).toHaveBeenCalledWith('user_1', 't', 'p1');
+    expect(produtos.setPdvAvailable.mock.calls).toEqual([
+      ['user_1', 't', 'p1', false],
+      ['user_1', 't', 'p1', true],
+    ]);
     expect(conferencias.get).toHaveBeenCalledWith('user_1', 't', 'k1');
     expect(movimentos.reverse).toHaveBeenCalledWith('user_1', 't', 'm1', { requestKey: CHAVE, reason: 'Lançado errado' });
   });

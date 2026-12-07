@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { FILTROS_INICIAIS } from "./filtros";
 import {
+  acaoDoPdv,
+  avisoDaSituacao,
   caminhoDaCategoria,
   contar,
   corDaDiferenca,
@@ -19,6 +21,23 @@ describe("apresentação do estoque", () => {
     expect(situacaoVisual({ archived: true, low: true })).toBe("arquivado");
     expect(situacaoVisual({ archived: false, low: true })).toBe("baixo");
     expect(situacaoVisual({ archived: false, low: false })).toBe("regular");
+  });
+
+  it("disponível no PDV: retirar ou recolocar; arquivado, consumo interno e API anterior não oferecem", () => {
+    const produto = { archived: false, purpose: "VENDA", pdvAvailable: true } as const;
+    expect(acaoDoPdv(produto)).toBe("pdv/pause");
+    expect(acaoDoPdv({ ...produto, purpose: "AMBOS", pdvAvailable: false })).toBe("pdv/resume");
+    expect(acaoDoPdv({ ...produto, pdvAvailable: false, archived: true })).toBeNull();
+    expect(acaoDoPdv({ ...produto, purpose: "CONSUMO_INTERNO" })).toBeNull();
+    expect(acaoDoPdv({ ...produto, pdvAvailable: undefined })).toBeNull();
+  });
+
+  it("aviso da situação: recolocado sem preço diz o que falta", () => {
+    expect(avisoDaSituacao("pdv/pause", { salePriceCents: 100 })).toBe("Produto retirado do PDV. Ele continua no Estoque.");
+    expect(avisoDaSituacao("pdv/resume", { salePriceCents: 100 })).toBe("Produto de volta ao PDV.");
+    expect(avisoDaSituacao("pdv/resume", { salePriceCents: null })).toContain("Cadastre o preço de venda");
+    expect(avisoDaSituacao("archive", {})).toContain("arquivado");
+    expect(avisoDaSituacao("reactivate", {})).toBe("Produto reativado.");
   });
 
   it("caminho e detalhe do produto", () => {

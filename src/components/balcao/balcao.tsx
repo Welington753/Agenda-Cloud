@@ -48,7 +48,7 @@ import { CabecalhoDoCarrinho, CarrinhoVazio, SeletorDeVista, type Vista } from "
 import { useAlturaDaBarraInferior } from "./use-barra-inferior";
 import { VendaConcluida } from "./venda-concluida";
 
-const CODIGOS_POR_PRODUTO = new Set(["PRECO_ALTERADO", "UNIDADE_ALTERADA", "SALDO_INSUFICIENTE", "PRODUTO_SEM_PRECO"]);
+const CODIGOS_POR_PRODUTO = new Set(["PRECO_ALTERADO", "UNIDADE_ALTERADA", "SALDO_INSUFICIENTE", "PRODUTO_SEM_PRECO", "PRODUTO_PAUSADO_NO_PDV"]);
 
 export function Balcao({
   tenantId,

@@ -771,6 +771,16 @@ describe.skipIf(!url)('isolamento entre estabelecimentos pela API contra Postgre
         200,
         true,
       ],
+      ...(['pause', 'resume'] as const).map(
+        (acao): Caso => [
+          `POST /tenants/:tenantId/stock/products/:productId/pdv/${acao}`,
+          'dono',
+          (t, r) => `${p(t)}/stock/products/${r.estoque.produtoExtra}/pdv/${acao}`,
+          null,
+          200,
+          true,
+        ],
+      ),
       [
         'POST /tenants/:tenantId/stock/products/:productId/archive',
         'dono',

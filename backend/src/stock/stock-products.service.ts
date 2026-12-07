@@ -15,6 +15,12 @@
 // Preço sugerido de venda (`sale_price_cents`, docs/plans/vendas-v1.md):
 // nulo = sem preço sugerido, nunca zero. Na edição, o campo omitido mantém o
 // preço gravado (a tela anterior ao campo não o apaga); `null` tira.
+//
+// Disponível no PDV (`pdv_available`, docs/plans/pdv-balcao.md, seção 3.2):
+// separado de arquivar e fora do corpo da edição, para uma edição aberta em
+// outra tela nunca recolocar um produto retirado. Muda só por
+// `setPdvAvailable`, idempotente pelo estado. Quem esconde e recusa no Balcão
+// é a venda (sales/sales.service.ts).
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { EntityManager } from 'typeorm';
@@ -59,6 +65,8 @@ export interface ProductView {
   minQuantityMilli: number;
   /** Preço sugerido de venda; `null` = sem preço sugerido (nunca zero). */
   salePriceCents: number | null;
+  /** `false`: retirado do Balcão, sem arquivar. */
+  pdvAvailable: boolean;
   balanceMilli: number;
   balanceVersion: number;
   low: boolean;
@@ -80,6 +88,7 @@ interface ProdutoRow {
   unit: StockUnit;
   min_quantity_milli: string;
   sale_price_cents: string | null;
+  pdv_available: boolean;
   balance_milli: string;
   balance_version: number;
   archived_at: Date | null;
@@ -89,7 +98,7 @@ interface ProdutoRow {
 
 const SELECT_PRODUTO = `SELECT p.id, p.name, p.description, p.internal_code, p.category_id, c.name AS category_name,
     p.subcategory_id, s.name AS subcategory_name, p.purpose, p.unit, p.min_quantity_milli::text AS min_quantity_milli,
-    p.sale_price_cents::text AS sale_price_cents, p.balance_milli::text AS balance_milli, p.balance_version, p.archived_at, p.created_at, p.updated_at
+    p.sale_price_cents::text AS sale_price_cents, p.pdv_available, p.balance_milli::text AS balance_milli, p.balance_version, p.archived_at, p.created_at, p.updated_at
   FROM stock_products p
   JOIN stock_categories c ON c.tenant_id = p.tenant_id AND c.id = p.category_id
   LEFT JOIN stock_subcategories s ON s.tenant_id = p.tenant_id AND s.id = p.subcategory_id`;
@@ -110,6 +119,7 @@ export function toProductView(l: ProdutoRow): ProductView {
     unit: l.unit,
     minQuantityMilli: minimo,
     salePriceCents: l.sale_price_cents === null ? null : Number(l.sale_price_cents),
+    pdvAvailable: l.pdv_available,
     balanceMilli: saldo,
     balanceVersion: Number(l.balance_version),
     low: estoqueBaixo(saldo, minimo),
@@ -295,6 +305,30 @@ export class StockProductsService {
       await this.conferirVinculo(manager, tenant, atual.category_id, atual.subcategory_id);
       await manager.query(`UPDATE stock_products SET archived_at = NULL, updated_at = $3 WHERE tenant_id = $1 AND id = $2`, [tenant, productId, now]);
       await this.auditar(manager, userId, tenant, now, `Produto de estoque "${atual.name}" reativado.`, { productId, archived: true }, { productId, archived: false });
+      return tenant;
+    });
+    return this.porId(this.dataSource.manager, t, productId);
+  }
+
+  /** Retirar do PDV ou recolocar, com a permissão de produtos do estoque.
+   * Trava o produto: uma venda em andamento termina antes ou vê a marcação
+   * nova. Repetir não grava de novo. */
+  async setPdvAvailable(userId: string, tenantId: string, productId: string, available: boolean, now = new Date()): Promise<ProductView> {
+    const t = await this.dataSource.transaction(async (manager) => {
+      const tenant = (await autorizarOperacao(manager, userId, tenantId, CADASTRO)).tenantId;
+      const atual = await this.travarCadastro(manager, tenant, productId);
+      if (atual.archived_at) throw conflito('PRODUTO_ARQUIVADO', 'Reative o produto antes de mudar a disponibilidade no PDV.');
+      if (atual.pdv_available === available) return tenant;
+      await manager.query(`UPDATE stock_products SET pdv_available = $3, updated_at = $4 WHERE tenant_id = $1 AND id = $2`, [tenant, productId, available, now]);
+      await this.auditar(
+        manager,
+        userId,
+        tenant,
+        now,
+        available ? `Produto de estoque "${atual.name}" recolocado no PDV.` : `Produto de estoque "${atual.name}" retirado do PDV (continua no estoque).`,
+        { productId, pdvAvailable: !available },
+        { productId, pdvAvailable: available },
+      );
       return tenant;
     });
     return this.porId(this.dataSource.manager, t, productId);
