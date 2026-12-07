@@ -78,10 +78,10 @@ export interface Venda {
   items: ItemDaVenda[];
   payments: RecebimentoDeVenda[];
   activePaymentId: string | null;
-  /** `approvedBy`: só no cancelamento feito com autorização pontual. */
-  cancellation: { cancelledAt: string; reason: string; cancelledBy: Pessoa; approvedBy?: Pessoa } | null;
-  /** Quem autorizou o preço diferente do sugerido (ausente sem autorização). */
-  priceApprovedBy?: Pessoa;
+  cancellation: { cancelledAt: string; reason: string; cancelledBy: Pessoa; approvedBy?: Pessoa } | null; // `approvedBy`: só com autorização pontual.
+  priceApprovedBy?: Pessoa; // Quem autorizou o preço diferente do sugerido.
+  receivable?: boolean; // `false`: ninguém mais recebe (cancelada ou já recebida, mesmo por outra pessoa).
+  restricted?: boolean; // Detalhe limitado de quem só recebe: só os próprios recebimentos.
 }
 
 export interface ResumoDeVenda {

@@ -11,7 +11,7 @@ import { ReceberVenda } from "@/app/conta/vendas/receber-venda";
 import type { RecebimentoDeVenda, Venda } from "@/lib/api/vendas-api";
 import { rotaDaVenda } from "@/lib/conta/rotas";
 import { formatarMoeda } from "@/lib/format";
-import { hojeParaRecebimento } from "@/lib/vendas/apresentacao";
+import { hojeParaRecebimento, identificadorDaVenda } from "@/lib/vendas/apresentacao";
 import { ROTULO_VENDA_DIGITADA, rotuloDoItem } from "@/lib/vendas/venda-digitada";
 
 export function VendaConcluida({
@@ -56,6 +56,9 @@ export function VendaConcluida({
           </dd>
         </div>
       </dl>
+      <p className="text-sm text-ink-soft">
+        Identificador da venda: <span className="font-mono text-ink" data-testid="identificador-da-venda">{identificadorDaVenda(venda.id)}</span>
+      </p>
       <ul className="max-h-40 overflow-y-auto text-sm text-ink-soft">
         {venda.items.map((i) => (
           <li key={i.position} className="break-words" data-testid="item-concluido">

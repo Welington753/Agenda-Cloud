@@ -28,6 +28,7 @@ import {
   ROTA_VENDA_DIGITADA,
   ROTA_MEU_CAIXA,
   ROTA_CAIXAS,
+  ROTA_A_RECEBER,
   emAreaSobConfiguracoes,
 } from "./rotas";
 import { AREAS_DE_VENDAS, temAlgumaAreaDeVendas, temArea, type AreaDoEstabelecimento, type PerfilDaArea } from "./papel";
@@ -59,6 +60,12 @@ const comBalcao = (contexto: Pick<TenantContextReal, "role" | "areas"> | null | 
   ...(contexto?.areas?.includes("VENDAS_NOVA") ? [ITEM_BALCAO] : []),
   ...(contexto?.areas?.includes("VENDAS_DIGITAR") ? [ITEM_VENDA_DIGITADA] : []),
 ];
+
+/** A receber: as vendas que a pessoa pode receber agora, com a área
+ * `VENDAS_RECEBER`, mesmo sem o Balcão e sem Vendas. Logo depois de Vendas. */
+const ITEM_A_RECEBER: ItemNavegacaoConta = { href: ROTA_A_RECEBER, rotulo: "A receber" };
+const comAReceber = (contexto: Pick<TenantContextReal, "role" | "areas"> | null | undefined) =>
+  contexto?.areas?.includes("VENDAS_RECEBER") ? [ITEM_A_RECEBER] : [];
 
 /** Caixa (etapa 5): "Meu caixa" com a área `CAIXA_MEU` (controle ativo e quem
  * pode abrir, ou tem caixa aberto); "Caixas" só para o dono (`CAIXAS_VER`). */
@@ -102,6 +109,7 @@ export function itensDoDono(contexto?: ContextoDoMenu | null): ItemNavegacaoCont
     // Sem a lista de áreas (API anterior), não entra: a tela não presume o adicional.
     ...comBalcao(contexto),
     ...(contexto?.areas?.some((area) => (AREAS_DE_VENDAS as readonly string[]).includes(area)) ? [ITEM_VENDAS] : []),
+    ...comAReceber(contexto),
     ...(contexto?.areas?.includes("CAIXA_MEU") ? [ITEM_MEU_CAIXA] : []),
     ...(contexto?.areas?.includes("CAIXAS_VER") ? [ITEM_CAIXAS] : []),
     { href: ROTA_EQUIPE, rotulo: "Equipe e acessos" },
@@ -131,6 +139,7 @@ export function itensDoGerente(contexto: Pick<TenantContextReal, "role" | "areas
   if (tem("CLIENTES_VER")) itens.push({ href: ROTA_CLIENTES, rotulo: "Clientes" });
   itens.push(...comBalcao(contexto));
   if (temAlgumaAreaDeVendas(contexto)) itens.push(ITEM_VENDAS);
+  itens.push(...comAReceber(contexto));
   if (contexto?.areas?.includes("CAIXA_MEU")) itens.push(ITEM_MEU_CAIXA);
   if (tem("RECEBIMENTOS_VER")) itens.push({ href: ROTA_RECEBIMENTOS, rotulo: "Recebimentos de atendimentos" });
   if (tem("SERVICOS_VER")) itens.push({ href: ROTA_SERVICOS, rotulo: "Serviços" });
@@ -146,8 +155,8 @@ export function itensDoGerente(contexto: Pick<TenantContextReal, "role" | "areas
  * - Dono com estabelecimento ativo: ver `itensDoDono`.
  * - Funcionário: "Minha agenda" e "Configurações".
  * - Gerente: as áreas concedidas pelo dono (ver `itensDoGerente`).
- * - Recepcionista: "Vendas" (com alguma área de vendas concedida) e
- *   "Configurações".
+ * - Recepcionista: o Balcão, "Vendas" e "A receber" (cada um com a área
+ *   concedida) e "Configurações".
  * - Sem área: só "Configurações".
  * - Sem estabelecimento (ou com o acesso vencido): sem menu.
  */
@@ -165,7 +174,7 @@ export function itensDaNavegacao({
   if (!comEstabelecimento) return [];
   if (perfil === "gerente") return itensDoGerente(contexto);
   if (perfil === "funcionario") return ITENS_NAVEGACAO_FUNCIONARIO;
-  if (perfil === "recepcionista") return [...comBalcao(contexto), ...(temAlgumaAreaDeVendas(contexto) ? [ITEM_VENDAS] : []), ITEM_CONFIGURACOES];
+  if (perfil === "recepcionista") return [...comBalcao(contexto), ...(temAlgumaAreaDeVendas(contexto) ? [ITEM_VENDAS] : []), ...comAReceber(contexto), ITEM_CONFIGURACOES];
   if (perfil === "sem-area") return [ITEM_CONFIGURACOES];
   return itensDoDono(contexto);
 }
@@ -182,9 +191,9 @@ export interface GrupoNavegacaoConta {
 const GRUPOS: readonly { titulo: string; hrefs: readonly string[] }[] = [
   { titulo: "Atendimento", hrefs: [ROTA_AGENDA, ROTA_SOLICITACOES, ROTA_MINHA_AGENDA, ROTA_CLIENTES] },
   // PDV (docs/plans/pdv-balcao.md, seção 9), na ordem do protótipo: o próprio
-  // caixa, o Balcão, a venda digitada, Vendas (histórico e recebimentos) e,
-  // para o dono, os caixas da equipe.
-  { titulo: "PDV", hrefs: [ROTA_MEU_CAIXA, ROTA_BALCAO, ROTA_VENDA_DIGITADA, ROTA_VENDAS, ROTA_CAIXAS] },
+  // caixa, o Balcão, a venda digitada, Vendas (histórico e recebimentos),
+  // A receber e, para o dono, os caixas da equipe.
+  { titulo: "PDV", hrefs: [ROTA_MEU_CAIXA, ROTA_BALCAO, ROTA_VENDA_DIGITADA, ROTA_VENDAS, ROTA_A_RECEBER, ROTA_CAIXAS] },
   { titulo: "Gestão do negócio", hrefs: [ROTA_PROFISSIONAIS, ROTA_SERVICOS, ROTA_COMISSOES, ROTA_RECEBIMENTOS] },
   { titulo: "Estoque", hrefs: ITENS_DO_ESTOQUE.map((i) => i.href) },
   { titulo: "Administração", hrefs: [ROTA_EQUIPE, ROTA_CONFIGURACOES] },

@@ -265,6 +265,15 @@ describe("grupo PDV e caixa (etapa 5)", () => {
     expect(resumo(gerente)).toContainEqual(["PDV", ["Balcão", "Venda digitada", "Vendas"]]);
   });
 
+  it("A receber no grupo PDV, depois de Vendas, só com VENDAS_RECEBER (dono e gerente)", () => {
+    const itens = itensDoDono({ ...DONO_COM_COMISSOES, areas: [...DONO_COM_COMISSOES.areas, "VENDAS_NOVA", "VENDAS_RECEBER", "CAIXA_MEU", "CAIXAS_VER"] });
+    expect(resumo(itens)).toContainEqual(["PDV", ["Meu caixa", "Balcão", "Vendas", "A receber", "Caixas"]]);
+    const gerente = itensDaNavegacao({ comEstabelecimento: true, perfil: "gerente", contexto: { role: "GERENTE", areas: ["VENDAS_RECEBER", "CAIXA_MEU"] } });
+    expect(resumo(gerente)).toContainEqual(["PDV", ["Meu caixa", "A receber"]]);
+    // Sem a lista de áreas (API anterior), a tela não presume o adicional.
+    expect(itensDoDono({ role: "DONO" } as never).map((i) => i.rotulo)).not.toContain("A receber");
+  });
+
   it("Balcão só com a nova venda: sem VENDAS_NOVA (adicional retirado ou sem concessão), só Vendas", () => {
     const soHistorico = itensDaNavegacao({ comEstabelecimento: true, perfil: "gerente", contexto: { role: "GERENTE", areas: ["VENDAS_HISTORICO"] } });
     expect(soHistorico.map((i) => i.rotulo)).toEqual(["Vendas", "Configurações"]);

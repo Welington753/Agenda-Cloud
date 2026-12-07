@@ -45,6 +45,10 @@ export const ROTA_BALCAO = "/conta/balcao";
  * informado, sem produto e sem estoque (área `VENDAS_DIGITAR`). Separada do
  * Balcão: nunca se mistura com produtos. */
 export const ROTA_VENDA_DIGITADA = "/conta/venda-digitada";
+/** A receber (docs/plans/permissoes-individuais.md, seção 2.5): as vendas que
+ * a pessoa pode receber agora (área `VENDAS_RECEBER`), mesmo sem o Balcão e
+ * sem a consulta geral. */
+export const ROTA_A_RECEBER = "/conta/a-receber";
 /** Detalhe de uma venda (dentro de Vendas: o menu destaca Vendas). */
 export function rotaDaVenda(id: string): string {
   return `${ROTA_VENDAS}/${encodeURIComponent(id)}`;

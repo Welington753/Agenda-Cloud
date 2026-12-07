@@ -18,7 +18,7 @@ import { useAcaoSensivel } from "@/components/administracao/reautenticacao";
 import { acaoAdministrativa, type ResultadoAcao } from "@/lib/administracao/api-contas";
 import { caminhoCancelarVenda, caminhoEstornarRecebimento, ehRecebimentoGravado, ehVendaGravada, type Venda } from "@/lib/api/vendas-api";
 import { formatarMoeda } from "@/lib/format";
-import { mensagemDaRecusa } from "@/lib/vendas/apresentacao";
+import { identificadorDaVenda, mensagemDaRecusa } from "@/lib/vendas/apresentacao";
 import { CANCELAMENTO_NO_ESTOQUE } from "@/lib/vendas/venda-digitada";
 
 export function JanelaDeCorrecao({
@@ -127,7 +127,7 @@ export function JanelaDeCorrecao({
               { rotulo: "Valor", valor: formatarMoeda(valor) },
               {
                 rotulo: "Registro",
-                valor: `Venda de ${new Date(venda.recordedAt).toLocaleDateString("pt-BR")} por ${venda.recordedBy.name} (identificador ${venda.id.slice(-6)})`,
+                valor: `Venda de ${new Date(venda.recordedAt).toLocaleDateString("pt-BR")} por ${venda.recordedBy.name} (identificador ${identificadorDaVenda(venda.id)})`,
               },
               { rotulo: "Quem executa", valor: executor || "Você" },
             ]}

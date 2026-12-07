@@ -23,6 +23,10 @@ export const ROTULO_SITUACAO_DO_RECEBIMENTO: Record<SituacaoDoRecebimento, strin
   "sem-recebimento": "Sem recebimento",
 };
 
+/** O trecho do identificador que a tela mostra e a busca de "A receber"
+ * aceita. A venda não tem número sequencial (decisão de 30/11/2026). */
+export const identificadorDaVenda = (id: string): string => id.slice(-6);
+
 /** Situação do dinheiro de uma venda (lista ou detalhe). */
 export function situacaoDoRecebimento(venda: Pick<ResumoDeVenda, "status" | "payment">): SituacaoDoRecebimento {
   if (venda.payment && !venda.payment.refunded) return "recebida";
@@ -61,14 +65,15 @@ export interface AcoesDaVenda {
  *
  * - receber: venda ativa sem recebimento ativo; a própria com
  *   `VENDAS_RECEBER`, a de outra pessoa com `VENDAS_RECEBER_OUTRAS` (que a API
- *   calcula: no modelo atual, receber e a consulta geral);
+ *   calcula: no modelo atual, receber e a consulta geral). `receivable` falso
+ *   vence: no detalhe limitado, o recebimento ativo pode ser de outra pessoa;
  * - estornar: recebimento ativo, com `VENDAS_ESTORNAR_RECEBIMENTO`;
  * - cancelar: venda ativa sem recebimento ativo, com `VENDAS_CANCELAR`; a de
  *   outra pessoa também com a consulta geral (`VENDAS_VER_TODAS`), que no
  *   modelo atual vem sempre junto.
  */
 export function acoesDaVenda(
-  venda: Pick<Venda, "status" | "activePaymentId" | "recordedBy">,
+  venda: Pick<Venda, "status" | "activePaymentId" | "recordedBy" | "receivable">,
   userId: string,
   tem: (area: AreaDoEstabelecimento) => boolean,
 ): AcoesDaVenda {
@@ -79,7 +84,7 @@ export function acoesDaVenda(
   const podeCancelar = ativa && (cancelarDireto || cancelarComAutorizacao) && (propria || tem("VENDAS_VER_TODAS"));
   const estornarComAutorizacao = !tem("VENDAS_ESTORNAR_RECEBIMENTO") && tem("VENDAS_ESTORNAR_RECEBIMENTO_COM_AUTORIZACAO");
   return {
-    receber: ativa && !venda.activePaymentId && tem(propria ? "VENDAS_RECEBER" : "VENDAS_RECEBER_OUTRAS"),
+    receber: ativa && !venda.activePaymentId && venda.receivable !== false && tem(propria ? "VENDAS_RECEBER" : "VENDAS_RECEBER_OUTRAS"),
     estornar: !!venda.activePaymentId && (tem("VENDAS_ESTORNAR_RECEBIMENTO") || estornarComAutorizacao),
     cancelar: podeCancelar && !venda.activePaymentId,
     cancelarDependeDeEstorno: podeCancelar && !!venda.activePaymentId,
