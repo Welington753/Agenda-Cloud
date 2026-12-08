@@ -21,6 +21,8 @@ import {
 } from "@/lib/api/balcao-api";
 import { semPrecoDeVenda } from "@/lib/balcao/carrinho";
 import {
+  AVISO_SEM_PRODUTO_A_VENDA,
+  avisoDaBuscaVazia,
   caminhoDoProduto,
   caminhoNoCatalogo,
   chaveDaPosicao,
@@ -124,7 +126,7 @@ export function CatalogoDoBalcao({
   } else if (vista.tipo === "blocos") {
     corpo =
       vista.blocos.length === 0 ? (
-        <Vazio>Nenhum produto à venda. Os produtos vêm do Estoque, com finalidade Venda ou Ambos.</Vazio>
+        <Vazio>{AVISO_SEM_PRODUTO_A_VENDA}</Vazio>
       ) : (
         <ul className="grid gap-2.5 lg:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]" data-testid="blocos-do-catalogo">
           {vista.blocos.map((b) => (
@@ -160,7 +162,7 @@ export function CatalogoDoBalcao({
     const dados = produtos.estado.status === "pronto" ? produtos.estado.dados : null;
     corpo =
       !dados || dados.products.length === 0 ? (
-        <Vazio>{vista.tipo === "busca" ? `Nenhum produto com “${busca.trim()}”.` : "Nenhum produto disponível aqui."}</Vazio>
+        <Vazio>{vista.tipo === "busca" ? avisoDaBuscaVazia(busca) : "Nenhum produto disponível aqui."}</Vazio>
       ) : (
         <>
           <ul className="grid gap-2.5 lg:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]" data-testid="catalogo">

@@ -2,6 +2,7 @@
 // resumos dos cartões, cor da diferença da conferência e o filtro da árvore
 // de categorias. Só mostram o que a API devolveu; nenhuma decide acesso.
 import type { FiltrosDeProduto } from "./filtros";
+import type { UnidadeEstoque } from "./quantidade";
 import type { FinalidadeEstoque, TipoMovimentacao } from "./rotulos";
 
 export type SituacaoVisual = "arquivado" | "baixo" | "regular";
@@ -43,6 +44,12 @@ export function avisoDaSituacao(acao: AcaoDoProduto, produto: { salePriceCents?:
     case "pdv/resume":
       return produto.salePriceCents ? "Produto de volta ao PDV." : "Produto liberado no PDV. Cadastre o preço de venda para ele aparecer no Balcão.";
   }
+}
+
+/** Ajuda do preço no cadastro: o campo é opcional, mas sem ele o Balcão não
+ * mostra o produto a ninguém (docs/plans/pdv-balcao.md, seção 1). */
+export function ajudaDoPrecoDeVenda(unidade: UnidadeEstoque): string {
+  return `Preço por ${unidade}. Sem preço, o produto fica só no Estoque e não aparece no Balcão.`;
 }
 
 /** "Cabelos / Finalizadores", ou só a categoria quando não há subcategoria. */

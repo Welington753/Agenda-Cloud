@@ -160,6 +160,16 @@ export function caminhoDoProduto(p: Pick<ProdutoDoBalcao, "category" | "subcateg
   return p.subcategory ? `${p.category.name} › ${p.subcategory.name}` : p.category.name;
 }
 
+/** Catálogo sem nenhum produto: diz tudo o que o servidor exige
+ * (`CATALOGO_VISIVEL`, backend/src/sales/sales.service.ts), inclusive o preço. */
+export const AVISO_SEM_PRODUTO_A_VENDA =
+  "Nenhum produto à venda. O Balcão mostra os produtos do Estoque com finalidade Venda ou Ambos, preço de venda cadastrado e disponíveis no PDV.";
+
+/** Busca sem resultado: o produto pode existir só no Estoque. */
+export function avisoDaBuscaVazia(busca: string): string {
+  return `Nenhum produto com “${busca.trim()}”. Produto sem preço de venda ou retirado do PDV fica só no Estoque.`;
+}
+
 /** Chave da posição (para guardar a rolagem de cada nível). */
 export function chaveDaPosicao(posicao: PosicaoNoCatalogo, busca: string): string {
   return busca.trim() ? "busca" : `${posicao.categoriaId ?? "raiz"}:${posicao.subcategoria ?? ""}`;

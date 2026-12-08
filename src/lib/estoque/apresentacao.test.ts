@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FILTROS_INICIAIS } from "./filtros";
 import {
   acaoDoPdv,
+  ajudaDoPrecoDeVenda,
   avisoDaSituacao,
   caminhoDaCategoria,
   contar,
@@ -38,6 +39,11 @@ describe("apresentação do estoque", () => {
     expect(avisoDaSituacao("pdv/resume", { salePriceCents: null })).toContain("Cadastre o preço de venda");
     expect(avisoDaSituacao("archive", {})).toContain("arquivado");
     expect(avisoDaSituacao("reactivate", {})).toBe("Produto reativado.");
+  });
+
+  it("ajuda do preço: sem preço, o produto não aparece no Balcão", () => {
+    expect(ajudaDoPrecoDeVenda("UN")).toBe("Preço por UN. Sem preço, o produto fica só no Estoque e não aparece no Balcão.");
+    expect(ajudaDoPrecoDeVenda("KG")).toContain("por KG");
   });
 
   it("caminho e detalhe do produto", () => {

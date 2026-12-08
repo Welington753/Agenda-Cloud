@@ -258,6 +258,8 @@ O protótipo é referência visual e de navegação. Segurança, permissões e p
 
 ## 10. Estado e retomada
 
+**Avisos sobre o preço de venda (08/12/2026, branch `fix/pdv-aviso-preco-de-venda`, só web, sem migration, não publicado):** no primeiro uso do Balcão no piloto, produtos com saldo não apareciam porque não tinham preço de venda. A regra está certa (seção 1), mas as telas não a diziam: o Balcão vazio citava só a finalidade, a busca dizia só que não achou, e a ajuda do campo no cadastro ainda descrevia a regra anterior a 02/12 ("só quem pode alterar o preço vende"). Os três textos agora dizem que, sem preço, o produto fica só no Estoque. O catálogo, a API e os dados não mudam. Teste: etapa 0 de `tests/browser/pdv-disponivel-flow.spec.ts`. Próximo passo: revisão e, depois do merge, publicação só do web quando o responsável decidir.
+
 Atualizado em 08/12/2026.
 
 **Publicado em 08/12/2026:** API e web em `96d2ef3` (merge do #181), banco com 40 migrations e ativação do caixa desligada. Par anterior: `8f71335`. Evidências, condições de retorno e como voltar: `docs/runbooks/publicacao-permissoes-pdv.md`, seções 5, 6 e 8. **Próximo passo:** o responsável confere as telas com login (etapa 8 do roteiro) e decide quando encerrar a janela de retorno. A liberação do caixa vem depois, separada (seção 7 do roteiro).
