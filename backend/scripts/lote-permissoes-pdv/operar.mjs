@@ -4,7 +4,7 @@
 //   node scripts/lote-permissoes-pdv/operar.mjs <comando> [opções]
 //
 //   estado    --alvo=A                    só leitura: versão, migrations, caixa
-//   backup    --alvo=A                    só leitura: dump e fotografia novos
+//   backup    --alvo=A                    só leitura: dump e fotografia novos (28 ou 40)
 //   restaurar --pasta=P                   cópia local conferida com o backup
 //   servicos  --pasta=P                   gerentes afetados, só na cópia
 //   migrar    --alvo=A --pasta=P --ensaio=E   aplica 29 a 40 no alvo
@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { MOTIVOS, Parada, conferirConfirmacao, lerConfirmacao } from "../entrada-oculta.mjs";
 import { encerrarTodas, parar, registrar, sha256DoArquivo } from "../operacao-piloto.mjs";
-import { CANDIDATA, ANTERIOR, MIGRATIONS_ANTES, MIGRATIONS_DEPOIS, avaliarRetorno, divergenciasDaMigracao } from "./lote.mjs";
+import { CANDIDATA, ANTERIOR, MIGRATIONS_ANTES, MIGRATIONS_DEPOIS, avaliarRetorno, divergenciasDaMigracao, esquemaDoBackup } from "./lote.mjs";
 import {
   OPS,
   SQL_RETORNO,
@@ -69,10 +69,13 @@ async function confirmar(frase) {
   if (motivo) parar(motivo);
 }
 
-/** Backup intacto, restaurado com sucesso e feito por esta candidata. */
-export function backupConferido(pasta) {
+/** Backup intacto, restaurado com sucesso e feito por esta candidata. Migrar,
+ * ensaiar e levantar Serviços usam só o de antes do lote: um backup da 40
+ * nunca serve para eles. */
+export function backupConferido(pasta, esquema = MIGRATIONS_ANTES) {
   const m = lerJson(path.join(pasta, "manifesto.json"));
   if (m.candidata !== CANDIDATA) parar("ERR_BACKUP_DE_OUTRA_CANDIDATA");
+  if (esquemaDoBackup(m.migrations, migrationsCompiladas()) !== esquema) parar(`ERR_BACKUP_NAO_E_DA_${esquema}`);
   if (sha256DoArquivo(path.join(pasta, "piloto.dump")) !== m.sha256) parar("ERR_SHA256_DIFERENTE_DO_MANIFESTO");
   const arquivo = path.join(pasta, "restauracao-conferida.json");
   const r = existsSync(arquivo) ? lerJson(arquivo) : null;
@@ -128,11 +131,12 @@ const comandos = {
     const destino = await origem(opcoes.alvo);
     const e = await lerEstado(destino);
     mostrarEstado(e);
-    if (e.nomes.length !== MIGRATIONS_ANTES) parar("ERR_BACKUP_ESPERAVA_28_MIGRATIONS");
+    if (esquemaDoBackup(e.nomes, migrationsCompiladas()) === null) parar("ERR_BACKUP_ESPERAVA_28_OU_40_MIGRATIONS");
     const pasta = path.join(OPS, `lote-permissoes-pdv-${simulado ? "simulado" : "piloto"}-${new Date().toISOString().replace(/\.\d+Z$/, "Z").replaceAll(":", "-")}`);
     mkdirSync(pasta, { recursive: true });
     const dump = path.join(pasta, "piloto.dump");
     const { em, versao, migrations, foto } = await despejar(destino, dump, pasta);
+    if (JSON.stringify(migrations) !== JSON.stringify(e.nomes)) parar("ERR_MIGRATIONS_MUDARAM_DURANTE_O_BACKUP");
     const sha256 = sha256DoArquivo(dump);
     gravarJson(path.join(pasta, "manifesto.json"), {
       lote: "permissoes-pdv",
@@ -159,12 +163,14 @@ const comandos = {
     const m = lerJson(path.join(pasta, "manifesto.json"));
     const dump = path.join(pasta, "piloto.dump");
     if (m.candidata !== CANDIDATA) parar("ERR_BACKUP_DE_OUTRA_CANDIDATA");
+    const esquema = esquemaDoBackup(m.migrations, migrationsCompiladas());
+    if (esquema === null) parar("ERR_BACKUP_ESPERAVA_28_OU_40_MIGRATIONS");
     const sha256 = sha256DoArquivo(dump);
     if (sha256 !== m.sha256) parar("ERR_SHA256_DIFERENTE_DO_MANIFESTO");
     const copia = path.join(pasta, "copia-local");
     if (existsSync(copia)) descartarServidor(copia);
     const servidor = await criarServidor(copia);
-    const d = await restaurar(servidor, dump, "copia28");
+    const d = await restaurar(servidor, dump, `copia${esquema}`);
     const r = await comLeitura(d, async (c) => ({ migrations: await nomesAplicados(c), foto: await fotografarEstrutura(c) }));
     const diferentes = [...new Set([...Object.keys(m.foto.tabelas), ...Object.keys(r.foto.tabelas)])].filter(
       (t) => JSON.stringify(m.foto.tabelas[t]) !== JSON.stringify(r.foto.tabelas[t]),
@@ -172,7 +178,7 @@ const comandos = {
     const ok =
       diferentes.length === 0 && JSON.stringify(m.migrations) === JSON.stringify(r.migrations) && JSON.stringify(m.foto.enums) === JSON.stringify(r.foto.enums);
     gravarJson(path.join(pasta, "restauracao-conferida.json"), { ok, sha256, em: new Date().toISOString(), tabelas: Object.keys(r.foto.tabelas).length, diferentes });
-    log(`RESTAURACAO: ${ok ? "igual ao backup" : "DIFERENTE"} | ${Object.keys(r.foto.tabelas).length} tabelas | diferentes: ${diferentes.join(",") || "nenhuma"}`);
+    log(`RESTAURACAO: ${ok ? "igual ao backup" : "DIFERENTE"} | ${r.migrations.length} migrations, ${Object.keys(r.foto.tabelas).length} tabelas | diferentes: ${diferentes.join(",") || "nenhuma"}`);
     if (!ok) parar("ERR_RESTAURACAO_DIFERENTE_DO_BACKUP");
     return { pasta: path.basename(pasta), ok };
   },
