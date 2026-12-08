@@ -11,7 +11,8 @@
 //   retorno   --alvo=A --ensaio=E         só leitura: ainda dá para voltar?
 //   descartar --pasta=P                   apaga a cópia local (não o backup)
 //
-// A = piloto (URL digitada sem eco) ou simulado:<servidor.json>.
+// `migrar` no piloto pede a frase de confirmação, digitada ou em --confirmo=.
+// A = piloto (URL digitada sem eco, ou de PILOTO_URL_MODULO) ou simulado:<servidor.json>.
 // Ambiente: PG_BIN (PostgreSQL 17), AGENDA_OPS_DIR e, no piloto,
 // PILOT_ENDPOINT_ID e PRODUCTION_ENDPOINT_ID.
 //
@@ -61,7 +62,9 @@ function pastaDe(nome, valor = opcoes[nome]) {
   return p;
 }
 
+/** A frase exata, digitada ou em `--confirmo=`. */
 async function confirmar(frase) {
+  if (opcoes.confirmo === frase) return;
   const motivo = conferirConfirmacao(await lerConfirmacao(`Digite exatamente "${frase}" e Enter: `), frase);
   if (motivo) parar(motivo);
 }
@@ -122,8 +125,6 @@ const comandos = {
   async backup() {
     const versaoDump = conferirFerramentas();
     const simulado = opcoes.alvo !== "piloto";
-    // Decisão do responsável: o backup real fica em casa.
-    if (!simulado) await confirmar("ESTOU NO COMPUTADOR DE CASA");
     const destino = await origem(opcoes.alvo);
     const e = await lerEstado(destino);
     mostrarEstado(e);

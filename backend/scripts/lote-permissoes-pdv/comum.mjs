@@ -8,7 +8,7 @@ import { createServer } from "node:net";
 import { homedir } from "node:os";
 import path from "node:path";
 import { rootCertificates } from "node:tls";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { lerOculto } from "../entrada-oculta.mjs";
 import {
   FORMATO_ENDPOINT_ID,
@@ -97,7 +97,16 @@ export function destinoLocal(arquivoDoServidor, banco) {
 
 export const urlLocal = (d) => `postgresql://${d.user}:${d.password}@localhost:${d.port}/${d.database}?sslmode=verify-full`;
 
-/** `piloto`: URL direta digitada sem eco, conferida contra os dois endpoints.
+/** URL do piloto sem eco: digitada ou, com `PILOTO_URL_MODULO`, entregue em
+ * memória por um módulo do operador fora do repositório (`urlDoPiloto()`). */
+async function lerUrlDoPiloto() {
+  const modulo = process.env.PILOTO_URL_MODULO;
+  if (!modulo) return lerOculto("URL DIRETA do piloto (não aparece ao colar) e Enter: ");
+  if (!existsSync(modulo) || !pastaForaDoRepositorio(path.dirname(modulo))) parar("ERR_PILOTO_URL_MODULO");
+  return (await (await import(pathToFileURL(modulo).href)).urlDoPiloto()).bruta;
+}
+
+/** `piloto`: a URL direta, conferida contra os dois endpoints.
  * `simulado:<servidor.json>`: um banco fictício local no lugar do piloto. */
 export async function origem(alvo) {
   if (alvo?.startsWith("simulado:")) return { ...destinoLocal(alvo.slice(9), "neondb"), simulado: true };
@@ -106,7 +115,7 @@ export async function origem(alvo) {
   const ids = { endpointPiloto: process.env.PILOT_ENDPOINT_ID ?? "", endpointProibido: process.env.PRODUCTION_ENDPOINT_ID ?? "" };
   if (!FORMATO_ENDPOINT_ID.test(ids.endpointPiloto) || !FORMATO_ENDPOINT_ID.test(ids.endpointProibido)) parar("ERR_ENDPOINTS_NAO_INFORMADOS");
   if (ids.endpointPiloto === ids.endpointProibido) parar("ERR_ENDPOINTS_IGUAIS");
-  return conferirDestino(await lerOculto("URL DIRETA do piloto (não aparece ao colar) e Enter: "), ids);
+  return conferirDestino(await lerUrlDoPiloto(), ids);
 }
 
 export async function comLeitura(destino, fn) {

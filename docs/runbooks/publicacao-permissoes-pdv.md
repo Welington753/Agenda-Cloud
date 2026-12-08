@@ -1,10 +1,10 @@
 # Publicação do lote "permissões individuais e PDV" (migrations 29 a 40, API e web)
 
-Roteiro para quem opera o piloto. Nenhuma credencial nem URL de banco aparece aqui: elas são digitadas na hora, sem eco.
+Roteiro para quem opera o piloto. Nenhuma credencial nem URL de banco aparece aqui: a URL é digitada sem eco ou lida em memória na hora.
 
 - **Candidata, fixa:** `96d2ef3d12e81d782092b3739587d7fa6d7374f6` (merge do #181), API e web. Commits posteriores da integração não entram. Se a candidata mudar, o ensaio recomeça.
 - **Par anterior:** `8f71335a59b062462b658cce810160b18fc82b80`, API e web. Estava no ar em 08/12/2026, conferido no Render.
-- **Banco do piloto:** 28 migrations pelo registro de 26/11/2026. Não foi consultado depois; a etapa 1 confere.
+- **Banco do piloto:** 28 migrations, conferido por leitura em 08/12/2026.
 - **Nunca:** `down`, backup antigo sobre o piloto, `migration:show` (ele escreve) ou API candidata antes da migration 40.
 - **Caixa:** a ativação fica desligada. A variável `CASH_CONTROL_ACTIVATION_ENABLED` **não pode existir** no serviço da API (seção 7).
 
@@ -41,16 +41,14 @@ As telas do PDV só aparecem onde o adicional Vendas está ligado. Equipe e conf
 
 Nenhuma dependência nem configuração do Render muda entre as duas versões.
 
-**O que impede publicar hoje**, e só isto:
+**O que falta para publicar** (as etapas 1 a 5 foram cumpridas em 08/12/2026; resultado na seção 8):
 
-1. Backup novo do piloto, com a restauração conferida (etapas 2 e 3).
-2. Ensaio aprovado sobre essa cópia (etapa 5).
-3. Levantamento dos gerentes afetados por Serviços nessa cópia e, se houver algum, o aviso ao dono (etapa 4).
-4. Conferência de que `CASH_CONTROL_ACTIVATION_ENABLED` não existe na API do Render (etapa 1).
+1. A autorização final do responsável para as etapas 6 a 8.
+2. Um backup com menos de 120 minutos na hora das migrations, com a restauração conferida (etapas 2 e 3 de novo). O ensaio aprovado continua valendo enquanto a candidata, o par anterior e as 28 migrations forem os mesmos.
 
-## 2. Preparar o computador de casa
+## 2. Preparar o computador
 
-O backup real e a cópia restaurada ficam no computador de casa. Precisa de Git, Node 24, Render CLI com login feito, os binários do PostgreSQL 17 para Windows (zip, sem instalar) e uns 10 GB livres.
+O responsável autorizou em 08/12/2026 fazer e guardar o backup real no computador do trabalho, no lugar da preferência anterior de fazer só em casa. Precisa de Git, Node 24, Render CLI com login feito, os binários do PostgreSQL 17 para Windows (zip, sem instalar) e uns 10 GB livres.
 
 No PowerShell, na pasta do repositório:
 
@@ -81,6 +79,7 @@ function Lote { node scripts/lote-permissoes-pdv/operar.mjs @args }
 ```
 
 - A branch do kit pode ter commits depois da candidata. Os comandos que fazem backup, ensaiam ou migram conferem que o código publicado é exatamente o dela e param se não for.
+- A URL do piloto é pedida sem eco. `PILOTO_URL_MODULO` pode apontar para um módulo do operador, fora do repositório, que a entrega em memória (`urlDoPiloto()`). A conferência dos endpoints é a mesma.
 - Backups e resultados ficam em `%USERPROFILE%\AgendaCloud-operacoes`, fora do repositório. `AGENDA_OPS_DIR` troca a pasta.
 - As portas 3600, 3601 e 3625 precisam estar livres no ensaio.
 
@@ -117,7 +116,7 @@ No painel do Render, em Environment do serviço da API, confira que `CASH_CONTRO
 Lote backup --alvo=piloto
 ```
 
-Pede a frase que confirma o computador de casa e depois a URL direta. Grava `piloto.dump` e `manifesto.json` (contagem e resumo de cada tabela, no mesmo instante do dump) numa pasta nova. Use essa pasta como `<pasta>` daqui em diante.
+Grava `piloto.dump` e `manifesto.json` (contagem e resumo de cada tabela, no mesmo instante do dump) numa pasta nova. Use essa pasta como `<pasta>` daqui em diante.
 
 ### Etapa 3. Restauração isolada
 
@@ -133,7 +132,7 @@ Cria um PostgreSQL 17 só em `127.0.0.1`, com TLS e senha aleatória, e restaura
 Lote servicos --pasta=<pasta>
 ```
 
-Lê só a cópia. Mostra estabelecimento, vínculo e o que cada gerente perde, sem nome nem e-mail. Na cópia de 26/11/2026 não havia nenhum gerente; pode haver agora.
+Lê só a cópia. Mostra estabelecimento, vínculo e o que cada gerente perde, sem nome nem e-mail. Na cópia de 08/12/2026: um gerente, já confirmado, e nenhum afetado.
 
 Para cada afetado, o dono escolhe **antes da publicação**:
 
@@ -178,7 +177,7 @@ Nada sai da máquina: e-mail vai para uma caixa local e o push fica sem chaves. 
 Lote migrar --alvo=piloto --pasta=<pasta> --ensaio=<pasta>
 ```
 
-- Exige backup com no máximo 120 minutos, restauração conferida e ensaio aprovado, e pede a frase `APLICAR 29 A 40 NO PILOTO`. Se o backup envelheceu, refaça as etapas 2 e 3 e use a pasta nova em `--pasta` e a do ensaio aprovado em `--ensaio`.
+- Exige backup com no máximo 120 minutos, restauração conferida e ensaio aprovado, e pede a frase `APLICAR 29 A 40 NO PILOTO`, digitada ou em `--confirmo=`. Se o backup envelheceu, refaça as etapas 2 e 3 e use a pasta nova em `--pasta` e a do ensaio aprovado em `--ensaio`.
 - Esperado: `MIGRATIONS: 40 de 40`, `DADOS: só mudou o que o lote declara` e `CONDICOES_DE_RETORNO: 21 em zero`.
 - `DIVERGENCIAS` pode ser só alguém usando o sistema durante a aplicação. Confira tabela por tabela antes de seguir.
 
@@ -297,6 +296,16 @@ Não faz parte desta publicação. Só quando o responsável encerrar a janela d
 
 ## 8. O que já foi provado e o que falta
 
+**Feito em 08/12/2026 com o backup real**, no computador do trabalho:
+
+- **Ambiente, por leitura:** API `dep-dc455f7lk1mc739lkrj0` e web `dep-dc4564sipgvc738lqeng` no ar em `8f71335`, Auto-Deploy desligado nos dois, PostgreSQL 17.12, 28 migrations na ordem da candidata. `CASH_CONTROL_ACTIVATION_ENABLED` não existe na API, e não há grupo de variáveis.
+- **Backup:** `lote-permissoes-pdv-piloto-2026-12-08T12-05-08Z`, 66 tabelas e 717 linhas, SHA-256 com início `745ac4992ac5ac97`. A restauração ficou igual em todas as tabelas.
+- **Serviços:** nenhum gerente afetado.
+- **Ensaio:** aprovado em todas as etapas, com os 6 vínculos do piloto. Mudaram só as áreas novas dos donos e os campos novos de cliente e produto.
+- **Depois:** a cópia restaurada foi apagada, os 32 backups anteriores continuam iguais e o piloto segue na 28.
+
+**Atenção à janela de retorno:** dois estabelecimentos têm o adicional Vendas ligado, e um deles não está marcado como teste. Os donos deles veem as telas novas do PDV assim que o web entrar no ar, e podem fechar o retorno usando uma função da seção 5.
+
 **Feito em 08/12/2026, só com dados fictícios** (PostgreSQL 17.12 descartável com TLS, dois estabelecimentos, 12 vínculos):
 
 - o ensaio da etapa 5 inteiro, aprovado;
@@ -304,6 +313,6 @@ Não faz parte desta publicação. Só quando o responsável encerrar a janela d
 - migração interrompida na 33 e retomada até a 40;
 - recusas: migrar sem restauração conferida, migrar sem ensaio aprovado, backup fora da 28 e retorno com um produto retirado do PDV.
 
-O ensaio fictício não substitui o real: os dados do piloto podem ter casos que o cenário não tem. O kit recusa um ensaio fictício para migrar o piloto.
+O kit recusa um ensaio fictício para migrar o piloto.
 
-**Falta, com o backup novo:** as etapas 1 a 5 no computador de casa; depois, com autorização, as etapas 6 a 9.
+**Falta:** com a autorização final, as etapas 2 e 3 de novo (backup da hora) e as etapas 6 a 9.
