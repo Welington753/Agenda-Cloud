@@ -26,8 +26,6 @@ export interface DadosDeConta {
   email: string;
   phone?: string;
   password: string;
-  /** Identificador fixo, para a API já subir conhecendo o estabelecimento. */
-  tenantId?: string;
 }
 
 /** Mesmo formato da resposta do antigo cadastro, para os testes existentes. */
@@ -81,7 +79,7 @@ export async function prepararConviteDeDono(db: Client, dados: DadosDeConta) {
   );
   const [{ id: criador }] = (await db.query("SELECT id FROM users WHERE email = $1", [CRIADOR_EMAIL])).rows;
   const [{ id: planId }] = (await db.query("SELECT id FROM plans WHERE code = 'equipe'")).rows;
-  const ids = { user: novoId(), tenant: dados.tenantId ?? novoId(), unit: novoId(), invite: novoId() };
+  const ids = { user: novoId(), tenant: novoId(), unit: novoId(), invite: novoId() };
   const slug = slugDe(dados.businessName);
   const token = randomBytes(32).toString("hex");
   await db.query("BEGIN");

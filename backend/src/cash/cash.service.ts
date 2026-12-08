@@ -56,7 +56,7 @@ import {
   canWithdrawCash,
   isCashOwner,
 } from './cash-access.js';
-import { activationReleased, caixaAbertoDe, controleDeCaixa } from './cash-control.js';
+import { ACTIVATION_RELEASED, caixaAbertoDe, controleDeCaixa } from './cash-control.js';
 import {
   diferencaDoFechamento,
   resumoDoCaixa,
@@ -632,7 +632,7 @@ export class CashService {
     );
     return {
       cashControl: await controleDeCaixa(manager, a.tenantId, false),
-      activationReleased: activationReleased(a.tenantId),
+      activationReleased: ACTIVATION_RELEASED,
       sessions,
       complete: linhas.length <= LIMITE_DA_LISTA_DE_CAIXAS,
       operators: equipe.map((e) => ({ membershipId: e.id, name: e.name })),

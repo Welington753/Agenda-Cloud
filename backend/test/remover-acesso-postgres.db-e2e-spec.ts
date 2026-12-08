@@ -17,7 +17,6 @@ import type { DataSource } from 'typeorm';
 import { AccountsAdminService } from '../src/accounts/accounts-admin.service.js';
 import { tentativasDeAutorizacao } from '../src/approvals/approval-attempts.js';
 import { CashActivationService } from '../src/cash/cash-activation.service.js';
-import { CASH_CONTROL_ACTIVATION_TENANTS_ENV } from '../src/cash/cash-control.js';
 import { CashService } from '../src/cash/cash.service.js';
 import { SaleDraftsService } from '../src/sales/sale-drafts.service.js';
 import type { CreateSaleDraftDto, UpdateSaleDraftDto } from '../src/sales/sales.dto.js';
@@ -43,7 +42,6 @@ describe.skipIf(!url)('remover o acesso com esperas ou histórico de caixa', () 
   let pomada: string;
   let contador = 0;
   const nossos: string[] = [];
-  const envAntes = process.env[CASH_CONTROL_ACTIVATION_TENANTS_ENV];
   const VENDE = ['VENDAS_REGISTRAR', 'VENDAS_DIGITAR'];
 
   async function criar(nome: string, granted: string[], approval: string[] = []): Promise<Pessoa & { senha: string }> {
@@ -128,7 +126,6 @@ describe.skipIf(!url)('remover o acesso com esperas ou histórico de caixa', () 
     vizinha = await v.loja('remover-vizinha');
     admin = await v.dados.conta('remover-admin', { platformRole: 'MASTER_OWNER' });
     pomada = await v.produto(est, 'Pomada', 500_000, { preco: 3_000 });
-    process.env[CASH_CONTROL_ACTIVATION_TENANTS_ENV] = est.tenantId;
     const ativacao = new CashActivationService(db);
     const previa = await ativacao.preview(est.dono.userId, est.tenantId);
     await ativacao.activate(est.dono.userId, est.dono.sessionId, est.tenantId, { requestKey: novaChave(), expectedVersion: previa.version, choices: [] });
@@ -137,8 +134,6 @@ describe.skipIf(!url)('remover o acesso com esperas ou histórico de caixa', () 
   beforeEach(() => tentativasDeAutorizacao.limpar());
 
   afterAll(async () => {
-    if (envAntes === undefined) delete process.env[CASH_CONTROL_ACTIVATION_TENANTS_ENV];
-    else process.env[CASH_CONTROL_ACTIVATION_TENANTS_ENV] = envAntes;
     tentativasDeAutorizacao.limpar();
     if (v && nossos.length) {
       await v.q(`DELETE FROM membership_permission_overrides WHERE membership_id = ANY($1::varchar[])`, [nossos]);

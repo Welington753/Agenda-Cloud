@@ -324,7 +324,10 @@ describe.skipIf(!url)('alcance real por vínculo contra PostgreSQL descartável 
       // regra do piloto que cada uma repete no LEGADO.
       for (const area of Object.keys(AREAS_NOVAS)) expect(['sim', 'nao']).toContain(valor(`sessao.nova.${area}`));
       const novas = Object.keys(AREAS_NOVAS).filter((area) => valor(`sessao.nova.${area}`) === 'sim');
-      const esperado = [...(valor('sessao') ?? '').split(',').filter(Boolean), ...novas].sort();
+      // A ativação do controle de caixa: o dono com o adicional Vendas.
+      const controle = valor('sessao.controle-de-caixa');
+      expect(['sim', 'nao']).toContain(controle);
+      const esperado = [...(valor('sessao') ?? '').split(',').filter(Boolean), ...novas, ...(controle === 'sim' ? ['CAIXA_CONTROLE'] : [])].sort();
       if (!real.ok || JSON.stringify(real.resumo) !== JSON.stringify(esperado)) {
         divergencias.push(`${c.nome}: ${JSON.stringify(real.ok ? real.resumo : real)} esperado ${JSON.stringify(esperado)}`);
       }

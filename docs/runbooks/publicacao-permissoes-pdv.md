@@ -287,7 +287,7 @@ O banco continua na 40. Para publicar de novo a mesma candidata, não há migrat
 
 ## 7. Liberação do caixa, depois e separada
 
-> **Não siga os passos 2 e 3 abaixo.** A variável geral libera todos os estabelecimentos em `96d2ef3` e nunca deve ser criada. A liberação é por estabelecimento: `liberacao-caixa-por-estabelecimento.md`.
+> **Não siga os passos 2 e 3 abaixo.** A variável geral nunca deve ser criada. A ativação passa a depender do adicional Vendas, sem variável: `liberacao-caixa-pelo-adicional.md`, com a publicação e as condições de retorno.
 
 Não faz parte desta publicação. Só quando o responsável encerrar a janela de retorno:
 

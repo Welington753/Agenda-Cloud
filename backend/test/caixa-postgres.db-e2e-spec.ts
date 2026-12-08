@@ -1,7 +1,8 @@
 // Caixas independentes (docs/plans/permissoes-individuais.md, seção 4; etapas 5
 // e 6) pelos serviços de verdade contra PostgreSQL descartável, com dados
 // fictícios e valores que se conferem à mão. Esperados escritos a partir do
-// plano.
+// plano. Quem pode ativar (o adicional Vendas) está em
+// caixa-adicional-postgres.db-e2e-spec.ts.
 //
 // O banco é dividido com os outros specs: no fim, os vínculos individuais
 // criados ou convertidos aqui voltam a LEGADO sem ajustes e deixam de ser
@@ -13,7 +14,6 @@ import { tentativasDeAutorizacao } from '../src/approvals/approval-attempts.js';
 import { sessionAreas } from '../src/auth/session-areas.js';
 import { hashPassword } from '../src/auth/password-hasher.js';
 import { CashActivationService } from '../src/cash/cash-activation.service.js';
-import { CASH_CONTROL_ACTIVATION_TENANTS_ENV } from '../src/cash/cash-control.js';
 import { CashService } from '../src/cash/cash.service.js';
 import { EstablishmentRole } from '../src/entities/enums/establishment-role.enum.js';
 import { PaymentsService } from '../src/payments/payments.service.js';
@@ -45,10 +45,6 @@ describe.skipIf(!url)('caixa pelos serviços reais', () => {
   let bruno: Pessoa;
   let caio: Pessoa;
   let leo: Pessoa;
-  const envAntes = process.env[CASH_CONTROL_ACTIVATION_TENANTS_ENV];
-  /** A variável geral das versões até 96d2ef3: ligada aqui de propósito. */
-  const GERAL = 'CASH_CONTROL_ACTIVATION_ENABLED';
-  const geralAntes = process.env[GERAL];
 
   async function criar(nome: string, senha: string, granted: string[], approval: string[] = []): Promise<Pessoa> {
     const r = await individual.create(est.dono.userId, est.dono.sessionId, est.tenantId, {
@@ -109,9 +105,6 @@ describe.skipIf(!url)('caixa pelos serviços reais', () => {
     agenda = new PaymentsService(db);
     est = await v.loja('caixa');
     vizinha = await v.loja('vizinha');
-    // Só `est` está liberado; a variável geral antiga fica ligada na suíte toda.
-    process.env[CASH_CONTROL_ACTIVATION_TENANTS_ENV] = est.tenantId;
-    process.env[GERAL] = 'true';
     await v.q(`INSERT INTO credentials (id, user_id, password_hash, algorithm) VALUES ($1, $2, $3, 'argon2id')`, [
       novoId(),
       est.dono.userId,
@@ -139,10 +132,6 @@ describe.skipIf(!url)('caixa pelos serviços reais', () => {
   beforeEach(() => tentativasDeAutorizacao.limpar());
 
   afterAll(async () => {
-    if (envAntes === undefined) delete process.env[CASH_CONTROL_ACTIVATION_TENANTS_ENV];
-    else process.env[CASH_CONTROL_ACTIVATION_TENANTS_ENV] = envAntes;
-    if (geralAntes === undefined) delete process.env[GERAL];
-    else process.env[GERAL] = geralAntes;
     tentativasDeAutorizacao.limpar();
     if (v && nossos.length) {
       await v.q(`DELETE FROM membership_permission_overrides WHERE membership_id = ANY($1::varchar[])`, [nossos]);
@@ -178,98 +167,6 @@ describe.skipIf(!url)('caixa pelos serviços reais', () => {
     const areas = await sessionAreas(db.manager, { id: est.dono.membershipId, tenantId: est.tenantId, role: EstablishmentRole.DONO });
     expect(areas).not.toContain('CAIXA_MEU');
     expect(areas).toContain('CAIXA_CONTROLE');
-  });
-
-  /** Tudo o que a ativação gravaria no estabelecimento. */
-  const gravado = async (tenantId: string) =>
-    (
-      await v.q(
-        `SELECT t.cash_control_enabled_at, t.cash_control_enabled_by_user_id, t.cash_control_request_key,
-                (SELECT json_agg(json_build_array(m.id, m.role, m.access_model, m.permissions_confirmed_at) ORDER BY m.id) FROM memberships m WHERE m.tenant_id = t.id) AS vinculos,
-                (SELECT json_agg(json_build_array(o.membership_id, o.permission, o.mode) ORDER BY o.membership_id, o.permission) FROM membership_permission_overrides o WHERE o.tenant_id = t.id) AS ajustes,
-                (SELECT count(*)::int FROM audit_logs l WHERE l.tenant_id = t.id) AS auditoria
-           FROM tenants t WHERE t.id = $1`,
-        [tenantId],
-      )
-    )[0];
-  async function exigirIndisponivel(loja: Estabelecimento) {
-    const antes = await gravado(loja.tenantId);
-    const previa = await ativacao.preview(loja.dono.userId, loja.tenantId);
-    expect(previa.activationReleased).toBe(false);
-    // Escolhas completas e versão certa: a recusa é só pela liberação.
-    const choices = previa.people.map((p) => ({ membershipId: p.membershipId, choice: 'SEM_CAIXA' as const }));
-    expect(
-      await codigoDe(ativacao.activate(loja.dono.userId, loja.dono.sessionId, loja.tenantId, { requestKey: novaChave(), expectedVersion: previa.version, choices })),
-    ).toBe('ATIVACAO_INDISPONIVEL');
-    expect(await ativacao.status(loja.dono.userId, loja.tenantId)).toMatchObject({ enabled: false, activationReleased: false });
-    const areas = await sessionAreas(db.manager, { id: loja.dono.membershipId, tenantId: loja.tenantId, role: EstablishmentRole.DONO });
-    expect(areas).not.toContain('CAIXA_CONTROLE');
-    expect(await gravado(loja.tenantId)).toEqual(antes);
-  }
-
-  it('lista ausente, vazia ou inválida não libera ninguém, mesmo com a variável geral antiga ligada', async () => {
-    try {
-      for (const valor of [undefined, '', '*', 'true', `${est.tenantId},*`]) {
-        if (valor === undefined) delete process.env[CASH_CONTROL_ACTIVATION_TENANTS_ENV];
-        else process.env[CASH_CONTROL_ACTIVATION_TENANTS_ENV] = valor;
-        await exigirIndisponivel(est);
-      }
-    } finally {
-      process.env[CASH_CONTROL_ACTIVATION_TENANTS_ENV] = est.tenantId;
-    }
-  });
-
-  it('a lista libera só o estabelecimento escolhido: o vizinho, com Vendas e a variável geral ligada, é recusado e nada é gravado', async () => {
-    expect(await ativacao.status(est.dono.userId, est.tenantId)).toMatchObject({ activationReleased: true, addonContracted: true });
-    expect(await ativacao.status(vizinha.dono.userId, vizinha.tenantId)).toMatchObject({ addonContracted: true });
-    await exigirIndisponivel(vizinha);
-    // O dono do vizinho também não ativa o escolhido.
-    expect(
-      await statusDe(ativacao.activate(vizinha.dono.userId, vizinha.dono.sessionId, est.tenantId, { requestKey: novaChave(), expectedVersion: 'x', choices: [] })),
-    ).toBe(404);
-  });
-
-  it('retirada da lista depois de ativar: o caixa aberto continua, outro abre, recebe, fecha e o dono desativa; só reativar é recusado', async () => {
-    const loja = await v.loja('retirada');
-    const gel = await v.produto(loja, 'Gel', 100_000, { preco: 1_500 });
-    const dono = loja.dono;
-    const doisLiberados = `${est.tenantId}, ${loja.tenantId}`;
-    const receberVenda = async () => {
-      const s = (await v.vender(loja, dono, [await v.item(gel, 1_000)])).sale;
-      return v.recebimentos.record(dono.userId, loja.tenantId, s.id, { requestKey: novaChave(), method: 'DINHEIRO' as never, receivedOn: hoje(), notes: null, tenderedCents: 2_000 });
-    };
-    const fechar = async () => {
-      const p = await caixa.closingPreview(dono.userId, loja.tenantId);
-      await caixa.closeOwn(dono.userId, loja.tenantId, { requestKey: novaChave(), expectedVersion: p.version, countedCents: p.summary.expectedCashCents, withoutCount: false, note: null });
-      return p.summary.expectedCashCents;
-    };
-    const ativar = async () => {
-      const previa = await ativacao.preview(dono.userId, loja.tenantId);
-      return ativacao.activate(dono.userId, dono.sessionId, loja.tenantId, { requestKey: novaChave(), expectedVersion: previa.version, choices: [] });
-    };
-    try {
-      process.env[CASH_CONTROL_ACTIVATION_TENANTS_ENV] = doisLiberados;
-      expect(await ativar()).toEqual({ created: true, enabled: true });
-      await caixa.open(dono.userId, loja.tenantId, { requestKey: novaChave(), openingCents: 1_000 });
-
-      delete process.env[CASH_CONTROL_ACTIVATION_TENANTS_ENV];
-      // O caixa que já estava aberto.
-      expect((await receberVenda()).payment).toHaveProperty('cashSession');
-      await caixa.movement(dono.userId, loja.tenantId, { requestKey: novaChave(), kind: 'SANGRIA', amountCents: 500, note: null });
-      expect(await fechar()).toBe(2_000);
-      // Um caixa novo.
-      await caixa.open(dono.userId, loja.tenantId, { requestKey: novaChave(), openingCents: 0 });
-      await receberVenda();
-      expect(await fechar()).toBe(1_500);
-      const areas = await sessionAreas(db.manager, { id: dono.membershipId, tenantId: loja.tenantId, role: EstablishmentRole.DONO });
-      expect(areas).toEqual(expect.arrayContaining(['CAIXA_ATIVO', 'CAIXA_MEU', 'CAIXAS_VER', 'CAIXA_CONTROLE']));
-      expect(await ativacao.status(dono.userId, loja.tenantId)).toMatchObject({ enabled: true, activationReleased: false });
-      expect(await ativacao.deactivate(dono.userId, dono.sessionId, loja.tenantId)).toEqual({ created: true, enabled: false });
-      await exigirIndisponivel(loja);
-    } finally {
-      process.env[CASH_CONTROL_ACTIVATION_TENANTS_ENV] = est.tenantId;
-      await v.q(`UPDATE tenants SET cash_control_enabled_at = NULL, cash_control_enabled_by_user_id = NULL, cash_control_request_key = NULL WHERE id = $1`, [loja.tenantId]);
-    }
   });
 
   it('ativação: lista quem recebe, recusa incompleta ou desatualizada e converte o modelo anterior', async () => {
