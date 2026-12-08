@@ -353,9 +353,9 @@ O #177 e o #178 não têm migration. As condições de retorno de cada etapa est
    - Disponível no PDV (#175), reenvio da espera (#176), tela "A receber" (#177) e recusa ao remover acesso (#178);
    - delegação das comissões de todos, consultar e configurar em separado (#180; `docs/plans/delegacoes-administrativas.md`, seção 4.1).
 2. **Também mesclada (#181):** delegação da Visão geral, com cada indicador só para quem já consulta os dados dele (`docs/plans/delegacoes-administrativas.md`, seção 4.3). Sem migration.
-3. **Pronto no código e bloqueado:**
+3. **Estava pronto e bloqueado, já publicado:**
    - ~~a publicação de todo o lote~~: feita em 08/12/2026 (`docs/runbooks/publicacao-permissoes-pdv.md`, seção 8);
-   - **a ativação do caixa para todos com Vendas:** no piloto, a API `3de1cdf` libera só o estabelecimento do teste inicial. A branch `feat/caixa-para-todo-pdv` troca a lista pelo adicional Vendas, sem migration. Próximo passo: merge e publicação só da API, com autorização (`docs/runbooks/liberacao-caixa-pelo-adicional.md`, seção 3).
+   - ~~a ativação do caixa para todos com Vendas~~: publicada em 08/12/2026, só na API, em `776aece` (#187; `docs/runbooks/liberacao-caixa-pelo-adicional.md`, seção 4).
 4. **Aprovado e ainda sem código:** delegação de gestão da equipe, com permissão própria e as travas da seção 7 do plano de permissões (escolha 2). Hoje só o dono tem (`NOT_YET_AVAILABLE` em `team/individual-team-access.ts`). Plano e decisões que faltam: `docs/plans/delegacoes-administrativas.md`. A delegação de configurações está aprovada em princípio, mas depende da decisão do grupo 6.
 5. **Adiado de comum acordo:**
    - pagamento parcial ou dividido, expiração automática de esperas, reserva de estoque, limite de valor na venda digitada e ordem manual de categorias (seção 5);

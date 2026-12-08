@@ -306,7 +306,7 @@ A exigência de caixa aberto não entra junto com a migração das permissões. 
 
 **Quem pode ativar (definição do responsável, 08/12/2026):** o dono de qualquer estabelecimento com o adicional Vendas, atual ou futuro. A ativação continua opcional, por estabelecimento, com senha e escolha para cada pessoa; nada é ativado sozinho. Ser administrador da plataforma não substitui o adicional nem o vínculo de dono. Um caixa já ativo continua operando e pode ser desativado sem o adicional (seção 4.7). A conferência é feita no servidor, com o estabelecimento travado (`cashControlContracted`), sem variável de ambiente. A lista `CASH_CONTROL_ACTIVATION_TENANTS` (#186) foi só do teste inicial. Publicação e retorno: `docs/runbooks/liberacao-caixa-pelo-adicional.md`.
 
-**Quando a ativação fica disponível:** com a publicação dessa regra. Até lá, vale a lista do teste inicial. A partir dela, qualquer dono com Vendas pode criar dados que impedem o retorno a `8f71335` (seção 6.2), e o responsável precisa aceitar isso antes de publicar.
+**Quando a ativação fica disponível:** desde 08/12/2026, com a API em `776aece`. O responsável aceitou que qualquer dono com Vendas possa criar dados que impedem o retorno a `8f71335` (seção 6.2). Esse retorno fechou no mesmo dia, com uma ativação que converteu um acesso da equipe.
 
 ### 4.2 Tabelas
 
