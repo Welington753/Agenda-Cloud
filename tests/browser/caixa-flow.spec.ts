@@ -3,11 +3,13 @@
 // layout do protótipo do PDV, docs/plans/pdv-balcao.md, seção 9). Contas e
 // dados fictícios.
 //
-// A ativação continua desligada pela plataforma nos ambientes reais. Esta
-// invocação liga a liberação só na API dela (CASH_CONTROL_ACTIVATION_ENABLED,
-// passo próprio no CI) e desativa o controle no fim, com todos os caixas
-// fechados.
+// A API desta invocação sobe com UM estabelecimento liberado
+// (CASH_CONTROL_ACTIVATION_TENANTS, um identificador ainda não usado no banco;
+// passo próprio no CI), que a fixture cria com esse identificador. O controle é
+// desativado no fim, com todos os caixas fechados.
 //
+// 0. Outro dono, com Vendas e fora da lista: sem a opção em Configurações, a
+//    tela pelo endereço direto só informa e a chamada direta é recusada.
 // 1. Sem o controle, Ana (vende e recebe) não vê Meu caixa e recebe como
 //    sempre, sem caixa.
 // 2. O dono ativa: escolhe para Ana "opera o próprio caixa" (fecha, entrada,
@@ -20,12 +22,14 @@
 // 4. O dono, em Caixas, vê o caixa fechado com a fotografia e as
 //    movimentações; desativa o controle.
 //
-// Invocação própria (`npm run test:browser:caixa`): 1 login.
+// Invocação própria (`npm run test:browser:caixa`): 2 aceites de convite e 1 login.
 import { devices, expect, test, type Browser, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { API_DE_TESTE, conectarBancoDeTeste, criarContaDeTeste } from "./support/contas-de-teste";
 
 const SENHA_DONO = "senha-do-dono-caixa-1";
+const SENHA_VIZINHO = "senha-do-vizinho-caixa-3";
+const LIBERADO = process.env.CASH_CONTROL_ACTIVATION_TENANTS ?? "";
 const SENHA_ANA = "senha-da-ana-caixa-2";
 const id = () => randomUUID().replaceAll("-", "").slice(0, 10);
 const chave = () => randomUUID().replaceAll("-", "");
@@ -61,6 +65,38 @@ async function confirmarSenhaSePedir(page: Page, senha: string) {
   }
 }
 
+/** Dono de outro estabelecimento, com o adicional Vendas e fora da lista. */
+async function vizinhoNaoAtiva(browser: Browser, marca: string, contratar: (tenantId: string) => Promise<void>) {
+  const contexto = await browser.newContext();
+  try {
+    const page = await contexto.newPage();
+    const { tenant } = await criarContaDeTeste(page.request, {
+      ownerName: "Vera Vizinha",
+      businessName: `${marca} Vizinha`,
+      email: `${marca}-vizinha@example.test`,
+      password: SENHA_VIZINHO,
+    });
+    await contratar(tenant.id);
+    await page.goto("/conta/configuracoes");
+    await expect(page.getByRole("heading", { name: "Configurações", level: 1 })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Recebimentos de atendimentos/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Controle de caixa/ })).toHaveCount(0);
+    await page.goto("/conta/configuracoes/caixa");
+    await expect(page.getByTestId("ativacao-indisponivel")).toBeVisible();
+    await expect(page.getByTestId("confirmar-ativacao")).toHaveCount(0);
+
+    const controle = `${API_DE_TESTE}/tenants/${tenant.id}/cash-control`;
+    expect((await page.request.post(`${API_DE_TESTE}/platform/reauth`, { data: { password: SENHA_VIZINHO } })).status()).toBe(204);
+    const { version } = (await (await page.request.get(`${controle}/activation-preview`)).json()) as { version: string };
+    const direta = await page.request.post(`${controle}/activate`, { data: { requestKey: chave(), expectedVersion: version, choices: [] } });
+    expect(direta.status()).toBe(409);
+    expect(((await direta.json()) as { code: string }).code).toBe("ATIVACAO_INDISPONIVEL");
+    expect((await (await page.request.get(controle)).json()) as object).toMatchObject({ enabled: false, activationReleased: false, addonContracted: true });
+  } finally {
+    await contexto.close();
+  }
+}
+
 async function celular(browser: Browser) {
   const contexto = await browser.newContext({ ...devices["Pixel 7"] });
   return { contexto, page: await contexto.newPage() };
@@ -68,6 +104,7 @@ async function celular(browser: Browser) {
 
 test("dono ativa o controle; funcionária abre, recebe com troco, faz sangria autorizada e fecha; dono confere em Caixas", async ({ page, browser }) => {
   test.setTimeout(240_000);
+  expect(LIBERADO, "defina CASH_CONTROL_ACTIVATION_TENANTS com um identificador novo (24 letras minúsculas e números)").toMatch(/^[a-z0-9]{24}$/);
   const marca = `cx-${id()}`;
   const loginAna = `ana@${marca}`;
   const db = await conectarBancoDeTeste();
@@ -79,16 +116,24 @@ test("dono ativa o controle; funcionária abre, recebe com troco, faz sangria au
       businessName: `${marca} Barbearia`,
       email: `${marca}-dono@example.test`,
       password: SENHA_DONO,
+      tenantId: LIBERADO,
     });
     const tenantId = dono.tenant.id;
     estabelecimento = tenantId;
-    for (const recurso of ["feat_estoque", "feat_vendas", "feat_pagamentos"]) {
-      await db.query(
-        `INSERT INTO tenant_feature_overrides (id, tenant_id, feature_id, enabled) VALUES ($1, $2, $3, true)
-         ON CONFLICT (tenant_id, feature_id) DO UPDATE SET enabled = true`,
-        [id(), tenantId, recurso],
-      );
-    }
+    const contratar = async (tenant: string) => {
+      for (const recurso of ["feat_estoque", "feat_vendas", "feat_pagamentos"]) {
+        await db.query(
+          `INSERT INTO tenant_feature_overrides (id, tenant_id, feature_id, enabled) VALUES ($1, $2, $3, true)
+           ON CONFLICT (tenant_id, feature_id) DO UPDATE SET enabled = true`,
+          [id(), tenant, recurso],
+        );
+      }
+    };
+    await contratar(tenantId);
+
+    // -------------------------------- 0. quem não está na lista não ativa
+    await vizinhoNaoAtiva(browser, marca, contratar);
+
     const base = `${API_DE_TESTE}/tenants/${tenantId}`;
     const categoria = await page.request.post(`${base}/stock/categories`, { data: { name: "Cabelo" } });
     expect(categoria.status(), await categoria.text()).toBe(200);
@@ -130,7 +175,8 @@ test("dono ativa o controle; funcionária abre, recebe com troco, faz sangria au
     expect(((await meuCaixaAntes.json()) as { cashControl: boolean }).cashControl).toBe(false);
 
     // -------------------------------- 2. o dono ativa o controle de caixa
-    await page.goto("/conta/configuracoes/caixa");
+    await page.goto("/conta/configuracoes");
+    await page.getByRole("link", { name: /Controle de caixa/ }).click();
     await expect(page.getByTestId("estado-do-controle")).toContainText("Desativado");
     const pessoa = page.getByTestId("pessoa-da-ativacao").filter({ hasText: "Ana Lima" });
     await expect(pessoa).toContainText("recebe vendas");

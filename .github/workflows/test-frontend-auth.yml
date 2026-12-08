@@ -562,10 +562,12 @@ jobs:
           PLAYWRIGHT_OUTPUT_DIR: test-results/autorizacao
         run: bash .github/scripts/playwright-na-imagem.sh npm run test:browser:autorizacao
 
-      # Invocação SEPARADA (1 login): caixas independentes (etapa 5). Só esta
-      # invocação libera a ativação do controle de caixa na API
-      # (CASH_CONTROL_ACTIVATION_ENABLED); nos ambientes reais ela continua
-      # desligada. O dono ativa, a funcionária abre o próprio caixa, recebe com
+      # Invocação SEPARADA (2 aceites de convite e 1 login): caixas
+      # independentes (etapa 5). Só esta invocação libera a ativação do
+      # controle de caixa, e só para um estabelecimento fictício
+      # (CASH_CONTROL_ACTIVATION_TENANTS). A variável geral antiga fica ligada
+      # de propósito: um segundo dono prova que ela não amplia a lista. O dono
+      # liberado ativa, a funcionária abre o próprio caixa, recebe com
       # troco, faz sangria autorizada e fecha com diferença; o dono confere em
       # Caixas e desativa no fim, com todos os caixas fechados.
       - name: Run real cash register flows (open, change, withdrawal, closing)
@@ -578,6 +580,7 @@ jobs:
           FRONTEND_URL: "http://localhost:3000"
           NEXT_PUBLIC_API_URL: "http://localhost:3001"
           NODE_EXTRA_CA_CERTS: /tmp/frontend-auth-e2e-certs/server.crt
+          CASH_CONTROL_ACTIVATION_TENANTS: "caixaliberadonavegador01"
           CASH_CONTROL_ACTIVATION_ENABLED: "true"
           CI: "true"
           PLAYWRIGHT_OUTPUT_DIR: test-results/caixa
