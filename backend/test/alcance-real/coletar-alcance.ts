@@ -16,7 +16,7 @@
 //
 // Este arquivo só importa o que existe igual em 8f71335 e no código atual,
 // para rodar nos dois.
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import type { DataSource } from 'typeorm';
 import { sessionAreas } from '../../src/auth/session-areas.js';
 import { AppointmentsService } from '../../src/appointments/appointments.service.js';
@@ -50,7 +50,7 @@ export interface OpcoesDaColeta {
 }
 
 export type Resposta =
-  | { ok: true; sha256: string; resumo: unknown }
+  | { ok: true; sha256: string; resumo: unknown; campos?: Record<string, string> }
   | { ok: false; status: number | null; code: string | null; erro: string };
 
 export interface VinculoColetado {
@@ -79,6 +79,26 @@ function estavel(valor: unknown): string {
 }
 
 const sha = (valor: unknown) => createHash('sha256').update(estavel(valor)).digest('hex');
+
+/** Um resumo por campo da resposta (`appointments[].priceCents`), para dizer
+ * QUAL campo mudou entre duas versões sem guardar o conteúdo. Só com
+ * `ALCANCE_SAL` (aleatório, o mesmo nas duas coletas e nunca gravado): sem o
+ * sal, o resumo de um telefone seria fácil de adivinhar. */
+function camposDe(valor: unknown, sal: string): Record<string, string> {
+  const folhas = new Map<string, string[]>();
+  const andar = (v: unknown, caminho: string) => {
+    if (Array.isArray(v)) {
+      folhas.set(`${caminho}[]#`, [...(folhas.get(`${caminho}[]#`) ?? []), String(v.length)]);
+      for (const x of v) andar(x, `${caminho}[]`);
+    } else if (v && typeof v === 'object' && !(v instanceof Date)) {
+      for (const [k, x] of Object.entries(v)) if (x !== undefined) andar(x, caminho ? `${caminho}.${k}` : k);
+    } else folhas.set(caminho, [...(folhas.get(caminho) ?? []), estavel(v)]);
+  };
+  andar(valor, '');
+  return Object.fromEntries(
+    [...folhas].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, createHmac('sha256', sal).update(v.join('|')).digest('hex').slice(0, 24)]),
+  );
+}
 
 /** Campos que só as permissões individuais acrescentaram à visão da Equipe. */
 const CAMPOS_INDIVIDUAIS_DO_ACESSO = ['accessModel', 'jobTitle', 'accessVersion', 'individualAccess', 'individualApproval'] as const;
@@ -109,7 +129,8 @@ async function responder(
 ): Promise<Resposta> {
   try {
     const r = await chamada();
-    return { ok: true, sha256: sha(paraHash(r)), resumo: resumir(r) };
+    const sal = process.env.ALCANCE_SAL;
+    return { ok: true, sha256: sha(paraHash(r)), resumo: resumir(r), ...(sal ? { campos: camposDe(paraHash(r), sal) } : {}) };
   } catch (error) {
     const e = error as { getStatus?: () => number; getResponse?: () => unknown; name?: string };
     const corpo = e.getResponse?.();

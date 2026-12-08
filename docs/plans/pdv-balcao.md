@@ -258,7 +258,9 @@ O protótipo é referência visual e de navegação. Segurança, permissões e p
 
 ## 10. Estado e retomada
 
-Atualizado em 07/12/2026, depois dos merges do #175 ao #178.
+Atualizado em 08/12/2026.
+
+**Publicação do lote (08/12/2026):** candidata fixa `96d2ef3` (merge do #181), par anterior `8f71335`, 12 migrations pendentes (29 a 40) e ativação do caixa desligada. Roteiro, condições de retorno somadas e o que falta: `docs/runbooks/publicacao-permissoes-pdv.md`. As etapas 1 a 5 foram cumpridas em 08/12/2026 com um backup real novo, no computador do trabalho (autorizado pelo responsável): restauração igual, nenhum gerente afetado por Serviços e ensaio aprovado. Nada foi publicado, e o piloto segue na 28. **Próximo passo:** a autorização final do responsável para o backup da hora, as migrations, a API e o web.
 
 **Aprovação do responsável (07/12/2026), nestas palavras:** "Testei as demonstrações de Disponível no PDV e A receber, e deu tudo certo." O registro é só esse. Os cenários dos testes automáticos não são atribuídos a ele, e a validação não incluiu o #178, que entrou pela revisão do código e pelos testes automáticos.
 
@@ -288,7 +290,7 @@ Atualizado em 07/12/2026, depois dos merges do #175 ao #178.
 | 39 | Disponível no PDV | #175 |
 | 40 | Pedidos de "Guardar em espera" | #176 |
 
-O #177 e o #178 não têm migration. As condições de retorno de cada etapa estão na seção 6 e nas seções 6.1 e 6.2 do plano de permissões, e se somam conforme a versão de destino. As delegações das comissões (#180) e da Visão geral (PR aberto) também não têm migration, mas cada uma acrescenta uma contagem: `docs/plans/delegacoes-administrativas.md`, seções 4.2 e 4.4.
+O #177 e o #178 não têm migration. As condições de retorno de cada etapa estão na seção 6 e nas seções 6.1 e 6.2 do plano de permissões, e se somam conforme a versão de destino. As delegações das comissões (#180) e da Visão geral (#181) também não têm migration, mas cada uma acrescenta uma contagem: `docs/plans/delegacoes-administrativas.md`, seções 4.2 e 4.4.
 
 **P5 mesclado:** palavras do responsável, em 07/12/2026: "Testei a demonstração da venda em espera e deu certo." O registro é só esse; os cenários dos testes automáticos abaixo não são atribuídos ao teste manual. O #174 entrou na integração como `7602281` (merge commit em 07/12/2026, branch `feat/venda-em-espera` preservada), no head `dca8163b870928a16f31d9ce8c757af5cdc9f38c`, com o CI verde nele: `test-frontend-auth` (run 47803962708) e `test-migration-lote6b2` (run 47803962705). Auto-Deploy desligado na API e no web, conferido no Render antes do merge. Nada publicado: o piloto segue no par `8f71335`, banco na 28.
 
@@ -350,9 +352,9 @@ O #177 e o #178 não têm migration. As condições de retorno de cada etapa est
    - Balcão, venda digitada e venda em espera (#172 a #174);
    - Disponível no PDV (#175), reenvio da espera (#176), tela "A receber" (#177) e recusa ao remover acesso (#178);
    - delegação das comissões de todos, consultar e configurar em separado (#180; `docs/plans/delegacoes-administrativas.md`, seção 4.1).
-2. **Implementado em PR aberto:** delegação da Visão geral, com cada indicador só para quem já consulta os dados dele (`docs/plans/delegacoes-administrativas.md`, seção 4.3). Sem migration.
+2. **Também mesclada (#181):** delegação da Visão geral, com cada indicador só para quem já consulta os dados dele (`docs/plans/delegacoes-administrativas.md`, seção 4.3). Sem migration.
 3. **Pronto no código e bloqueado:**
-   - **a publicação de todo o lote** (o piloto segue em `8f71335`, banco na 28), até existirem: backup novo do piloto e restauração numa cópia descartável, que dependem de autorização; nessa cópia, as migrations 29 em diante, o alcance real antes e depois e o par `8f71335` sobre o banco migrado (seção 5.5 do plano de permissões); o levantamento dos gerentes afetados pela correção de Serviços; e o roteiro, com a ordem migration, API e web e as condições de retorno de cada versão de destino (seções 6.1 e 6.2 do plano de permissões, 3.6 e 6 deste, e 4.2 do plano das delegações);
+   - **a publicação de todo o lote** (o piloto segue em `8f71335`, banco na 28), até a autorização final do responsável. Backup real, restauração, levantamento de Serviços e ensaio foram concluídos em 08/12/2026 (`docs/runbooks/publicacao-permissoes-pdv.md`, seção 8);
    - **a ativação do caixa**, mesmo depois de publicada: `CASH_CONTROL_ACTIVATION_ENABLED` ausente recusa com `ATIVACAO_INDISPONIVEL`. O responsável libera depois de encerrar a janela de retorno. Não há código a escrever para isso.
 4. **Aprovado e ainda sem código:** delegação de gestão da equipe, com permissão própria e as travas da seção 7 do plano de permissões (escolha 2). Hoje só o dono tem (`NOT_YET_AVAILABLE` em `team/individual-team-access.ts`). Plano e decisões que faltam: `docs/plans/delegacoes-administrativas.md`. A delegação de configurações está aprovada em princípio, mas depende da decisão do grupo 6.
 5. **Adiado de comum acordo:**
