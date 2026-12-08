@@ -9,7 +9,7 @@
 // estornar. A versão da prévia muda com qualquer alteração dessas pessoas.
 //
 // ATIVAR (só o dono, senha recente, adicional Vendas, liberação da
-// plataforma), numa transação:
+// plataforma para este estabelecimento), numa transação:
 // - trava o estabelecimento com FOR UPDATE (os recebimentos leem o controle
 //   com FOR SHARE; a equipe grava com o estabelecimento travado);
 // - repetição com a mesma chave devolve o estado gravado;
@@ -178,7 +178,7 @@ export class CashActivationService {
       enabled: !!t.enabled_at,
       enabledAt: t.enabled_at ? new Date(t.enabled_at).toISOString() : null,
       enabledBy: t.enabled_by ? { name: t.enabled_by } : null,
-      activationReleased: activationReleased(),
+      activationReleased: activationReleased(a.tenantId),
       addonContracted: await featureEnabled(manager, a.tenantId, FeatureKey.VENDAS),
       openSessions: abertos.map((s) => ({ id: s.id, number: s.number, operator: { name: s.name } })),
     };
@@ -189,7 +189,7 @@ export class CashActivationService {
     const manager = this.dataSource.manager;
     const a = await this.dono(manager, userId, tenantId);
     const { people, version } = await this.montarPrevia(manager, a, false);
-    return { activationReleased: activationReleased(), people, version };
+    return { activationReleased: activationReleased(a.tenantId), people, version };
   }
 
   private async montarPrevia(manager: EntityManager, a: AuthorizedTenant, travar: boolean) {
@@ -238,7 +238,7 @@ export class CashActivationService {
     return this.dataSource.transaction(async (tx) => {
       await requireRecentReauth(tx, sessionId, now);
       const a = await this.dono(tx, userId, tenantId);
-      if (!activationReleased()) {
+      if (!activationReleased(a.tenantId)) {
         throw conflito('ATIVACAO_INDISPONIVEL', 'A ativação do controle de caixa ainda não foi liberada para os estabelecimentos.');
       }
       if (!(await featureEnabled(tx, a.tenantId, FeatureKey.VENDAS))) {

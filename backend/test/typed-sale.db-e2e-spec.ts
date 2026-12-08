@@ -12,7 +12,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DataSource } from 'typeorm';
 import { sessionAreas } from '../src/auth/session-areas.js';
 import { CashActivationService } from '../src/cash/cash-activation.service.js';
-import { CASH_CONTROL_ACTIVATION_ENV } from '../src/cash/cash-control.js';
 import { CashService } from '../src/cash/cash.service.js';
 import { EstablishmentRole } from '../src/entities/enums/establishment-role.enum.js';
 import { IndividualAccessService } from '../src/team/individual-access.service.js';
@@ -40,7 +39,6 @@ describe.skipIf(!url)('venda digitada pelos serviços reais', () => {
   let rita: Pessoa;
   /** Recepcionista do modelo anterior com a linha VENDAS_DIGITAR gravada. */
   let leo: Pessoa;
-  const envAntes = process.env[CASH_CONTROL_ACTIVATION_ENV];
 
   async function criar(nome: string, granted: string[]): Promise<Pessoa> {
     const r = await individual.create(est.dono.userId, est.dono.sessionId, est.tenantId, {
@@ -95,8 +93,6 @@ describe.skipIf(!url)('venda digitada pelos serviços reais', () => {
   }, 180_000);
 
   afterAll(async () => {
-    if (envAntes === undefined) delete process.env[CASH_CONTROL_ACTIVATION_ENV];
-    else process.env[CASH_CONTROL_ACTIVATION_ENV] = envAntes;
     if (v && nossos.length) {
       await v.q(`DELETE FROM membership_permission_overrides WHERE membership_id = ANY($1::varchar[])`, [nossos]);
       await v.q(`UPDATE memberships SET access_model = 'LEGADO', role = 'RECEPCIONISTA', job_title = NULL WHERE id = ANY($1::varchar[])`, [nossos]);
@@ -291,7 +287,6 @@ describe.skipIf(!url)('venda digitada pelos serviços reais', () => {
   });
 
   it('caixa ativo: entra no caixa aberto de quem registra; dinheiro com entregue e troco; o resumo separa venda, dinheiro e atendimento', async () => {
-    process.env[CASH_CONTROL_ACTIVATION_ENV] = 'true';
     const loja = await v.loja('digitada-caixa');
     await v.q(
       `UPDATE tenants SET cash_control_enabled_at = now(), cash_control_enabled_by_user_id = $2, cash_control_request_key = $3 WHERE id = $1`,

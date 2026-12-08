@@ -632,7 +632,7 @@ export class CashService {
     );
     return {
       cashControl: await controleDeCaixa(manager, a.tenantId, false),
-      activationReleased: activationReleased(),
+      activationReleased: activationReleased(a.tenantId),
       sessions,
       complete: linhas.length <= LIMITE_DA_LISTA_DE_CAIXAS,
       operators: equipe.map((e) => ({ membershipId: e.id, name: e.name })),

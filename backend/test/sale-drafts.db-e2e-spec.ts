@@ -12,7 +12,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DataSource } from 'typeorm';
 import { CashActivationService } from '../src/cash/cash-activation.service.js';
-import { CASH_CONTROL_ACTIVATION_ENV } from '../src/cash/cash-control.js';
 import { CashService } from '../src/cash/cash.service.js';
 import { LIMITE_DA_LISTA_DE_ESPERAS, SaleDraftsService } from '../src/sales/sale-drafts.service.js';
 import type { CreateSaleDraftDto } from '../src/sales/sales.dto.js';
@@ -46,7 +45,6 @@ describe.skipIf(!url)('venda em espera pelos serviços reais', () => {
   let pomada: string;
   let shampoo: string;
   let cera: string;
-  const envAntes = process.env[CASH_CONTROL_ACTIVATION_ENV];
 
   async function criar(nome: string, granted: string[], approval: string[] = []): Promise<Pessoa> {
     const r = await individual.create(est.dono.userId, est.dono.sessionId, est.tenantId, {
@@ -124,8 +122,6 @@ describe.skipIf(!url)('venda em espera pelos serviços reais', () => {
   }, 180_000);
 
   afterAll(async () => {
-    if (envAntes === undefined) delete process.env[CASH_CONTROL_ACTIVATION_ENV];
-    else process.env[CASH_CONTROL_ACTIVATION_ENV] = envAntes;
     if (v && nossos.length) {
       await v.q(`DELETE FROM membership_permission_overrides WHERE membership_id = ANY($1::varchar[])`, [nossos]);
       await v.q(`UPDATE memberships SET access_model = 'LEGADO', role = 'RECEPCIONISTA', job_title = NULL WHERE id = ANY($1::varchar[])`, [nossos]);
@@ -421,7 +417,6 @@ describe.skipIf(!url)('venda em espera pelos serviços reais', () => {
   });
 
   it('com o controle de caixa ativo, guardar e descartar não tocam o caixa', async () => {
-    process.env[CASH_CONTROL_ACTIVATION_ENV] = 'true';
     const loja = await v.loja('espera-caixa');
     const gel = await v.produto(loja, 'Gel', 10_000, { preco: 1_500 });
     await v.q(

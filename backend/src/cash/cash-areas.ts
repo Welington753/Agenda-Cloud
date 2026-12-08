@@ -9,7 +9,7 @@
 //   da autorização pontual, `CAIXA_SANGRIA_COM_AUTORIZACAO`.
 // - `CAIXAS_VER`: "Caixas", só o dono, com o controle ativo ou com histórico.
 // - `CAIXA_CONTROLE`: a tela de ativação, só o dono, quando a plataforma
-//   liberou a ativação ou o controle já está ativo.
+//   liberou a ativação para este estabelecimento ou o controle já está ativo.
 import type { EntityManager } from 'typeorm';
 import type { AccessSubject } from '../common/access-evaluation.js';
 import { actionMode } from '../common/approval-access.js';
@@ -43,6 +43,6 @@ export async function cashAreas(
     if (actionMode(subject, overrides, 'CAIXA_SANGRIA', canWithdrawCash) === 'DIRETO') areas.push('CAIXA_SANGRIA');
   }
   if (dono && (estado?.ativo || estado?.historico)) areas.push('CAIXAS_VER');
-  if (dono && (estado?.ativo || activationReleased())) areas.push('CAIXA_CONTROLE');
+  if (dono && (estado?.ativo || activationReleased(tenantId))) areas.push('CAIXA_CONTROLE');
   return areas;
 }

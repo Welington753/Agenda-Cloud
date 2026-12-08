@@ -16,14 +16,24 @@ import type { EntityManager } from 'typeorm';
 import { linhasDe } from '../common/linhas-de.js';
 import { generateId } from '../entities/common/generate-id.js';
 
-/** Liberação da ativação pela plataforma (seção 4.1): desligada por padrão.
- * A ativação só aparece depois que o responsável encerrar a janela de retorno
- * da publicação do caixa; até lá nenhum dono cria dados que impeçam esse
- * retorno. Só um ambiente de demonstração local liga. */
-export const CASH_CONTROL_ACTIVATION_ENV = 'CASH_CONTROL_ACTIVATION_ENABLED';
+/** Liberação da ativação pela plataforma (seção 4.1), por estabelecimento: os
+ * identificadores (`tenants.id`) separados por vírgula. Só quem está na lista
+ * ativa; ausente, vazia ou com qualquer item fora do formato (slug, `*`,
+ * vírgula sobrando), a lista inteira não libera ninguém.
+ *
+ * É a ÚNICA fonte. A variável geral das versões até 96d2ef3
+ * (`CASH_CONTROL_ACTIVATION_ENABLED`) não é mais lida: nem amplia a lista nem
+ * libera todos quando a lista sai.
+ *
+ * Vale só para ATIVAR. Operar e desativar um caixa já ativo dependem de
+ * `tenants.cash_control_enabled_at`, nunca desta lista. */
+export const CASH_CONTROL_ACTIVATION_TENANTS_ENV = 'CASH_CONTROL_ACTIVATION_TENANTS';
 
-export function activationReleased(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env[CASH_CONTROL_ACTIVATION_ENV] === 'true';
+const FORMATO_DO_ID = /^[a-z0-9]{20,30}$/;
+
+export function activationReleased(tenantId: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const ids = (env[CASH_CONTROL_ACTIVATION_TENANTS_ENV] ?? '').split(',').map((id) => id.trim());
+  return ids.every((id) => FORMATO_DO_ID.test(id)) && ids.includes(tenantId);
 }
 
 export const caixaNaoAberto = () =>
