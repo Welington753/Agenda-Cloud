@@ -1,12 +1,13 @@
-// Retorno da API com a liberação do caixa por estabelecimento
-// (CASH_CONTROL_ACTIVATION_TENANTS), com as TRÊS versões reais no ar, uma de
-// cada vez, sobre o mesmo banco fictício de 40 migrations:
+// Retorno da API que libera o caixa pelo adicional Vendas, com as QUATRO
+// versões reais no ar, uma de cada vez, sobre o mesmo banco fictício de 40
+// migrations:
 //
-//   ATUAL_DIR=<worktree de 96d2ef3, compilada> ANTERIOR_DIR=<worktree de 8f71335, compilada> \
+//   PUBLICADA_DIR=<worktree de 3de1cdf> ATUAL_DIR=<worktree de 96d2ef3> ANTERIOR_DIR=<worktree de 8f71335> \
 //     node scripts/lote-permissoes-pdv/retorno-da-liberacao.mjs
 //
-// Dois retornos diferentes:
-// - para 96d2ef3, com o caixa ATIVO e um caixa aberto: opera, fecha e desativa;
+// As três compiladas. Dois retornos diferentes:
+// - para 3de1cdf e 96d2ef3, com o caixa ATIVO e caixas abertos: opera, fecha e
+//   desativa;
 // - para 8f71335, só com as 21 condições em zero: vale antes da primeira
 //   ativação e deixa de valer com ela.
 //
@@ -24,7 +25,7 @@ import { RAIZ, SQL_RETORNO, comLeitura, conferirCodigo, criarBanco, criarServido
 import { CANDIDATA, MIGRATIONS_DEPOIS } from "./lote.mjs";
 
 const LISTA = "CASH_CONTROL_ACTIVATION_TENANTS";
-const GERAL = "CASH_CONTROL_ACTIVATION_ENABLED";
+const PUBLICADA = "3de1cdf490a572e1ee67a68d8869a629bb382fdb";
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const chave = () => randomBytes(16).toString("hex");
 const hoje = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
@@ -83,7 +84,8 @@ function confere(texto, obtido, esperado = true) {
 const t = (d, p) => `/tenants/${d.tenantId}${p}`;
 const de = (d, quem) => sessao(d.contas[quem].token);
 const areasDe = async (d, quem) => (await de(d, quem).ok("GET", "/auth/me")).contexts.find((x) => x.tenantId === d.tenantId).areas;
-const liberado = async (d) => (await de(d, "dono").ok("GET", t(d, "/cash-control"))).activationReleased;
+/** O dono vê a opção em Configurações (só para quem ainda não ativou). */
+const oferece = async (...lojas) => Promise.all(lojas.map(async (d) => (await areasDe(d, "dono")).includes("CAIXA_CONTROLE")));
 
 async function ativar(d) {
   const dono = de(d, "dono");
@@ -98,7 +100,7 @@ async function ativar(d) {
 }
 
 /** Chamada direta, com a prévia em dia e todas as escolhas, e nada gravado. */
-async function recusaSemGravar(c, d, nome) {
+async function recusaSemGravar(c, d, nome, codigo) {
   const foto = async () =>
     (
       await c.query(
@@ -110,7 +112,7 @@ async function recusaSemGravar(c, d, nome) {
       )
     ).rows[0];
   const antes = await foto();
-  confere(`${nome}: chamada direta recusada`, await ativar(d), "ATIVACAO_INDISPONIVEL");
+  confere(`${nome}: chamada direta recusada`, await ativar(d), codigo);
   confere(`${nome}: nada gravado`, await foto(), antes);
 }
 
@@ -130,8 +132,8 @@ async function fechar(d, quem) {
 
 const abrirCaixa = (d, quem, openingCents) => de(d, quem).ok("POST", t(d, "/cash-sessions"), { requestKey: chave(), openingCents });
 
-/** O que o dono e o gerente leem do caixa, para comparar as versões. A
- * liberação é a única diferença esperada. */
+/** O que o dono e o gerente leem do caixa, para comparar as versões.
+ * `activationReleased` é a única diferença esperada. */
 async function leituras(d) {
   const dono = de(d, "dono");
   const lista = await dono.ok("GET", t(d, "/cash-sessions"));
@@ -147,9 +149,27 @@ async function leituras(d) {
   return JSON.parse(JSON.stringify(r, (k, v) => (k === "activationReleased" ? undefined : v)));
 }
 
+const compilada = (nome) => {
+  const dir = process.env[nome];
+  if (!dir || !existsSync(path.join(dir, "backend/dist/main.js"))) parar(`ERR_${nome}_SEM_BUILD`);
+  return dir;
+};
+
+/** Os adicionais do PDV, como a assinatura grava. */
+async function adicionalVendas(c, d, ligado) {
+  if (ligado) {
+    await c.query(
+      `INSERT INTO tenant_feature_overrides (id, tenant_id, feature_id, enabled) VALUES ($1, $2, 'feat_vendas', true)
+       ON CONFLICT (tenant_id, feature_id) DO UPDATE SET enabled = true`,
+      [chave().slice(0, 24), d.tenantId],
+    );
+  } else await c.query("DELETE FROM tenant_feature_overrides WHERE tenant_id = $1 AND feature_id = 'feat_vendas'", [d.tenantId]);
+}
+
 async function ensaiar() {
-  const atual = process.env.ATUAL_DIR;
-  if (!atual || !existsSync(path.join(atual, "backend/dist/main.js"))) parar("ERR_ATUAL_DIR_SEM_BUILD");
+  const publicada = compilada("PUBLICADA_DIR");
+  conferirCodigo(publicada, PUBLICADA, "PUBLICADA");
+  const atual = compilada("ATUAL_DIR");
   conferirCodigo(atual, CANDIDATA, "ATUAL");
   const anterior = pastaAnterior();
   if (!existsSync(path.join(RAIZ, "backend/dist/main.js"))) parar("ERR_API_NOVA_SEM_BUILD");
@@ -165,78 +185,86 @@ async function ensaiar() {
   const antes = await migrations();
   confere("banco fictício com 40 migrations", antes.length, MIGRATIONS_DEPOIS);
   const condicoes = async () => (await comLeitura(destino, async (c) => (await c.query(SQL_RETORNO)).rows)).filter((x) => x.total !== 0).map((x) => x.condicao);
+  const ativos = async () => (await comLeitura(destino, async (c) => (await c.query("SELECT count(*)::int AS n FROM tenants WHERE cash_control_enabled_at IS NOT NULL")).rows))[0].n;
   const c = await conectar(destino, { aplicacao: "retorno-da-liberacao", log: () => {} });
 
+  // Como no piloto: 3de1cdf com um só estabelecimento (A) na lista.
   await publicar("96d2ef3", atual, destino);
   const a = await criarEstabelecimento(c, atual);
   const b = await criarEstabelecimento(c, atual);
+  const semPdv = await criarEstabelecimento(c, atual);
+  await adicionalVendas(c, semPdv, false);
+  const lista = { [LISTA]: a.tenantId };
   const usar = async (...lojas) => {
     for (const d of lojas) await rotina(c, d);
     return true;
   };
-  confere("uso diário nos dois estabelecimentos", await usar(a, b));
+  await publicar("3de1cdf, só A na lista", publicada, destino, lista);
+  confere("uso diário em A e B", await usar(a, b));
+  confere("oferece só a A", await oferece(a, b, semPdv), [true, false, false]);
 
-  await publicar("API nova, só A na lista", RAIZ, destino, { [LISTA]: a.tenantId });
-  confere("uso diário nos dois estabelecimentos", await usar(a, b));
-  confere("A liberado, B não", [await liberado(a), await liberado(b)], [true, false]);
-  confere("21 condições em zero com a lista criada e ninguém ativo", await condicoes(), []);
+  await publicar("API nova, com a lista ainda criada", RAIZ, destino, lista);
+  confere("uso diário em A e B", await usar(a, b));
+  confere("oferece a A e B, que têm Vendas, e não a quem não tem", await oferece(a, b, semPdv), [true, true, false]);
+  confere("publicar não ativa ninguém", await ativos(), 0);
+  confere("21 condições em zero com a opção disponível e ninguém ativo", await condicoes(), []);
+  await recusaSemGravar(c, semPdv, "sem Vendas", "RECURSO_NAO_CONTRATADO");
 
-  await publicar("8f71335, antes da primeira ativação", anterior, destino, { [LISTA]: a.tenantId });
-  confere("uso diário nos dois estabelecimentos", await usar(a, b));
+  await publicar("RETORNO a 8f71335, antes da primeira ativação", anterior, destino, lista);
+  confere("uso diário em A e B", await usar(a, b));
   confere("21 condições continuam em zero", await condicoes(), []);
 
-  // A variável geral junto com a lista.
-  await publicar("API nova, A na lista e variável geral ligada", RAIZ, destino, { [LISTA]: a.tenantId, [GERAL]: "true" });
-  confere("a geral não amplia: A liberado, B não", [await liberado(a), await liberado(b)], [true, false]);
-  confere("B sem a área de ativação", (await areasDe(b, "dono")).includes("CAIXA_CONTROLE"), false);
-  await recusaSemGravar(c, b, "B");
-  await publicar("API nova, só a variável geral", RAIZ, destino, { [GERAL]: "true" });
-  confere("a geral sozinha não libera ninguém", [await liberado(a), await liberado(b)], [false, false]);
-  await recusaSemGravar(c, a, "A");
-  await publicar("96d2ef3, A na lista e variável geral ligada", atual, destino, { [LISTA]: a.tenantId, [GERAL]: "true" });
-  confere("RISCO CONFIRMADO: em 96d2ef3 a geral libera os dois, por isso ela nunca pode existir", [await liberado(a), await liberado(b)], [true, true]);
+  await publicar("API nova, sem nenhuma variável", RAIZ, destino);
+  confere("a mesma oferta sem a lista", await oferece(a, b, semPdv), [true, true, false]);
+  await adicionalVendas(c, semPdv, true);
+  confere("adicional concedido depois: oferece na hora", await oferece(semPdv), [true]);
+  confere("e continua desligado", await ativos(), 0);
+  await adicionalVendas(c, semPdv, false);
 
-  await publicar("API nova, só A na lista", RAIZ, destino, { [LISTA]: a.tenantId });
-  await renovarSenhaRecente(c, a);
-  await renovarSenhaRecente(c, b);
-  confere("A ativa", await ativar(a), "ATIVOU");
+  for (const d of [a, b, semPdv]) await renovarSenhaRecente(c, d);
+  confere("B, fora da lista antiga, ativa", await ativar(b), "ATIVOU");
+  confere("só B ficou ativo", await ativos(), 1);
   const comCaixa = await condicoes();
   confere("retorno a 8f71335 fechado pela ativação", ["acessos_individuais", "estabelecimentos_com_caixa_ativo", "permissoes_de_caixa"].every((x) => comCaixa.includes(x)));
   log(`      condições acima de zero: ${comCaixa.join(", ")}`);
-  await abrirCaixa(a, "gerente", 10_000);
-  confere("gerente recebe no caixa", (await venderEReceber(a, "gerente", 3000)).cashSession?.number, 1);
-  await abrirCaixa(a, "dono", 0);
-  const naNova = await leituras(a);
+  await abrirCaixa(b, "gerente", 10_000);
+  confere("gerente recebe no caixa", (await venderEReceber(b, "gerente", 3000)).cashSession?.number, 1);
+  await abrirCaixa(b, "dono", 0);
+  const naNova = await leituras(b);
 
-  await publicar("RETORNO a 96d2ef3 com o caixa ativo e dois caixas abertos", atual, destino, { [LISTA]: a.tenantId });
+  await publicar("RETORNO a 3de1cdf, só A na lista, com B ativo e dois caixas abertos", publicada, destino, lista);
   confere("mesmas migrations, sem desfazer nenhuma", await migrations(), antes);
-  confere("mesmas leituras da API nova: controle, caixas, detalhes, equipe e áreas", await leituras(a), naNova);
-  const recebido = await venderEReceber(a, "gerente", 5000);
-  confere("recebe no caixa que já estava aberto", recebido.cashSession?.number, 1);
-  await de(a, "gerente").ok("POST", t(a, "/cash-sessions/current/movements"), { requestKey: chave(), kind: "ENTRADA", amountCents: 1000, note: null });
-  await de(a, "gerente").ok("POST", t(a, "/cash-sessions/current/movements"), { requestKey: chave(), kind: "SANGRIA", amountCents: 2000, note: null });
-  confere("fecha com 100,00 + 25,00 + 25,00 + 10,00 - 20,00", await fechar(a, "gerente"), 14_000);
-  await abrirCaixa(a, "gerente", 500);
-  confere("abre outro caixa e recebe", (await venderEReceber(a, "gerente")).cashSession?.number, 3);
-  confere("B segue sem caixa, no uso diário", await usar(b));
-  confere("lista ignorada por 96d2ef3: ninguém liberado", [await liberado(a), await liberado(b)], [false, false]);
-  await recusaSemGravar(c, b, "B");
-  const na96 = await leituras(a);
+  confere("mesmas leituras da API nova: controle, caixas, detalhes, equipe e áreas", await leituras(b), naNova);
+  confere("recebe no caixa que já estava aberto", (await venderEReceber(b, "gerente", 5000)).cashSession?.number, 1);
+  await de(b, "gerente").ok("POST", t(b, "/cash-sessions/current/movements"), { requestKey: chave(), kind: "ENTRADA", amountCents: 1000, note: null });
+  await de(b, "gerente").ok("POST", t(b, "/cash-sessions/current/movements"), { requestKey: chave(), kind: "SANGRIA", amountCents: 2000, note: null });
+  confere("fecha com 100,00 + 25,00 + 25,00 + 10,00 - 20,00", await fechar(b, "gerente"), 14_000);
+  const na3d = await leituras(b);
 
-  await publicar("de volta à API nova, SEM a lista", RAIZ, destino);
-  confere("lê igual o que 96d2ef3 gravou", await leituras(a), na96);
-  confere("opera sem a liberação", (await venderEReceber(a, "gerente", 2500)).cashSession?.number, 3);
-  confere("fecha os dois caixas", [await fechar(a, "gerente"), await fechar(a, "dono")], [5500, 0]);
-  await renovarSenhaRecente(c, a);
-  confere("desativa sem a liberação", (await de(a, "dono").ok("POST", t(a, "/cash-control/deactivate"), {})).enabled, false);
-  await recusaSemGravar(c, a, "A, para reativar");
+  await publicar("RETORNO a 96d2ef3, com B ativo e um caixa aberto", atual, destino, lista);
+  confere("mesmas leituras de 3de1cdf", await leituras(b), na3d);
+  await abrirCaixa(b, "gerente", 500);
+  confere("abre outro caixa e recebe", (await venderEReceber(b, "gerente")).cashSession?.number, 3);
+  confere("A segue sem caixa, no uso diário", await usar(a));
+  confere("96d2ef3 não oferece a quem ainda não ativou", await oferece(a, semPdv), [false, false]);
+  await recusaSemGravar(c, a, "A em 96d2ef3", "ATIVACAO_INDISPONIVEL");
+  const na96 = await leituras(b);
 
-  await publicar("API nova, A na lista", RAIZ, destino, { [LISTA]: a.tenantId });
-  confere("A reativa", await ativar(a), "ATIVOU");
-  await publicar("RETORNO a 96d2ef3, para desativar por ela", atual, destino);
-  await renovarSenhaRecente(c, a);
-  confere("desativa", (await de(a, "dono").ok("POST", t(a, "/cash-control/deactivate"), {})).enabled, false);
-  confere("recebe sem caixa", (await venderEReceber(a, "gerente")).cashSession ?? null, null);
+  await publicar("de volta à API nova", RAIZ, destino);
+  confere("lê igual o que 96d2ef3 gravou", await leituras(b), na96);
+  await adicionalVendas(c, b, false);
+  confere("B perde o adicional com o caixa ativo: fecha os dois caixas", [await fechar(b, "gerente"), await fechar(b, "dono")], [3000, 0]);
+  await renovarSenhaRecente(c, b);
+  confere("e desativa", (await de(b, "dono").ok("POST", t(b, "/cash-control/deactivate"), {})).enabled, false);
+  await recusaSemGravar(c, b, "B sem o adicional, para reativar", "RECURSO_NAO_CONTRATADO");
+  await adicionalVendas(c, b, true);
+  confere("com o adicional de volta, reativa", await ativar(b), "ATIVOU");
+
+  await publicar("RETORNO a 3de1cdf, só A na lista, para desativar por ela", publicada, destino, lista);
+  await renovarSenhaRecente(c, b);
+  confere("desativa", (await de(b, "dono").ok("POST", t(b, "/cash-control/deactivate"), {})).enabled, false);
+  confere("recebe sem caixa", (await venderEReceber(b, "gerente")).cashSession ?? null, null);
+  await recusaSemGravar(c, b, "B em 3de1cdf, fora da lista", "ATIVACAO_INDISPONIVEL");
   const depois = await condicoes();
   confere("desativar não reabre o retorno a 8f71335", depois.includes("acessos_individuais") && depois.includes("caixas_e_movimentos"));
   log(`      condições acima de zero: ${depois.join(", ")}`);

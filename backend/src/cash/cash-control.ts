@@ -13,28 +13,27 @@
 // 4. o vínculo de quem autoriza, com FOR SHARE.
 import { ConflictException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
+import { featureEnabled } from '../commercial/commercial-gate.js';
 import { linhasDe } from '../common/linhas-de.js';
 import { generateId } from '../entities/common/generate-id.js';
+import { FeatureKey } from '../entities/enums/feature-key.enum.js';
 
-/** Liberação da ativação pela plataforma (seção 4.1), por estabelecimento: os
- * identificadores (`tenants.id`) separados por vírgula. Só quem está na lista
- * ativa; ausente, vazia ou com qualquer item fora do formato (slug, `*`,
- * vírgula sobrando), a lista inteira não libera ninguém.
- *
- * É a ÚNICA fonte. A variável geral das versões até 96d2ef3
- * (`CASH_CONTROL_ACTIVATION_ENABLED`) não é mais lida: nem amplia a lista nem
- * libera todos quando a lista sai.
+/** O adicional que dá direito a ATIVAR o controle de caixa (seção 4.1): Vendas,
+ * o do PDV. É a regra comercial inteira: vale para todo estabelecimento que o
+ * tenha, atual ou futuro, pelo plano ou pela assinatura, sem lista nem
+ * variável de ambiente. Ativar continua sendo escolha do dono.
  *
  * Vale só para ATIVAR. Operar e desativar um caixa já ativo dependem de
- * `tenants.cash_control_enabled_at`, nunca desta lista. */
-export const CASH_CONTROL_ACTIVATION_TENANTS_ENV = 'CASH_CONTROL_ACTIVATION_TENANTS';
+ * `tenants.cash_control_enabled_at`, nunca do adicional (seção 4.7). */
+export const CASH_CONTROL_FEATURE = FeatureKey.VENDAS;
 
-const FORMATO_DO_ID = /^[a-z0-9]{20,30}$/;
+export const cashControlContracted = (manager: EntityManager, tenantId: string): Promise<boolean> =>
+  featureEnabled(manager, tenantId, CASH_CONTROL_FEATURE);
 
-export function activationReleased(tenantId: string, env: NodeJS.ProcessEnv = process.env): boolean {
-  const ids = (env[CASH_CONTROL_ACTIVATION_TENANTS_ENV] ?? '').split(',').map((id) => id.trim());
-  return ids.every((id) => FORMATO_DO_ID.test(id)) && ids.includes(tenantId);
-}
+/** Campo do contrato com o web publicado (96d2ef3), que o exige e só mostra a
+ * ativação com ele verdadeiro. Não há mais liberação à parte: quem decide é
+ * `addonContracted`, e o web explica a falta do adicional. */
+export const ACTIVATION_RELEASED = true;
 
 export const caixaNaoAberto = () =>
   new ConflictException({

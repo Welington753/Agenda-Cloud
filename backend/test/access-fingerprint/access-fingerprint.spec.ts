@@ -124,7 +124,7 @@ describe('impressão geral: a referência congelada e o inventário', () => {
     const FORA: Readonly<Record<string, string>> = {
       'auth/tenant-access.ts': 'situação do estabelecimento (isTenantUsableForSession): sem mudança, testes com banco',
       'cash/cash-access.ts':
-        'caixa (etapa 5): só vale no modelo INDIVIDUAL com linhas CAIXA_* (que só se gravam com o controle de caixa ativo) e no dono, e só com o controle ativo no estabelecimento; o LEGADO nunca opera caixa e nenhuma área ou rota de hoje muda; prova em src/cash/cash-access.spec.ts e test/caixa-postgres.db-e2e-spec.ts',
+        'caixa (etapa 5): só vale no modelo INDIVIDUAL com linhas CAIXA_* (que só se gravam com o controle de caixa ativo) e no dono, e só com o controle ativo no estabelecimento; o LEGADO nunca opera caixa; a única área sem o controle ativo é a tela de ativação, do dono com o adicional Vendas, comparada em sessao.controle-de-caixa; prova em src/cash/cash-access.spec.ts e test/caixa-postgres.db-e2e-spec.ts e test/caixa-adicional-postgres.db-e2e-spec.ts',
       'common/approval-access.ts':
         'três níveis e autorização pontual (etapa 4): só muda algo no modelo INDIVIDUAL com linhas APPROVAL ou *_AUTORIZAR, que o LEGADO nunca tem; no caminho direto a decisão continua sendo a política da rota (actionMode devolve DIRETO exatamente quando ela permite); prova em src/common/approval-access.spec.ts e test/autorizacao-pontual-postgres.db-e2e-spec.ts',
       'dashboard/dashboard-access.ts':

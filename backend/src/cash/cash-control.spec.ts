@@ -1,44 +1,61 @@
-import { describe, expect, it } from 'vitest';
-import { generateId } from '../entities/common/generate-id.js';
-import { activationReleased } from './cash-control.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { EntityManager } from 'typeorm';
+import { accessSubject } from '../common/access-evaluation.js';
+import { cashAreas } from './cash-areas.js';
+import { cashControlContracted } from './cash-control.js';
 
-const A = 'aaaaaaaaaaaaaaaaaaaaaaa1';
-const B = 'bbbbbbbbbbbbbbbbbbbbbbb2';
-const GERAL = { CASH_CONTROL_ACTIVATION_ENABLED: 'true' };
-const lista = (valor: string) => ({ CASH_CONTROL_ACTIVATION_TENANTS: valor });
+const COM_VENDAS = new Set(['AGENDA', 'ESTOQUE', 'VENDAS']);
+const SEM_VENDAS = new Set(['AGENDA', 'ESTOQUE']);
+const TODAS_DO_CAIXA = ['CAIXA_ABRIR', 'CAIXA_FECHAR', 'CAIXA_ENTRADA', 'CAIXA_SANGRIA'].map((permission) => ({ permission, mode: 'GRANTED' }));
 
-describe('liberação da ativação do caixa por estabelecimento', () => {
-  it('libera só quem está na lista', () => {
-    expect(activationReleased(A, lista(A))).toBe(true);
-    expect(activationReleased(B, lista(A))).toBe(false);
-    for (const id of [A, B]) expect(activationReleased(id, lista(` ${A} , ${B} `))).toBe(true);
-    const gerado = generateId();
-    expect(activationReleased(gerado, lista(gerado))).toBe(true);
+async function areas(papel: string, modelo: string, ligados: ReadonlySet<string>, estado: { ativo?: boolean; historico?: boolean } = {}) {
+  const manager = { query: async () => [{ ativo: false, historico: false, aberto: false, ...estado }] } as unknown as EntityManager;
+  return cashAreas(manager, 't1', 'm1', accessSubject(papel as never, modelo), TODAS_DO_CAIXA as never, ligados);
+}
+
+describe('quem vê a ativação do controle de caixa', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('o dono com o adicional Vendas, sem nada ligado sozinho', async () => {
+    expect(await areas('DONO', 'LEGADO', COM_VENDAS)).toEqual(['CAIXA_CONTROLE']);
   });
 
-  it('ausente ou vazia não libera ninguém', () => {
-    for (const env of [{}, lista(''), lista('   '), lista(',')]) {
-      expect(activationReleased(A, env)).toBe(false);
-      expect(activationReleased('', env)).toBe(false);
+  it('sem o adicional, ninguém', async () => {
+    expect(await areas('DONO', 'LEGADO', SEM_VENDAS)).toEqual([]);
+  });
+
+  it('com o adicional, quem não é dono não vê, nem com todas as permissões de caixa', async () => {
+    for (const [papel, modelo] of [
+      ['GERENTE', 'LEGADO'],
+      ['GERENTE', 'INDIVIDUAL'],
+      ['RECEPCIONISTA', 'LEGADO'],
+      ['PROFISSIONAL', 'LEGADO'],
+    ]) {
+      expect(await areas(papel, modelo, COM_VENDAS), `${papel} ${modelo}`).toEqual([]);
     }
   });
 
-  it('inválida não libera ninguém, nem os identificadores certos da mesma lista', () => {
-    for (const ruim of ['*', 'true', 'all', 'barbearia-do-ze', A.toUpperCase(), `"${A}"`, A.slice(0, 12), `${A};${B}`, `${A} ${B}`]) {
-      expect(activationReleased(A, lista(ruim)), ruim).toBe(false);
-      expect(activationReleased(A, lista(`${A},${ruim}`)), `${A},${ruim}`).toBe(false);
-    }
-    expect(activationReleased(A, lista(`${A},`))).toBe(false);
+  it('já ativo, o dono mantém a operação e a tela de desativar sem o adicional', async () => {
+    expect(await areas('DONO', 'LEGADO', SEM_VENDAS, { ativo: true })).toEqual(await areas('DONO', 'LEGADO', COM_VENDAS, { ativo: true }));
+    expect(await areas('DONO', 'LEGADO', SEM_VENDAS, { ativo: true })).toEqual(expect.arrayContaining(['CAIXA_ATIVO', 'CAIXA_MEU', 'CAIXAS_VER', 'CAIXA_CONTROLE']));
   });
 
-  it('um pedaço do identificador não libera', () => {
-    expect(activationReleased(A, lista(A.slice(0, 22)))).toBe(false);
-    expect(activationReleased(A.slice(0, 22), lista(A))).toBe(false);
+  it('desativado e sem o adicional, fica só o histórico', async () => {
+    expect(await areas('DONO', 'LEGADO', SEM_VENDAS, { historico: true })).toEqual(['CAIXAS_VER']);
   });
 
-  it('a variável geral antiga não amplia a lista nem libera sem ela', () => {
-    expect(activationReleased(A, { ...GERAL, ...lista(A) })).toBe(true);
-    expect(activationReleased(B, { ...GERAL, ...lista(A) })).toBe(false);
-    for (const env of [GERAL, { ...GERAL, ...lista('') }, { ...GERAL, ...lista('*') }]) expect(activationReleased(A, env)).toBe(false);
+  it('as variáveis das versões anteriores não dão nem tiram', async () => {
+    vi.stubEnv('CASH_CONTROL_ACTIVATION_ENABLED', 'true');
+    vi.stubEnv('CASH_CONTROL_ACTIVATION_TENANTS', 't1');
+    expect(await areas('DONO', 'LEGADO', SEM_VENDAS)).toEqual([]);
+    vi.stubEnv('CASH_CONTROL_ACTIVATION_ENABLED', 'false');
+    vi.stubEnv('CASH_CONTROL_ACTIVATION_TENANTS', '');
+    expect(await areas('DONO', 'LEGADO', COM_VENDAS)).toEqual(['CAIXA_CONTROLE']);
+  });
+
+  it('a conferência da ativação pergunta pelo recurso VENDAS deste estabelecimento', async () => {
+    const query = vi.fn(async () => [{ enabled: true }]);
+    expect(await cashControlContracted({ query } as unknown as EntityManager, 't1')).toBe(true);
+    expect(query).toHaveBeenCalledWith(expect.any(String), ['t1', 'VENDAS']);
   });
 });

@@ -78,7 +78,7 @@ describe("ficha do cliente", () => {
 });
 
 describe("Controle de caixa em Configurações (etapa 5)", () => {
-  it("só aparece para o dono com a área CAIXA_CONTROLE (plataforma liberou ou controle ativo)", () => {
+  it("só aparece para o dono com a área CAIXA_CONTROLE (adicional Vendas ou controle ativo)", () => {
     expect(secoesDisponiveis(true).map((s) => s.href)).not.toContain("/conta/configuracoes/caixa");
     expect(secoesDisponiveis(true, ["CAIXA_CONTROLE"]).map((s) => s.rotulo)).toContain("Controle de caixa");
     expect(secoesDisponiveis(false, ["CAIXA_CONTROLE"]).map((s) => s.href)).not.toContain("/conta/configuracoes/caixa");
