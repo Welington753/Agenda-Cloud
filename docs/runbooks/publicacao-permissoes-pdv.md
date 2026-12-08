@@ -301,10 +301,10 @@ Não faz parte desta publicação. Só quando o responsável encerrar a janela d
 |---|---|---|
 | 12:36 | Versões reais | API e web em `8f71335`, 28 migrations, Auto-Deploy desligado, variável do caixa ausente |
 | 12:37 | Backup e restauração | `lote-permissoes-pdv-piloto-2026-12-08T12-37-01Z`, 66 tabelas e 717 linhas, SHA-256 com início `753dcad3c5341746`; restauração igual; nenhum gerente afetado por Serviços |
-| 12:37 a 12:39 | Migrations 29 a 40 | 40 de 40, só mudou o que o lote declara, 21 contagens em zero; com a API anterior no ar, `/health` e o agendamento público responderam 200 depois delas |
+| 12:37 a 12:39 | Migrations 29 a 40 | 40 de 40, só mudou o que o lote declara, 21 contagens em zero; com a API anterior no ar, `/health` respondeu 200 depois delas, e o agendamento público, 200 em três estabelecimentos e 404 em um |
 | 12:41 | API `dep-dcbvldcipgvc738f3q00` | No ar em `96d2ef3`; log com 40 de 40 migrations; `/health` 200 |
 | 12:45 | Web `dep-dcbvmcuc6qcc73d3oc00` | No ar em `96d2ef3` |
-| 12:46 | Conferência sem login | Páginas respondendo; agendamento público com perfis e horários iguais aos de antes da API nova, só por consulta; 21 contagens em zero e `RETORNO: PERMITIDO agora`; Auto-Deploy desligado e variável do caixa ausente |
+| 12:46 | Conferência sem login | Páginas respondendo; agendamento público com as mesmas respostas de antes da API nova, inclusive o 404, só por consulta (horários conferidos nos dois estabelecimentos com serviço e profissional); 21 contagens em zero e `RETORNO: PERMITIDO agora`; Auto-Deploy desligado e variável do caixa ausente |
 
 A cópia restaurada foi apagada. O dump e o manifesto ficaram, e os 33 backups anteriores continuam iguais.
 
