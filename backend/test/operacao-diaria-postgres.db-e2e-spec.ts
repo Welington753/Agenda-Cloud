@@ -314,15 +314,15 @@ describe.skipIf(!url)('operação diária contra PostgreSQL descartável', () =>
       expect(visao.today).toBe('2031-08-15');
       expect(visao.period).toEqual({ from: '2031-08-01', to: '2031-08-31' });
       // Só Ana: concluído e confirmado. Pendente e cancelado não contam.
-      expect(visao.todaySummary.expectedClients).toBe(1);
-      expect(visao.todaySummary.appointmentsByStatus).toMatchObject({ COMPLETED: 1, CONFIRMED: 1, PENDING: 1, CANCELED: 1 });
+      expect(visao.todaySummary!.expectedClients).toBe(1);
+      expect(visao.todaySummary!.appointmentsByStatus).toMatchObject({ COMPLETED: 1, CONFIRMED: 1, PENDING: 1, CANCELED: 1 });
       expect(visao.pendingRequests).toBe(2);
-      expect(visao.upcoming.map((a) => [a.localDate, a.localStart, a.status])).toEqual([
+      expect(visao.upcoming!.map((a) => [a.localDate, a.localStart, a.status])).toEqual([
         ['2031-08-15', '13:00', 'CONFIRMED'],
         ['2031-08-15', '14:00', 'PENDING'],
         ['2031-08-20', '10:00', 'PENDING'],
       ]);
-      expect(visao.upcoming.at(-1)?.id).toBe(pedidoFuturo);
+      expect(visao.upcoming!.at(-1)?.id).toBe(pedidoFuturo);
     });
   });
 });

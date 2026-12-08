@@ -116,6 +116,21 @@ describe("gerente: só as áreas que o servidor liberou", () => {
   });
 });
 
+describe("Visão geral delegada", () => {
+  const g = (areas: string[]) => ({ role: "GERENTE" as const, areas });
+  it("abre só com VISAO_GERAL; sem ela, vai para o começo da pessoa", () => {
+    expect(redirecionamentoDoPerfil("gerente", "/conta/visao-geral", g(["VISAO_GERAL"]))).toBeNull();
+    expect(redirecionamentoDoPerfil("gerente", "/conta/visao-geral", g(["AGENDA_VER", "RECEBIMENTOS_VER"]))).toBe("/conta/agendamentos");
+    expect(redirecionamentoDoPerfil("funcionario", "/conta/visao-geral")).toBe("/conta/minha-agenda");
+    expect(redirecionamentoDoPerfil("gerente", "/conta/agendamentos", g(["VISAO_GERAL"]))).toBe("/conta/visao-geral");
+  });
+
+  it("não muda onde a pessoa já começava", () => {
+    expect(inicioDoPerfil("gerente", g(["VISAO_GERAL", "ESTOQUE_VER"]))).toBe(inicioDoPerfil("gerente", g(["ESTOQUE_VER"])));
+    expect(inicioDoPerfil("gerente", g(["VISAO_GERAL"]))).toBe("/conta/visao-geral");
+  });
+});
+
 describe("comissões de todos: acesso pelo endereço", () => {
   it("abre só com COMISSOES_VER; quem vê as próprias ou já perdeu a consulta vai para o começo dele", () => {
     const g = (areas: string[]) => ({ role: "GERENTE" as const, areas });

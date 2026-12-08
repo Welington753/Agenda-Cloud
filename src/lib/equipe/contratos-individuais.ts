@@ -17,6 +17,8 @@ export type PermissaoIndividual =
   | "VENDAS_ESPERA_OUTRAS"
   // Comissões de todos: consultar e configurar, em separado; só individual.
   | `COMISSOES_${"VISUALIZAR" | "GERENCIAR"}`
+  // Abrir a Visão geral, só com o que a pessoa já consulta; só individual.
+  | "DASHBOARD_VISUALIZAR"
   // O próprio caixa: só vem no catálogo com o controle de caixa ativo.
   | `CAIXA_${"ABRIR" | "FECHAR" | "ENTRADA" | "SANGRIA"}`
   | `${AcaoComAutorizacao}_AUTORIZAR`;

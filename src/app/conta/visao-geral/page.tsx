@@ -1,7 +1,7 @@
 "use client";
 
-// Início do dono: o que importa para o dia e para o período, com dados reais
-// do estabelecimento ativo.
+// Visão geral: o que importa para o dia e para o período, com dados reais do
+// estabelecimento ativo. Abre para o dono e para quem ele liberou.
 //
 // DE ONDE VÊM OS NÚMEROS: todos de GET /tenants/:id/dashboard, contados no
 // SERVIDOR sobre o período inteiro (nunca sobre uma página de lista), no fuso
@@ -11,6 +11,10 @@
 // QUANDO NÃO HÁ NÚMERO: carregando, falha de comunicação ou sem permissão —
 // cada um com o seu estado. Zero só aparece quando o servidor respondeu zero.
 //
+// RECORTE: o servidor manda só o que a pessoa já pode consultar; a parte que
+// vem `null` não é desenhada, e o fim da página diz o que ficou de fora. Os
+// botões e atalhos seguem as áreas da sessão.
+//
 // Dinheiro: só os recebimentos registrados à mão (Recebimentos), contados
 // pelo servidor. Preço de reserva nunca vira dinheiro recebido.
 import { useEffect, useState } from "react";
@@ -19,21 +23,25 @@ import { CalendarDays, CalendarPlus, ShieldAlert, Store } from "lucide-react";
 import { useRealAuth } from "@/lib/auth/real-auth-context";
 import { encontrarContextoPorTenantId } from "@/lib/auth/real-session-state";
 import { rotuloDaData } from "@/lib/profissionais/agendamentos";
-import { temIndicadores, type FalhaPainel } from "@/lib/api/dashboard-api";
+import type { FalhaPainel } from "@/lib/api/dashboard-api";
 import {
   erroDoPeriodo,
+  faltasDoPainel,
   periodoDaEscolha,
   rotuloDoPeriodo,
   type EscolhaDePeriodo,
   type PeriodoLocal,
 } from "@/lib/conta/inicio";
+import { perfilDoPapel, temArea } from "@/lib/conta/papel";
 import { usePainel } from "@/lib/conta/use-painel";
 import { ROTA_AGENDA } from "@/lib/conta/rotas";
 import { PaginaConta } from "@/components/conta/pagina-conta";
 import { AvisoSolicitacoes } from "@/components/conta/aviso-solicitacoes";
 import { Botao, LinkBotao } from "@/components/ui/button";
 import { Cartao, CartaoCorpo } from "@/components/ui/card";
-import { Carregando, ComoCalculamos, Financeiro, Hoje, Periodo, Plano, Proximos } from "./blocos";
+import { ForaDoAcesso, SemResumoDoPeriodo } from "./avisos-do-recorte";
+import { Carregando, Financeiro, Hoje, Periodo, Plano, Proximos } from "./blocos";
+import { ComoCalculamos } from "./como-calculamos";
 import { IndicadoresNaoContratados } from "./indicadores-nao-contratados";
 
 const ESCOLHAS: { valor: EscolhaDePeriodo; rotulo: string }[] = [
@@ -112,6 +120,8 @@ export default function InicioPage() {
     );
   }
 
+  const ehDono = perfilDoPapel(contexto.role) === "dono";
+  const faltas = painel ? faltasDoPainel(painel) : null;
   const erroPersonalizado = escolha === "personalizado" ? erroDoPeriodo(rascunho) : null;
 
   return (
@@ -128,18 +138,22 @@ export default function InicioPage() {
       }
       acoes={
         <>
-          <LinkBotao href={ROTA_AGENDA} variante="secundaria" data-testid="atalho-agenda">
-            <CalendarDays size={16} aria-hidden="true" />
-            Abrir agenda
-          </LinkBotao>
-          <LinkBotao href={`${ROTA_AGENDA}?novo=1`} data-testid="atalho-novo-agendamento">
-            <CalendarPlus size={16} aria-hidden="true" />
-            Novo agendamento
-          </LinkBotao>
+          {(ehDono || temArea(contexto, "AGENDA_VER")) && (
+            <LinkBotao href={ROTA_AGENDA} variante="secundaria" data-testid="atalho-agenda">
+              <CalendarDays size={16} aria-hidden="true" />
+              Abrir agenda
+            </LinkBotao>
+          )}
+          {(ehDono || temArea(contexto, "AGENDA_CRIAR")) && (
+            <LinkBotao href={`${ROTA_AGENDA}?novo=1`} data-testid="atalho-novo-agendamento">
+              <CalendarPlus size={16} aria-hidden="true" />
+              Novo agendamento
+            </LinkBotao>
+          )}
         </>
       }
     >
-      <AvisoSolicitacoes tenantId={contexto.tenantId} />
+      <AvisoSolicitacoes tenantId={contexto.tenantId} comLinkPublico={ehDono} />
 
       {estado.status === "falha" &&
         (estado.falha.tipo === "sem_permissao" || estado.falha.tipo === "sem_acesso" ? (
@@ -147,8 +161,9 @@ export default function InicioPage() {
             <CartaoCorpo className="flex items-start gap-3">
               <ShieldAlert size={20} className="mt-0.5 shrink-0 text-ink-soft" aria-hidden="true" />
               <p role="alert" className="text-sm text-ink">
-                Você não tem permissão para ver a agenda deste estabelecimento, então os indicadores não
-                podem ser mostrados.
+                {ehDono
+                  ? "Você não tem permissão para ver a agenda deste estabelecimento, então os indicadores não podem ser mostrados."
+                  : "Você não tem permissão para ver a Visão geral deste estabelecimento."}
               </p>
             </CartaoCorpo>
           </Cartao>
@@ -167,13 +182,13 @@ export default function InicioPage() {
 
       {!painel && estado.status === "carregando" && <Carregando />}
 
-      {painel && (
+      {painel && faltas && (
         <div className="space-y-8" aria-busy={estado.status === "carregando"}>
           <Hoje painel={painel} aoAtualizar={recarregar} atualizando={estado.status === "carregando"} />
 
-          {!temIndicadores(painel) ? (
-            <IndicadoresNaoContratados nomeDoAdicional={painel.indicators?.addonName} />
-          ) : (
+          {faltas.semPeriodo &&
+            (ehDono ? <IndicadoresNaoContratados nomeDoAdicional={painel.indicators?.addonName} /> : <SemResumoDoPeriodo />)}
+          {(painel.periodSummary || painel.finance) && (
           <section aria-labelledby="titulo-periodo" className="space-y-3">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div>
@@ -244,16 +259,18 @@ export default function InicioPage() {
               </form>
             )}
 
-            <Periodo painel={painel} />
-            <Financeiro painel={painel} />
+            {painel.periodSummary && <Periodo resumo={painel.periodSummary} />}
+            {painel.finance && <Financeiro finance={painel.finance} period={painel.period} />}
           </section>
           )}
 
-          <Proximos painel={painel} />
+          {painel.upcoming && <Proximos proximos={painel.upcoming} hoje={painel.today} />}
 
-          <Plano painel={painel} />
+          {painel.plan && <Plano plan={painel.plan} />}
 
-          <ComoCalculamos />
+          <ForaDoAcesso partes={faltas.foraDoAcesso} />
+
+          <ComoCalculamos painel={painel} />
         </div>
       )}
     </PaginaConta>

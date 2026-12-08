@@ -10,10 +10,11 @@
 // 4, a autorização pontual: as quatro ações com três níveis
 // (common/approval-access.ts) aceitam "somente com autorização" (`APPROVAL`)
 // e os quatro `*_AUTORIZAR` são concessões. Ficam de fora, e por isso nunca
-// entram por esta tela: a gestão da equipe, a Visão geral e as configurações
-// (escolha 2, delegação ainda não feita; as comissões de todos já entram, em
-// docs/plans/delegacoes-administrativas.md, etapa A), unificar clientes (só do dono) e `ESTOQUE_GERENCIAR` (no modelo novo valem
-// os quatro códigos de estoque).
+// entram por esta tela: a gestão da equipe e as configurações (escolha 2,
+// delegação ainda não feita; as comissões de todos e a Visão geral já entram,
+// em docs/plans/delegacoes-administrativas.md, etapas A e B), unificar clientes
+// (só do dono) e `ESTOQUE_GERENCIAR` (no modelo novo valem os quatro códigos
+// de estoque).
 //
 // TRÊS NÍVEIS (seção 2.4): cada ação com três níveis fica bloqueada (sem
 // linha), "somente com autorização" (linha `APPROVAL`, com as dependências
@@ -57,6 +58,7 @@ import {
 import type { PermissionOverrideLike } from '../common/tenant-authorization.js';
 import { canManageAppointmentStatus, canViewAppointments } from '../appointments/appointment-access.js';
 import { canManageCommissionRules, canViewCommissions } from '../commissions/commission-access.js';
+import { canViewDashboard } from '../dashboard/dashboard-access.js';
 import { canOperateStock } from '../stock/stock-access.js';
 import { canHandleOthersSaleDrafts, canReceiveOthersSales, canTypeSales } from '../sales/sales-access.js';
 import {
@@ -90,12 +92,13 @@ export function isOfferedPermission(valor: string): valor is OfferedPermission {
   return (INDIVIDUAL_OFFER as readonly string[]).includes(valor);
 }
 
-export type IndividualArea = 'AGENDA_PROPRIA' | ManagerArea | 'COMISSOES' | 'CAIXA';
+export type IndividualArea = 'AGENDA_PROPRIA' | ManagerArea | 'COMISSOES' | 'VISAO_GERAL' | 'CAIXA';
 
 export const INDIVIDUAL_AREA_LABELS: Readonly<Record<IndividualArea, string>> = {
   AGENDA_PROPRIA: 'Própria agenda',
   ...MANAGER_AREA_LABELS,
   COMISSOES: 'Comissões',
+  VISAO_GERAL: 'Visão geral',
   CAIXA: 'Caixa',
 };
 
@@ -150,6 +153,11 @@ const META_DO_MODELO_NOVO: Readonly<Partial<Record<IndividualGrant, Omit<Meta, '
     label: 'Configurar comissões',
     detail:
       'Define quem recebe comissão, a regra geral e as exceções por serviço, uma a uma ou para vários profissionais. Vale para as próximas conclusões: não altera comissões já apuradas.',
+  },
+  DASHBOARD_VISUALIZAR: {
+    label: 'Ver a Visão geral',
+    detail:
+      'Abre a Visão geral só com o que esta pessoa já pode consultar: atendimentos, com a agenda; solicitações, com as solicitações; valores recebidos, com os recebimentos. Não libera nenhuma dessas áreas. Plano e vagas continuam só do dono.',
   },
   ESTOQUE_PRODUTOS: {
     label: 'Cadastrar produtos e categorias',
@@ -269,6 +277,7 @@ export function individualMeta(p: OfferedPermission): Meta {
 
 function areaDe(p: IndividualGrant): IndividualArea {
   if (p.startsWith('COMISSOES_')) return 'COMISSOES';
+  if (p === 'DASHBOARD_VISUALIZAR') return 'VISAO_GERAL';
   return p.startsWith('ESTOQUE_') ? 'ESTOQUE' : 'VENDAS';
 }
 
@@ -323,6 +332,7 @@ function politicaDoDono(p: OfferedPermission): PoliticaDoDono {
   if (p === OWN_AGENDA_PERMISSION) return canViewAppointments;
   if (p === 'COMISSOES_PROPRIAS_VISUALIZAR' || p === 'COMISSOES_VISUALIZAR') return canViewCommissions;
   if (p === 'COMISSOES_GERENCIAR') return canManageCommissionRules;
+  if (p === 'DASHBOARD_VISUALIZAR') return canViewDashboard;
   if (isStaffPermission(p)) return canManageAppointmentStatus;
   if (p === 'VENDAS_RECEBER_OUTRAS') return canReceiveOthersSales;
   if (p === 'VENDAS_DIGITAR') return canTypeSales;
@@ -387,7 +397,7 @@ export const NOT_YET_AVAILABLE: readonly { key: string; label: string; reason: s
   },
   {
     key: 'ADMINISTRACAO',
-    label: 'Visão geral, configurações, agendamento online e avisos',
+    label: 'Configurações, agendamento online e avisos',
     reason: 'Continuam só do dono nesta versão.',
   },
   { key: 'UNIFICAR_CLIENTES', label: 'Unificar clientes', reason: 'Só o dono unifica clientes.' },

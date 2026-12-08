@@ -1,6 +1,9 @@
-// Cliente tipado dos indicadores do Início — espelha
+// Cliente tipado dos indicadores da Visão geral — espelha
 // backend/src/dashboard/dashboard.service.ts. Todos os números vêm contados
 // pelo servidor sobre o período inteiro; a tela só apresenta.
+//
+// O dono recebe tudo. Quem ele liberou recebe só as partes que já pode
+// consultar: as outras vêm `null`, e nunca viram zero na tela.
 import { apiRequest, mensagemDoBackend } from "./http-client";
 
 export const SITUACOES_ATENDIMENTO = ["PENDING", "CONFIRMED", "IN_PROGRESS", "COMPLETED", "NO_SHOW", "CANCELED"] as const;
@@ -17,6 +20,7 @@ export interface ProximoAtendimentoDoPainel {
   professional: { name: string };
 }
 
+/** `null` numa parte: fora do acesso de quem pediu (nunca no dono). */
 export interface PainelDoEstabelecimento {
   timezone: string;
   today: string;
@@ -25,8 +29,8 @@ export interface PainelDoEstabelecimento {
   todaySummary: {
     expectedClients: number;
     appointmentsByStatus: Record<SituacaoAtendimento, number>;
-  };
-  /** Indicadores (adicional "Indicadores avançados"): `null` sem o
+  } | null;
+  /** Indicadores (adicional "Indicadores avançados"): `null` também sem o
    * adicional. A parte operacional (hoje, solicitações, próximos) não
    * depende dele. */
   periodSummary: {
@@ -34,8 +38,8 @@ export interface PainelDoEstabelecimento {
     appointmentsByStatus: Record<SituacaoAtendimento, number>;
     appointmentsTotal: number;
   } | null;
-  pendingRequests: number;
-  upcoming: ProximoAtendimentoDoPainel[];
+  pendingRequests: number | null;
+  upcoming: ProximoAtendimentoDoPainel[] | null;
   /** Recebimentos registrados no período. `averageTicketCents` é `null`
    * quando não há atendimento pago (nunca um zero inventado). */
   finance: {
@@ -47,15 +51,16 @@ export interface PainelDoEstabelecimento {
     averageTicketCents: number | null;
   } | null;
   /** Ausente numa API anterior (indicadores sempre presentes). `addonName`:
-   * nome atual do adicional no catálogo (ausente numa API anterior). */
-  indicators?: { contracted: boolean; addonName?: string | null };
+   * nome atual do adicional no catálogo (ausente numa API anterior).
+   * `null` para quem não é o dono: é situação comercial, como o plano. */
+  indicators?: { contracted: boolean; addonName?: string | null } | null;
   plan: {
     name: string;
     /** `null`: sem limite contratual de profissionais. */
     maxProfessionals: number | null;
     activeProfessionals: number;
     staffSeats: { used: number; pending: number; available: number; limit: number };
-  };
+  } | null;
 }
 
 export type FalhaPainel =
@@ -92,67 +97,70 @@ function ehProximo(v: unknown): v is ProximoAtendimentoDoPainel {
   );
 }
 
-export type PainelComIndicadores = PainelDoEstabelecimento & {
-  periodSummary: NonNullable<PainelDoEstabelecimento["periodSummary"]>;
-  finance: NonNullable<PainelDoEstabelecimento["finance"]>;
-};
+type Objeto = Record<string, unknown>;
+const objeto = (v: unknown): v is Objeto => typeof v === "object" && v !== null;
 
-export function temIndicadores(p: PainelDoEstabelecimento): p is PainelComIndicadores {
-  return p.periodSummary !== null && p.finance !== null;
+const ehResumoDeHoje = (v: unknown) => objeto(v) && numero(v.expectedClients) && porSituacao(v.appointmentsByStatus);
+const ehResumoDoPeriodo = (v: unknown) =>
+  objeto(v) && numero(v.servedClients) && numero(v.appointmentsTotal) && porSituacao(v.appointmentsByStatus);
+const ehFinanceiro = (v: unknown) =>
+  objeto(v) &&
+  ["receivedCents", "refundedCents", "netCents", "paidAppointments", "paidTotalCents"].every((k) => numero(v[k])) &&
+  (v.averageTicketCents === null || numero(v.averageTicketCents));
+const ehListaDeProximos = (v: unknown) => Array.isArray(v) && v.every(ehProximo);
+const ehPlano = (v: unknown) =>
+  objeto(v) &&
+  texto(v.name) &&
+  (v.maxProfessionals === null || numero(v.maxProfessionals)) &&
+  numero(v.activeProfessionals) &&
+  objeto(v.staffSeats) &&
+  ["used", "pending", "available", "limit"].every((k) => numero((v.staffSeats as Objeto)[k]));
+const ehIndicadores = (v: unknown) =>
+  v === undefined ||
+  (objeto(v) && typeof v.contracted === "boolean" && (v.addonName === undefined || v.addonName === null || texto(v.addonName)));
+
+/** Painel do dono: inteiro. Sem o adicional de indicadores, `periodSummary` e
+ * `finance` vêm `null` (e só então). */
+function ehPainelDoDono(p: Objeto): boolean {
+  if (!ehIndicadores(p.indicators)) return false;
+  const semIndicadores = (p.indicators as Objeto | undefined)?.contracted === false;
+  return (
+    ehPlano(p.plan) &&
+    ehResumoDeHoje(p.todaySummary) &&
+    numero(p.pendingRequests) &&
+    ehListaDeProximos(p.upcoming) &&
+    (semIndicadores
+      ? p.periodSummary === null && p.finance === null
+      : ehResumoDoPeriodo(p.periodSummary) && ehFinanceiro(p.finance))
+  );
 }
 
-/** Confere a forma inteira: um painel pela metade nunca vira número na tela.
- * Sem o adicional de indicadores, `periodSummary` e `finance` vêm `null`
- * (e só então). */
-export function ehPainel(v: unknown): v is PainelDoEstabelecimento {
-  if (typeof v !== "object" || v === null) return false;
-  const p = v as Record<string, unknown>;
-  const periodo = p.period as Record<string, unknown> | undefined;
-  const hoje = p.todaySummary as Record<string, unknown> | undefined;
-  const noPeriodo = p.periodSummary as Record<string, unknown> | undefined;
-  const plano = p.plan as Record<string, unknown> | undefined;
-  const vagas = plano?.staffSeats as Record<string, unknown> | undefined;
-  const financeiro = p.finance as Record<string, unknown> | undefined;
-  const indicadores = p.indicators as Record<string, unknown> | undefined;
-  if (indicadores !== undefined && (typeof indicadores !== "object" || indicadores === null || typeof indicadores.contracted !== "boolean")) {
-    return false;
-  }
-  if (indicadores?.addonName !== undefined && indicadores.addonName !== null && typeof indicadores.addonName !== "string") {
-    return false;
-  }
-  const semIndicadores = indicadores?.contracted === false;
-  if (semIndicadores && (p.periodSummary !== null || p.finance !== null)) return false;
+/** Painel de quem o dono liberou: cada parte inteira ou `null`. Uma parte
+ * ausente não conta como "sem acesso": a resposta é recusada. */
+function ehPainelRecortado(p: Objeto): boolean {
+  const ouNulo = (confere: (v: unknown) => boolean, v: unknown) => v === null || confere(v);
   return (
-    texto(p.timezone) &&
-    texto(p.today) &&
-    texto(p.generatedAt) &&
-    !!periodo &&
-    texto(periodo.from) &&
-    texto(periodo.to) &&
-    !!hoje &&
-    numero(hoje.expectedClients) &&
-    porSituacao(hoje.appointmentsByStatus) &&
-    (semIndicadores ||
-      (!!noPeriodo &&
-        numero(noPeriodo.servedClients) &&
-        numero(noPeriodo.appointmentsTotal) &&
-        porSituacao(noPeriodo.appointmentsByStatus))) &&
-    numero(p.pendingRequests) &&
-    Array.isArray(p.upcoming) &&
-    p.upcoming.every(ehProximo) &&
-    !!plano &&
-    texto(plano.name) &&
-    (plano.maxProfessionals === null || numero(plano.maxProfessionals)) &&
-    numero(plano.activeProfessionals) &&
-    !!vagas &&
-    numero(vagas.used) &&
-    numero(vagas.pending) &&
-    numero(vagas.available) &&
-    numero(vagas.limit) &&
-    (semIndicadores ||
-      (!!financeiro &&
-        ["receivedCents", "refundedCents", "netCents", "paidAppointments", "paidTotalCents"].every((k) => numero(financeiro[k])) &&
-        (financeiro.averageTicketCents === null || numero(financeiro.averageTicketCents))))
+    p.plan === null &&
+    p.indicators === null &&
+    ouNulo(ehResumoDeHoje, p.todaySummary) &&
+    ouNulo(ehResumoDoPeriodo, p.periodSummary) &&
+    ouNulo(numero, p.pendingRequests) &&
+    ouNulo(ehListaDeProximos, p.upcoming) &&
+    ouNulo(ehFinanceiro, p.finance)
+  );
+}
+
+/** Confere a forma inteira: um painel pela metade nunca vira número na tela. */
+export function ehPainel(v: unknown): v is PainelDoEstabelecimento {
+  if (!objeto(v)) return false;
+  return (
+    texto(v.timezone) &&
+    texto(v.today) &&
+    texto(v.generatedAt) &&
+    objeto(v.period) &&
+    texto(v.period.from) &&
+    texto(v.period.to) &&
+    (v.plan === null ? ehPainelRecortado(v) : ehPainelDoDono(v))
   );
 }
 

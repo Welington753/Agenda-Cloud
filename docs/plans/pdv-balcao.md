@@ -288,7 +288,7 @@ Atualizado em 07/12/2026, depois dos merges do #175 ao #178.
 | 39 | Disponível no PDV | #175 |
 | 40 | Pedidos de "Guardar em espera" | #176 |
 
-O #177 e o #178 não têm migration. As condições de retorno de cada etapa estão na seção 6 e nas seções 6.1 e 6.2 do plano de permissões, e se somam conforme a versão de destino. A delegação das comissões (PR aberto) também não tem migration, mas acrescenta uma contagem: `docs/plans/delegacoes-administrativas.md`, seção 4.2.
+O #177 e o #178 não têm migration. As condições de retorno de cada etapa estão na seção 6 e nas seções 6.1 e 6.2 do plano de permissões, e se somam conforme a versão de destino. As delegações das comissões (#180) e da Visão geral (PR aberto) também não têm migration, mas cada uma acrescenta uma contagem: `docs/plans/delegacoes-administrativas.md`, seções 4.2 e 4.4.
 
 **P5 mesclado:** palavras do responsável, em 07/12/2026: "Testei a demonstração da venda em espera e deu certo." O registro é só esse; os cenários dos testes automáticos abaixo não são atribuídos ao teste manual. O #174 entrou na integração como `7602281` (merge commit em 07/12/2026, branch `feat/venda-em-espera` preservada), no head `dca8163b870928a16f31d9ce8c757af5cdc9f38c`, com o CI verde nele: `test-frontend-auth` (run 47803962708) e `test-migration-lote6b2` (run 47803962705). Auto-Deploy desligado na API e no web, conferido no Render antes do merge. Nada publicado: o piloto segue no par `8f71335`, banco na 28.
 
@@ -348,12 +348,13 @@ O #177 e o #178 não têm migration. As condições de retorno de cada etapa est
    - **recebimentos e estornos da Agenda no caixa**, com totais separados dos de vendas (`payments/payments.service.ts`; caso "Agenda no caixa" de `test/caixa-postgres.db-e2e-spec.ts`);
    - valor entregue e troco, só com o controle de caixa ativo;
    - Balcão, venda digitada e venda em espera (#172 a #174);
-   - Disponível no PDV (#175), reenvio da espera (#176), tela "A receber" (#177) e recusa ao remover acesso (#178).
-2. **Implementado em PR aberto:** delegação das comissões de todos, consultar e configurar em separado (`docs/plans/delegacoes-administrativas.md`, seção 4.1). Sem migration.
+   - Disponível no PDV (#175), reenvio da espera (#176), tela "A receber" (#177) e recusa ao remover acesso (#178);
+   - delegação das comissões de todos, consultar e configurar em separado (#180; `docs/plans/delegacoes-administrativas.md`, seção 4.1).
+2. **Implementado em PR aberto:** delegação da Visão geral, com cada indicador só para quem já consulta os dados dele (`docs/plans/delegacoes-administrativas.md`, seção 4.3). Sem migration.
 3. **Pronto no código e bloqueado:**
    - **a publicação de todo o lote** (o piloto segue em `8f71335`, banco na 28), até existirem: backup novo do piloto e restauração numa cópia descartável, que dependem de autorização; nessa cópia, as migrations 29 em diante, o alcance real antes e depois e o par `8f71335` sobre o banco migrado (seção 5.5 do plano de permissões); o levantamento dos gerentes afetados pela correção de Serviços; e o roteiro, com a ordem migration, API e web e as condições de retorno de cada versão de destino (seções 6.1 e 6.2 do plano de permissões, 3.6 e 6 deste, e 4.2 do plano das delegações);
    - **a ativação do caixa**, mesmo depois de publicada: `CASH_CONTROL_ACTIVATION_ENABLED` ausente recusa com `ATIVACAO_INDISPONIVEL`. O responsável libera depois de encerrar a janela de retorno. Não há código a escrever para isso.
-4. **Aprovado e ainda sem código:** delegação de gestão da equipe e Visão geral, cada uma com permissão própria e as travas da seção 7 do plano de permissões (escolha 2). Hoje só o dono tem (`NOT_YET_AVAILABLE` em `team/individual-team-access.ts`). Plano e decisões que faltam: `docs/plans/delegacoes-administrativas.md`. A delegação de configurações está aprovada em princípio, mas depende da decisão do grupo 6.
+4. **Aprovado e ainda sem código:** delegação de gestão da equipe, com permissão própria e as travas da seção 7 do plano de permissões (escolha 2). Hoje só o dono tem (`NOT_YET_AVAILABLE` em `team/individual-team-access.ts`). Plano e decisões que faltam: `docs/plans/delegacoes-administrativas.md`. A delegação de configurações está aprovada em princípio, mas depende da decisão do grupo 6.
 5. **Adiado de comum acordo:**
    - pagamento parcial ou dividido, expiração automática de esperas, reserva de estoque, limite de valor na venda digitada e ordem manual de categorias (seção 5);
    - número sequencial da venda (decisão de 30/11/2026): a busca usa o identificador;
@@ -370,7 +371,7 @@ O #177 e o #178 não têm migration. As condições de retorno de cada etapa est
 - **Ajuste já gravado:** a aplicação nunca conseguiu gravar esse `DENIED` num dono; só existiria por SQL direto. Se existir, não tem efeito nas rotas (o dono só é barrado por `VENDAS_REGISTRAR`), aparece na ficha em "Ajustes antigos sem efeito nas rotas" e é mantido quando outras restrições são salvas. O portal não o remove. O banco do piloto não foi consultado.
 - **Comissões:** a API aceita restringir `COMISSOES_VISUALIZAR` e `COMISSOES_GERENCIAR`, que o portal nunca ofereceu. Um ajuste desses já gravado tem efeito e é mantido ao salvar, mas não aparece como opção marcada: só no acesso efetivo. Nada mudou nisso.
 
-**Próximo passo:** as decisões da seção 3 de `docs/plans/delegacoes-administrativas.md`, antes de começar qualquer delegação. A preparação da publicação (grupo 3) é independente e depende de autorização para o backup novo.
+**Próximo passo:** as decisões da seção 3 de `docs/plans/delegacoes-administrativas.md`, antes de começar a da equipe ou a das configurações. A preparação da publicação (grupo 3) é independente e depende de autorização para o backup novo.
 
 (Registro do P5, de 03 a 07/12/2026.)
 

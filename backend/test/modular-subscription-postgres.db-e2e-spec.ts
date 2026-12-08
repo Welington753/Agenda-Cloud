@@ -538,17 +538,17 @@ describe.skipIf(!url)('assinatura modular e limite de usuários contra PostgreSQ
     const est = await estabelecimento('painel');
     const legadoBasico = await estabelecimento('painel-basico', 'plan_essencial');
     const antes = await painel.summary(legadoBasico.dono.userId, legadoBasico.tenantId, {});
-    expect(antes.indicators.contracted).toBe(true);
+    expect(antes.indicators!.contracted).toBe(true);
     expect(webAnterior.ehPainel(antes)).toBe(true);
     await mudar(est, { addons: [], confirmRemoval: true });
     const sem = await painel.summary(est.dono.userId, est.tenantId, {});
     expect(sem).toMatchObject({ periodSummary: null, finance: null, indicators: { contracted: false } });
-    expect(sem.todaySummary).toBeDefined();
+    expect(sem.todaySummary).not.toBeNull();
     expect(Array.isArray(sem.upcoming)).toBe(true);
-    expect(sem.plan.staffSeats.limit).toBe(5);
+    expect(sem.plan!.staffSeats.limit).toBe(5);
     await mudar(est, { addons: ['INDICADORES'] });
     const com = await painel.summary(est.dono.userId, est.tenantId, {});
-    expect(com.indicators.contracted).toBe(true);
+    expect(com.indicators!.contracted).toBe(true);
     expect(com.periodSummary).not.toBeNull();
   });
 

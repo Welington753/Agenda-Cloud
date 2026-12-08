@@ -1,7 +1,7 @@
 "use client";
 
-// Blocos do Início (ver page.tsx): só apresentação dos números que o servidor
-// contou. "Agendamentos de hoje" só junta as situações já contadas, sem os
+// Blocos da Visão geral (ver page.tsx): só apresentação dos números que o
+// servidor contou. Um bloco só é desenhado com a parte dele na resposta. "Agendamentos de hoje" só junta as situações já contadas, sem os
 // cancelados; nenhuma lista é somada aqui.
 import Link from "next/link";
 import {
@@ -21,11 +21,10 @@ import {
 import { ROTULO_STATUS } from "@/lib/profissionais/agendamentos";
 import {
   SITUACOES_ATENDIMENTO,
-  type PainelComIndicadores,
   type PainelDoEstabelecimento,
   type ProximoAtendimentoDoPainel,
 } from "@/lib/api/dashboard-api";
-import { atendimentos, clientes, dataCurta } from "@/lib/conta/inicio";
+import { atendimentos, dataCurta } from "@/lib/conta/inicio";
 import { ROTA_AGENDA, ROTA_COMISSOES, ROTA_EQUIPE, ROTA_PROFISSIONAIS, ROTA_RECEBIMENTOS, ROTA_SOLICITACOES } from "@/lib/conta/rotas";
 import { useAreas } from "@/lib/conta/use-areas";
 import { formatarMoeda } from "@/lib/format";
@@ -45,8 +44,7 @@ export function Hoje({
   aoAtualizar: () => void;
   atualizando: boolean;
 }) {
-  const hoje = painel.todaySummary.appointmentsByStatus;
-  const agendamentosHoje = SITUACOES_ATENDIMENTO.filter((s) => s !== "CANCELED").reduce((soma, s) => soma + hoje[s], 0);
+  const { todaySummary, pendingRequests } = painel;
   return (
     <section aria-labelledby="titulo-hoje" className="space-y-3">
       <div className="flex items-center justify-between gap-3">
@@ -62,59 +60,70 @@ export function Hoje({
         </Botao>
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <EstatisticaCard
-          icone={Users}
-          rotulo="Clientes previstos hoje"
-          valor={String(painel.todaySummary.expectedClients)}
-          testId="indicador-clientes-hoje"
-        />
-        <EstatisticaCard
-          icone={CalendarCheck}
-          rotulo="Agendamentos de hoje"
-          valor={String(agendamentosHoje)}
-          testId="indicador-agendamentos"
-        />
-        <EstatisticaCard
-          icone={CircleDashed}
-          rotulo="Aguardando confirmação hoje"
-          valor={String(hoje.PENDING)}
-          corIcone="neutro"
-          testId="indicador-aguardando"
-        />
-        <EstatisticaCard
-          icone={PlayCircle}
-          rotulo="Em atendimento"
-          valor={String(hoje.IN_PROGRESS)}
-          corIcone="neutro"
-          testId="indicador-em-atendimento"
-        />
-        <EstatisticaCard
-          icone={CheckCircle2}
-          rotulo="Concluídos hoje"
-          valor={String(hoje.COMPLETED)}
-          corIcone="neutro"
-          testId="indicador-concluidos"
-        />
-        <Link
-          href={ROTA_SOLICITACOES}
-          className="rounded-[var(--radius-card)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-        >
-          <EstatisticaCard
-            icone={Inbox}
-            rotulo="Solicitações aguardando resposta"
-            valor={String(painel.pendingRequests)}
-            // Cor só quando há o que responder.
-            corIcone={painel.pendingRequests > 0 ? "warning" : "neutro"}
-            testId="indicador-solicitacoes"
-          />
-        </Link>
+        {todaySummary && <AtendimentosDeHoje resumo={todaySummary} />}
+        {pendingRequests !== null && (
+          <Link
+            href={ROTA_SOLICITACOES}
+            className="rounded-[var(--radius-card)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          >
+            <EstatisticaCard
+              icone={Inbox}
+              rotulo="Solicitações aguardando resposta"
+              valor={String(pendingRequests)}
+              // Cor só quando há o que responder.
+              corIcone={pendingRequests > 0 ? "warning" : "neutro"}
+              testId="indicador-solicitacoes"
+            />
+          </Link>
+        )}
       </div>
     </section>
   );
 }
 
-export function Periodo({ painel }: { painel: PainelComIndicadores }) {
-  const resumo = painel.periodSummary;
+function AtendimentosDeHoje({ resumo }: { resumo: NonNullable<PainelDoEstabelecimento["todaySummary"]> }) {
+  const hoje = resumo.appointmentsByStatus;
+  const agendamentosHoje = SITUACOES_ATENDIMENTO.filter((s) => s !== "CANCELED").reduce((soma, s) => soma + hoje[s], 0);
+  return (
+    <>
+      <EstatisticaCard
+        icone={Users}
+        rotulo="Clientes previstos hoje"
+        valor={String(resumo.expectedClients)}
+        testId="indicador-clientes-hoje"
+      />
+      <EstatisticaCard
+        icone={CalendarCheck}
+        rotulo="Agendamentos de hoje"
+        valor={String(agendamentosHoje)}
+        testId="indicador-agendamentos"
+      />
+      <EstatisticaCard
+        icone={CircleDashed}
+        rotulo="Aguardando confirmação hoje"
+        valor={String(hoje.PENDING)}
+        corIcone="neutro"
+        testId="indicador-aguardando"
+      />
+      <EstatisticaCard
+        icone={PlayCircle}
+        rotulo="Em atendimento"
+        valor={String(hoje.IN_PROGRESS)}
+        corIcone="neutro"
+        testId="indicador-em-atendimento"
+      />
+      <EstatisticaCard
+        icone={CheckCircle2}
+        rotulo="Concluídos hoje"
+        valor={String(hoje.COMPLETED)}
+        corIcone="neutro"
+        testId="indicador-concluidos"
+      />
+    </>
+  );
+}
+
+export function Periodo({ resumo }: { resumo: NonNullable<PainelDoEstabelecimento["periodSummary"]> }) {
   return (
     <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
       <EstatisticaCard
@@ -146,10 +155,16 @@ export function Periodo({ painel }: { painel: PainelComIndicadores }) {
 /** Dinheiro do período: só os recebimentos de ATENDIMENTOS registrados à
  * mão em Recebimentos de atendimentos (vendas ficam em Vendas). Sem registro, mostra zero recebido e ticket "—" (nunca um
  * valor tirado do preço das reservas). */
-export function Financeiro({ painel }: { painel: PainelComIndicadores }) {
-  const { finance, period } = painel;
+export function Financeiro({
+  finance,
+  period,
+}: {
+  finance: NonNullable<PainelDoEstabelecimento["finance"]>;
+  period: PainelDoEstabelecimento["period"];
+}) {
+  const tem = useAreas();
   // Comissões só com o recurso no plano e a permissão (o servidor confere).
-  const verComissoes = useAreas()("COMISSOES_VER");
+  const verComissoes = tem("COMISSOES_VER");
   return (
     <div className="space-y-2" data-testid="financeiro">
       {/* Uma coluna no celular: valores em reais não cabem em meia largura. */}
@@ -170,7 +185,7 @@ export function Financeiro({ painel }: { painel: PainelComIndicadores }) {
         className="inline-flex min-h-11 items-center text-sm font-semibold text-[color:var(--color-accent-hover)] underline"
         data-testid="ver-recebimentos"
       >
-        Ver e registrar recebimentos
+        {tem("RECEBIMENTOS_REGISTRAR") ? "Ver e registrar recebimentos" : "Ver recebimentos"}
       </Link>
       {verComissoes && (
         <Link
@@ -185,13 +200,13 @@ export function Financeiro({ painel }: { painel: PainelComIndicadores }) {
   );
 }
 
-export function Proximos({ painel }: { painel: PainelDoEstabelecimento }) {
+export function Proximos({ proximos, hoje }: { proximos: readonly ProximoAtendimentoDoPainel[]; hoje: string }) {
   return (
     <section aria-labelledby="titulo-proximos" className="space-y-3">
       <h2 id="titulo-proximos" className="text-base font-semibold text-ink">
         Próximos atendimentos
       </h2>
-      {painel.upcoming.length === 0 ? (
+      {proximos.length === 0 ? (
         <div data-testid="sem-proximos">
           <EstadoVazio
             icone={Clock}
@@ -202,8 +217,8 @@ export function Proximos({ painel }: { painel: PainelDoEstabelecimento }) {
       ) : (
         <Cartao>
           <ul data-testid="proximos-atendimentos" className="divide-y divide-border">
-            {painel.upcoming.map((a) => (
-              <LinhaProximo key={a.id} atendimento={a} hoje={painel.today} />
+            {proximos.map((a) => (
+              <LinhaProximo key={a.id} atendimento={a} hoje={hoje} />
             ))}
           </ul>
           <p className="border-t border-border px-4 py-3 text-sm text-ink-soft sm:px-5">
@@ -246,8 +261,8 @@ function LinhaProximo({ atendimento, hoje }: { atendimento: ProximoAtendimentoDo
   );
 }
 
-export function Plano({ painel }: { painel: PainelDoEstabelecimento }) {
-  const { plan } = painel;
+/** Plano e vagas: só o dono recebe. */
+export function Plano({ plan }: { plan: NonNullable<PainelDoEstabelecimento["plan"]> }) {
   return (
     <section aria-labelledby="titulo-plano" className="space-y-3">
       <h2 id="titulo-plano" className="text-base font-semibold text-ink">
@@ -283,50 +298,6 @@ export function Plano({ painel }: { painel: PainelDoEstabelecimento }) {
         </CartaoCorpo>
       </Cartao>
     </section>
-  );
-}
-
-export function ComoCalculamos() {
-  return (
-    <details className="rounded-[var(--radius-card)] border border-border bg-card p-4 text-sm" data-testid="como-calculamos">
-      <summary className="min-h-11 cursor-pointer content-center font-semibold text-ink">
-        Como os números são calculados
-      </summary>
-      <ul className="mt-2 list-disc space-y-1.5 pl-5 text-ink-soft">
-        <li>
-          Datas e horas seguem o fuso do estabelecimento. Um atendimento conta no dia em que começa.
-        </li>
-        <li>
-          <strong className="text-ink">Clientes</strong> contam pessoas diferentes;{" "}
-          <strong className="text-ink">atendimentos</strong> contam cada horário marcado. Uma pessoa com três
-          atendimentos é {clientes(1)} e {atendimentos(3)}.
-        </li>
-        <li>
-          <strong className="text-ink">Clientes previstos hoje</strong>: pessoas com atendimento hoje confirmado,
-          em andamento ou concluído. Pedidos ainda sem confirmação e cancelados ficam de fora.
-        </li>
-        <li>
-          <strong className="text-ink">Clientes atendidos no período</strong>: pessoas com pelo menos um
-          atendimento concluído no período.
-        </li>
-        <li>
-          <strong className="text-ink">Solicitações aguardando resposta</strong>: pedidos que ainda não começaram e
-          esperam sua confirmação, de qualquer data.
-        </li>
-        <li>
-          <strong className="text-ink">Recebido em atendimentos</strong>: soma dos recebimentos de atendimentos registrados
-          em Recebimentos de atendimentos com data no período. Vendas de produtos não entram aqui: o que foi vendido e
-          recebido em vendas fica em Vendas. <strong className="text-ink">Estornado</strong>: soma dos estornos feitos no período, mesmo de um
-          recebimento antigo. <strong className="text-ink">Líquido</strong>: recebido menos estornado.
-        </li>
-        <li>
-          <strong className="text-ink">Ticket médio</strong>: soma dos recebimentos do período que não foram estornados ÷
-          quantidade desses atendimentos. Estornar um recebimento de outro período não muda a média deste.
-        </li>
-        <li>Todos os totais são contados no servidor sobre o período inteiro, não só sobre o que a tela mostra.</li>
-        <li>Valores de reserva não aparecem aqui como dinheiro recebido: só o que foi registrado como recebimento.</li>
-      </ul>
-    </details>
   );
 }
 

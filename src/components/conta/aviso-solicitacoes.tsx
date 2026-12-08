@@ -5,8 +5,9 @@
 // Só aparece com número positivo — carregando ou com falha, a Visão geral
 // segue sem ele (a tela de Solicitações mostra o erro).
 //
-// Logo abaixo, o atalho do link público (AtalhoLinkPublico): copiar ou abrir
-// a página de agendamento sem precisar ir até Solicitações.
+// Logo abaixo, só para o dono, o atalho do link público (AtalhoLinkPublico):
+// copiar ou abrir a página de agendamento sem precisar ir até Solicitações.
+// Para quem recebeu a Visão geral, a configuração dele voltaria recusada.
 import { Inbox } from "lucide-react";
 import { contagemVisivel, useSolicitacoesPendentes } from "@/lib/agendamento-publico/use-solicitacoes";
 import { textoPendentes } from "@/lib/agendamento-publico/solicitacoes";
@@ -14,11 +15,11 @@ import { LinkBotao } from "@/components/ui/button";
 import { Cartao, CartaoCorpo } from "@/components/ui/card";
 import { AtalhoLinkPublico } from "@/components/conta/link-publico";
 
-export function AvisoSolicitacoes({ tenantId }: { tenantId: string }) {
+export function AvisoSolicitacoes({ tenantId, comLinkPublico }: { tenantId: string; comLinkPublico: boolean }) {
   return (
     <>
       <PendentesDaVisaoGeral />
-      <AtalhoLinkPublico tenantId={tenantId} />
+      {comLinkPublico && <AtalhoLinkPublico tenantId={tenantId} />}
     </>
   );
 }
