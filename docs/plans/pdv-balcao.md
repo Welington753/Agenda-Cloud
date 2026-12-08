@@ -260,7 +260,7 @@ O protótipo é referência visual e de navegação. Segurança, permissões e p
 
 Atualizado em 08/12/2026.
 
-**Publicação do lote (08/12/2026):** candidata fixa `96d2ef3` (merge do #181), par anterior `8f71335`, 12 migrations pendentes (29 a 40) e ativação do caixa desligada. Roteiro, condições de retorno somadas e o que falta: `docs/runbooks/publicacao-permissoes-pdv.md`. As etapas 1 a 5 foram cumpridas em 08/12/2026 com um backup real novo, no computador do trabalho (autorizado pelo responsável): restauração igual, nenhum gerente afetado por Serviços e ensaio aprovado. Nada foi publicado, e o piloto segue na 28. **Próximo passo:** a autorização final do responsável para o backup da hora, as migrations, a API e o web.
+**Publicado em 08/12/2026:** API e web em `96d2ef3` (merge do #181), banco com 40 migrations e ativação do caixa desligada. Par anterior: `8f71335`. Evidências, condições de retorno e como voltar: `docs/runbooks/publicacao-permissoes-pdv.md`, seções 5, 6 e 8. **Próximo passo:** o responsável confere as telas com login (etapa 8 do roteiro) e decide quando encerrar a janela de retorno. A liberação do caixa vem depois, separada (seção 7 do roteiro).
 
 **Aprovação do responsável (07/12/2026), nestas palavras:** "Testei as demonstrações de Disponível no PDV e A receber, e deu tudo certo." O registro é só esse. Os cenários dos testes automáticos não são atribuídos a ele, e a validação não incluiu o #178, que entrou pela revisão do código e pelos testes automáticos.
 
@@ -354,7 +354,7 @@ O #177 e o #178 não têm migration. As condições de retorno de cada etapa est
    - delegação das comissões de todos, consultar e configurar em separado (#180; `docs/plans/delegacoes-administrativas.md`, seção 4.1).
 2. **Também mesclada (#181):** delegação da Visão geral, com cada indicador só para quem já consulta os dados dele (`docs/plans/delegacoes-administrativas.md`, seção 4.3). Sem migration.
 3. **Pronto no código e bloqueado:**
-   - **a publicação de todo o lote** (o piloto segue em `8f71335`, banco na 28), até a autorização final do responsável. Backup real, restauração, levantamento de Serviços e ensaio foram concluídos em 08/12/2026 (`docs/runbooks/publicacao-permissoes-pdv.md`, seção 8);
+   - ~~a publicação de todo o lote~~: feita em 08/12/2026 (`docs/runbooks/publicacao-permissoes-pdv.md`, seção 8);
    - **a ativação do caixa**, mesmo depois de publicada: `CASH_CONTROL_ACTIVATION_ENABLED` ausente recusa com `ATIVACAO_INDISPONIVEL`. O responsável libera depois de encerrar a janela de retorno. Não há código a escrever para isso.
 4. **Aprovado e ainda sem código:** delegação de gestão da equipe, com permissão própria e as travas da seção 7 do plano de permissões (escolha 2). Hoje só o dono tem (`NOT_YET_AVAILABLE` em `team/individual-team-access.ts`). Plano e decisões que faltam: `docs/plans/delegacoes-administrativas.md`. A delegação de configurações está aprovada em princípio, mas depende da decisão do grupo 6.
 5. **Adiado de comum acordo:**

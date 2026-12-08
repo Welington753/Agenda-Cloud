@@ -1,6 +1,6 @@
 # Delegações administrativas: Equipe, Visão geral e comissões de todos
 
-Data: 07/12/2026. Situação: etapa A (comissões de todos) mesclada; etapa B (Visão geral) mesclada (#181); Equipe e configurações sem código. Nada publicado. Nenhuma etapa começa antes das decisões da seção 3 que ela exige.
+Data: 07/12/2026. Situação: etapa A (comissões de todos) mesclada; etapa B (Visão geral) mesclada (#181); as duas publicadas em 08/12/2026 (`96d2ef3`); Equipe e configurações sem código. Nenhuma etapa começa antes das decisões da seção 3 que ela exige.
 
 Origem: escolha 2 de `docs/plans/permissoes-individuais.md` (aprovada em 26/11/2026) e as travas da seção 7 de lá. Este plano não muda nenhuma das duas.
 
@@ -187,8 +187,8 @@ SELECT count(*) AS concessoes, count(DISTINCT o.membership_id) AS pessoas
 
 ## 6. Estado e retomada
 
-- **Etapa A, mesclada em 07/12/2026:** PR #180, commit de merge `70efec4`, com o CI verde em `0c696d0`. O responsável testou a demonstração de Comissões e deu tudo certo. Não publicada. Branch `feat/delegar-comissoes` e worktree `C:/wt/delegar-comissoes` preservadas.
-- **Etapa B, mesclada em 08/12/2026:** PR #181, commit de merge `96d2ef3`, com o CI verde em `15d4b3b` (run 47888869805) e Auto-Deploy desligado. Palavras do responsável: "Testei a Visão geral e deu certo." O registro é só esse. Não publicada. Branch `feat/delegar-visao-geral` e worktree `C:/wt/delegar-visao-geral` preservadas.
+- **Etapa A, mesclada em 07/12/2026:** PR #180, commit de merge `70efec4`, com o CI verde em `0c696d0`. O responsável testou a demonstração de Comissões e deu tudo certo. Publicada em 08/12/2026 com a etapa B. Branch `feat/delegar-comissoes` e worktree `C:/wt/delegar-comissoes` preservadas.
+- **Etapa B, mesclada em 08/12/2026:** PR #181, commit de merge `96d2ef3`, com o CI verde em `15d4b3b` (run 47888869805) e Auto-Deploy desligado. Palavras do responsável: "Testei a Visão geral e deu certo." O registro é só esse. Publicada em 08/12/2026. Branch `feat/delegar-visao-geral` e worktree `C:/wt/delegar-visao-geral` preservadas.
 - **Provas da etapa A:**
   - `backend/test/delegar-comissoes-postgres.db-e2e-spec.ts`: por HTTP, com a sessão da pessoa aberta antes de cada mudança. Dependências, adicional, restrição do dono, todas as rotas de configuração para quem só consulta, próprias comissões, retirada (inclusive com uma prévia em massa válida já aberta), consultas exigidas sem nenhuma escrita, apurações intactas, LEGADO e outro estabelecimento;
   - `tests/browser/delegar-comissoes-flow.spec.ts` (`npm run test:browser:delegar-comissoes`): conceder, consultar, configurar e retirar, pela tela. A retirada é conferida no pedido da tela que já estava aberta, sem recarregar: salvar uma regra e atualizar o relatório;
@@ -202,4 +202,4 @@ SELECT count(*) AS concessoes, count(DISTINCT o.membership_id) AS pessoas
   - retorno: ensaio manual com as versões de destino, na seção 4.4. Não há teste automático dele;
   - na comparação geral de acessos, a área nova `VISAO_GERAL` é conferida contra a regra que já valia (só o dono que vê a agenda). A referência do piloto não mudou.
 - **Só neste computador,** em `AgendaCloud-operacoes`: as demonstrações `teste-comissoes-delegadas` e `teste-visao-geral-delegada` (PostgreSQL descartável, dados fictícios) e os ensaios de retorno das duas etapas (`ensaio-retorno-comissoes-2026-12-07` e `ensaio-retorno-visao-geral-2026-12-07`).
-- **Próximo passo:** publicar o lote pronto, com a candidata fixa `96d2ef3` (`docs/runbooks/publicacao-permissoes-pdv.md`). Por decisão do responsável em 08/12/2026, Equipe (etapa C) e configurações delegadas ficam para uma atualização posterior e não foram iniciadas.
+- **Próximo passo:** o lote foi publicado em 08/12/2026 (`docs/runbooks/publicacao-permissoes-pdv.md`, seção 8); falta a conferência das telas com login pelo responsável. Por decisão do responsável em 08/12/2026, Equipe (etapa C) e configurações delegadas ficam para uma atualização posterior e não foram iniciadas.
