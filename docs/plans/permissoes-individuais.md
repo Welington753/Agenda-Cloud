@@ -617,7 +617,11 @@ O protótipo ainda mostra a versão anterior destes pontos. Ele não foi alterad
 
 ## Estado e retomada
 
-**Publicação do lote (08/12/2026):** candidata fixa `96d2ef3` (merge do #181), par anterior `8f71335`, 12 migrations pendentes (29 a 40) e ativação do caixa desligada. Roteiro, condições de retorno somadas e o que falta: `docs/runbooks/publicacao-permissoes-pdv.md`. As etapas 1 a 5 foram cumpridas em 08/12/2026 com um backup real novo, no computador do trabalho (autorizado pelo responsável): restauração igual, nenhum gerente afetado por Serviços e ensaio aprovado. Nada foi publicado, e o piloto segue na 28. **Próximo passo:** a autorização final do responsável para o backup da hora, as migrations, a API e o web.
+**Publicado em 08/12/2026:** API e web em `96d2ef3` (merge do #181), banco com 40 migrations e ativação do caixa desligada. Par anterior: `8f71335`. Evidências, condições de retorno e como voltar: `docs/runbooks/publicacao-permissoes-pdv.md`, seções 5, 6 e 8. **Próximo passo:** o responsável confere as telas com login (etapa 8 do roteiro) e decide quando encerrar a janela de retorno. A liberação do caixa vem depois, separada (seção 7 do roteiro).
+
+- **Deploys:** API `dep-dcbvldcipgvc738f3q00`, no ar às 12:41:43 UTC; web `dep-dcbvmcuc6qcc73d3oc00`, no ar às 12:45:46 UTC. Auto-Deploy desligado nos dois.
+- **Banco:** migrations 29 a 40 aplicadas entre 12:37 e 12:39 UTC, sem divergência de dados. As 21 contagens de retorno estavam em zero às 12:46 UTC.
+- **Só no computador do trabalho:** os backups `lote-permissoes-pdv-piloto-2026-12-08T12-05-08Z` (com o ensaio aprovado, exigido pelo comando `retorno`) e `lote-permissoes-pdv-piloto-2026-12-08T12-37-01Z`, feito logo antes das migrations.
 
 Atualizado em 07/12/2026: a etapa 5 (caixa, com a ativação desligada pela plataforma) está mesclada (#171, `e445bef`), e do plano do PDV também o Balcão (#172, `7d78cc7`), a venda digitada (#173, `e52ec29`) e a venda em espera (#174, `7602281`). Também estão mesclados "Disponível no PDV" (#175, `18d2ffa`), o reenvio da espera (#176, `e69d98b`), a tela "A receber" (#177, `f69c861`) e a recusa ao remover acesso (#178, `93717b2`). O estado do PDV e a lista do que falta do escopo, separada em implementação e preparação da publicação, ficam em `docs/plans/pdv-balcao.md`, seção 10. Nada publicado.
 

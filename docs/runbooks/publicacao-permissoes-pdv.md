@@ -1,10 +1,12 @@
 # Publicação do lote "permissões individuais e PDV" (migrations 29 a 40, API e web)
 
+**Situação: publicado em 08/12/2026.** API e web em `96d2ef3`, banco com 40 migrations. Resultado na seção 8. Para decidir um retorno, seções 5 e 6.
+
 Roteiro para quem opera o piloto. Nenhuma credencial nem URL de banco aparece aqui: a URL é digitada sem eco ou lida em memória na hora.
 
 - **Candidata, fixa:** `96d2ef3d12e81d782092b3739587d7fa6d7374f6` (merge do #181), API e web. Commits posteriores da integração não entram. Se a candidata mudar, o ensaio recomeça.
-- **Par anterior:** `8f71335a59b062462b658cce810160b18fc82b80`, API e web. Estava no ar em 08/12/2026, conferido no Render.
-- **Banco do piloto:** 28 migrations, conferido por leitura em 08/12/2026.
+- **Par anterior:** `8f71335a59b062462b658cce810160b18fc82b80`, API e web. Ficou no ar até 08/12/2026.
+- **Banco do piloto:** 28 migrations antes desta publicação, 40 depois.
 - **Nunca:** `down`, backup antigo sobre o piloto, `migration:show` (ele escreve) ou API candidata antes da migration 40.
 - **Caixa:** a ativação fica desligada. A variável `CASH_CONTROL_ACTIVATION_ENABLED` **não pode existir** no serviço da API (seção 7).
 
@@ -41,10 +43,7 @@ As telas do PDV só aparecem onde o adicional Vendas está ligado. Equipe e conf
 
 Nenhuma dependência nem configuração do Render muda entre as duas versões.
 
-**O que falta para publicar** (as etapas 1 a 5 foram cumpridas em 08/12/2026; resultado na seção 8):
-
-1. A autorização final do responsável para as etapas 6 a 8.
-2. Um backup com menos de 120 minutos na hora das migrations, com a restauração conferida (etapas 2 e 3 de novo). O ensaio aprovado continua valendo enquanto a candidata, o par anterior e as 28 migrations forem os mesmos.
+**O que falta:** só a conferência das telas com login, pelo responsável (etapa 8).
 
 ## 2. Preparar o computador
 
@@ -294,17 +293,32 @@ Não faz parte desta publicação. Só quando o responsável encerrar a janela d
 2. Criar `CASH_CONTROL_ACTIVATION_ENABLED` com o valor exato `true` na API do Render e reiniciar o serviço no mesmo commit.
 3. Cada dono decide quando ativar, na própria tela. A primeira ativação fecha o retorno de vez.
 
-## 8. O que já foi provado e o que falta
+## 8. O que foi feito e o que falta
 
-**Feito em 08/12/2026 com o backup real**, no computador do trabalho:
+**Publicação em 08/12/2026**, com a autorização final do responsável para a sequência inteira (horários em UTC):
+
+| Hora | Passo | Resultado |
+|---|---|---|
+| 12:36 | Versões reais | API e web em `8f71335`, 28 migrations, Auto-Deploy desligado, variável do caixa ausente |
+| 12:37 | Backup e restauração | `lote-permissoes-pdv-piloto-2026-12-08T12-37-01Z`, 66 tabelas e 717 linhas, SHA-256 com início `753dcad3c5341746`; restauração igual; nenhum gerente afetado por Serviços |
+| 12:37 a 12:39 | Migrations 29 a 40 | 40 de 40, só mudou o que o lote declara, 21 contagens em zero; com a API anterior no ar, `/health` respondeu 200 depois delas, e o agendamento público, 200 em três estabelecimentos e 404 em um |
+| 12:41 | API `dep-dcbvldcipgvc738f3q00` | No ar em `96d2ef3`; log com 40 de 40 migrations; `/health` 200 |
+| 12:45 | Web `dep-dcbvmcuc6qcc73d3oc00` | No ar em `96d2ef3` |
+| 12:46 | Conferência sem login | Páginas respondendo; agendamento público com as mesmas respostas de antes da API nova, inclusive o 404, só por consulta (horários conferidos nos dois estabelecimentos com serviço e profissional); 21 contagens em zero e `RETORNO: PERMITIDO agora`; Auto-Deploy desligado e variável do caixa ausente |
+
+A cópia restaurada foi apagada. O dump e o manifesto ficaram, e os 33 backups anteriores continuam iguais.
+
+**Falta:** abrir as telas com login (etapa 8). A conferência das 12:46 não abriu nenhuma tela com sessão nem enviou pedido de agendamento.
+
+**Preparação em 08/12/2026 com o backup real**, no computador do trabalho:
 
 - **Ambiente, por leitura:** API `dep-dc455f7lk1mc739lkrj0` e web `dep-dc4564sipgvc738lqeng` no ar em `8f71335`, Auto-Deploy desligado nos dois, PostgreSQL 17.12, 28 migrations na ordem da candidata. `CASH_CONTROL_ACTIVATION_ENABLED` não existe na API, e não há grupo de variáveis.
 - **Backup:** `lote-permissoes-pdv-piloto-2026-12-08T12-05-08Z`, 66 tabelas e 717 linhas, SHA-256 com início `745ac4992ac5ac97`. A restauração ficou igual em todas as tabelas.
 - **Serviços:** nenhum gerente afetado.
 - **Ensaio:** aprovado em todas as etapas, com os 6 vínculos do piloto. Mudaram só as áreas novas dos donos e os campos novos de cliente e produto.
-- **Depois:** a cópia restaurada foi apagada, os 32 backups anteriores continuam iguais e o piloto segue na 28.
+- **Depois:** a cópia restaurada foi apagada, os 32 backups anteriores continuaram iguais e o piloto seguia na 28.
 
-**Atenção à janela de retorno:** dois estabelecimentos têm o adicional Vendas ligado, e um deles não está marcado como teste. Os donos deles veem as telas novas do PDV assim que o web entrar no ar, e podem fechar o retorno usando uma função da seção 5.
+**Atenção à janela de retorno:** dois estabelecimentos têm o adicional Vendas ligado, e um deles não está marcado como teste. Os donos deles veem as telas novas do PDV desde a publicação, e podem fechar o retorno usando uma função da seção 5.
 
 **Feito em 08/12/2026, só com dados fictícios** (PostgreSQL 17.12 descartável com TLS, dois estabelecimentos, 12 vínculos):
 
@@ -314,5 +328,3 @@ Não faz parte desta publicação. Só quando o responsável encerrar a janela d
 - recusas: migrar sem restauração conferida, migrar sem ensaio aprovado, backup fora da 28 e retorno com um produto retirado do PDV.
 
 O kit recusa um ensaio fictício para migrar o piloto.
-
-**Falta:** com a autorização final, as etapas 2 e 3 de novo (backup da hora) e as etapas 6 a 9.
