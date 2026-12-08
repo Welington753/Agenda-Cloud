@@ -617,6 +617,8 @@ O protótipo ainda mostra a versão anterior destes pontos. Ele não foi alterad
 
 ## Estado e retomada
 
+**Publicação do lote (08/12/2026):** candidata fixa `96d2ef3` (merge do #181), par anterior `8f71335`, 12 migrations pendentes (29 a 40) e ativação do caixa desligada. Roteiro, condições de retorno somadas e o que falta: `docs/runbooks/publicacao-permissoes-pdv.md`. O kit (`backend/scripts/lote-permissoes-pdv/`) foi ensaiado só com dados fictícios. Nada foi publicado, e o piloto não foi lido nem alterado. **Próximo passo:** as etapas 1 a 5 do roteiro, com o backup novo, no computador de casa do responsável.
+
 Atualizado em 07/12/2026: a etapa 5 (caixa, com a ativação desligada pela plataforma) está mesclada (#171, `e445bef`), e do plano do PDV também o Balcão (#172, `7d78cc7`), a venda digitada (#173, `e52ec29`) e a venda em espera (#174, `7602281`). Também estão mesclados "Disponível no PDV" (#175, `18d2ffa`), o reenvio da espera (#176, `e69d98b`), a tela "A receber" (#177, `f69c861`) e a recusa ao remover acesso (#178, `93717b2`). O estado do PDV e a lista do que falta do escopo, separada em implementação e preparação da publicação, ficam em `docs/plans/pdv-balcao.md`, seção 10. Nada publicado.
 
 A etapa 1 sai em PRs, um por área, sem mudança de comportamento. Cada PR parte da integração depois que o anterior foi mesclado. A única mudança intencional de acesso da etapa é a correção de Serviços, em PR próprio.
