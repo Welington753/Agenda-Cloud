@@ -149,14 +149,20 @@ Nada aqui está programado nem enviado.
 
   Sem e-mail e sem mensagem: o aviso fica só nas telas.
 - **Data, ainda não aprovada:** a proposta é publicar o aviso num dia combinado e ligar a obrigatoriedade 14 dias depois. Nem a data nem o prazo de 14 dias estão aprovados.
-- **Antes de ligar a chave:** um backup novo, o levantamento de novo sobre a cópia, e o responsável confirma a lista e a data.
+- **A data do aviso não liga a obrigatoriedade.** Ela só decide se o aviso aparece e o que ele diz. Nenhum código lê a data para ligar a chave, e não há tarefa agendada. Se a data chegar sem a chave ligada, nada muda, e o aviso some no dia seguinte. Por isso o responsável decide antes da data se ela será trocada ou se o aviso sairá, nos dois casos por novo build do web.
+- **Antes de ligar a chave**, sempre, mesmo com a data aprovada e já chegada:
+  - a autorização explícita do responsável para ligar;
+  - um backup novo e conferido;
+  - o levantamento de novo sobre a cópia desse backup, com a lista confirmada pelo responsável.
+
+  O roteiro é `docs/runbooks/chave-caixa-obrigatorio-no-pdv.md`.
 
 ### 4.3 Etapas
 
-1. **Levantamento definitivo**, só leitura, numa cópia restaurada de um backup novo, nunca no piloto. O backup pede a URL do piloto digitada sem eco pelo operador.
+1. **Levantamento definitivo**, só leitura, numa cópia restaurada de um backup novo, nunca no piloto. O backup pede a URL do piloto digitada sem eco pelo operador. O backup, e qualquer outra leitura do piloto, depende de autorização específica do responsável. Com essa autorização, o assistente também pode executá-lo, como no backup de 08/12/2026.
 2. **Aviso.** O PR do aviso (#193) fica pronto antes, mas sem efeito: o aviso só aparece com a data na variável `NEXT_PUBLIC_DATA_CAIXA_OBRIGATORIO_NO_PDV`, lida no build do web. Sem ela, nenhuma tela muda. A variável só é definida no build publicado depois de o responsável aprovar a data. Depois da data, o aviso some sozinho, e nada é bloqueado por ele.
 3. **Publicação do código com a chave desligada:** API e web no mesmo SHA, pelo roteiro de publicação. Com a chave desligada, nada muda para ninguém, e o retorno ao par anterior continua possível (seção 4.4).
-4. **Ligar a chave**, na data aprovada, por um passo de roteiro com backup antes. Esse passo ainda vai ser escrito em `docs/runbooks/`, antes da data. Desligá-la depois é uma decisão explícita (seção 4.4), não um retorno automático.
+4. **Ligar a chave**, a partir da data aprovada, pelo roteiro `docs/runbooks/chave-caixa-obrigatorio-no-pdv.md`, escrito e ensaiado em banco descartável em 09/12/2026. Ligar exige as condições da seção 4.2, nunca acontece sozinho pela data, e o roteiro confere banco e ambiente antes. Desligá-la depois é uma decisão explícita (seção 4.4), não um retorno automático.
 
 Durante as etapas, um estabelecimento que não ativar o controle continua registrando vendas, que ficam em "A receber". Ninguém perde venda nem histórico.
 
@@ -174,7 +180,7 @@ Durante as etapas, um estabelecimento que não ativar o controle continua regist
 
   Por isso a ordem é:
   1. O responsável decide, de forma explícita, suspender a obrigatoriedade. Desligar a chave não é um retorno automático: nos estabelecimentos com PDV, isso volta a permitir receber sem caixa e desligar o controle.
-  2. Desligar a chave pelo passo de roteiro. Conferir que `enabled_at` ficou nulo antes de seguir.
+  2. Desligar a chave pelo roteiro (`docs/runbooks/chave-caixa-obrigatorio-no-pdv.md`, seção 7). Conferir que ela ficou `DESLIGADA` antes de seguir.
   3. Só então voltar API e web ao par anterior, no mesmo SHA, pelo roteiro de publicação. A migration 41 continua aplicada.
 
   Com a chave desligada, as combinações intermediárias da troca também não têm essas falhas. O web anterior com a API nova recebe a mesma matriz de antes. O web novo aceita as respostas da API anterior, que não trazem `pdvCashRequired`; isso foi conferido pela leitura do código, não no navegador. Voltar API ou web antes de desligar a chave deixa o piloto com as falhas acima durante o intervalo.
@@ -184,7 +190,7 @@ Durante as etapas, um estabelecimento que não ativar o controle continua regist
 
 ## 5. Implementação (PR próprio)
 
-- **Chave da transição:** migration nova com uma tabela de uma linha só (`pdv_cash_requirement`, com `enabled_at`, quem ligou e a chave do pedido). Ela nasce desligada. Só o passo de roteiro a liga ou desliga. Nenhuma rota do web a altera, e ninguém a liga por data.
+- **Chave da transição:** migration nova com uma tabela de uma linha só (`pdv_cash_requirement`, com `enabled_at`, `changed_at` e `change_note`, a nota de quem mudou, sem nomes). Ela nasce desligada. Só o roteiro a liga ou desliga (`docs/runbooks/chave-caixa-obrigatorio-no-pdv.md`). Nenhuma rota do web a altera, e ninguém a liga por data.
 - **API:**
   - o recebimento e o estorno de venda leem a chave e o recurso `VENDAS` na transação e aplicam as seções 3.1 e 3.2;
   - a desativação aplica a seção 3.3;
