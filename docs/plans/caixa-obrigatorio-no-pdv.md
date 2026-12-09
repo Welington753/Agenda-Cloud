@@ -178,6 +178,6 @@ Durante as etapas, um estabelecimento que não ativar o controle continua regist
   - decisão e diretrizes D1 a D5 registradas na branch `docs/caixa-obrigatorio-no-pdv` (PR #190, worktree `C:/wt/caixa-obrigatorio`);
   - levantamento preliminar feito numa cópia do backup de 08/12/2026 19:26 UTC, já apagada;
   - aviso e data propostos, aguardando aprovação;
-  - implementação em preparação em PR próprio, com a chave desligada.
+  - implementação no PR #192 (branch `feat/caixa-obrigatorio-no-pdv`, worktree `C:/wt/caixa-pdv-impl`), com a chave desligada; sem merge e sem deploy antes da revisão.
 - **Só neste computador:** o backup usado, em `%USERPROFILE%/AgendaCloud-operacoes/lote-permissoes-pdv-piloto-2026-12-08T19-26-41Z`.
-- **Próximo passo:** o responsável aprova o aviso e a data (seção 4.2) e revisa o PR da implementação. Depois, backup novo e levantamento definitivo antes de ligar a chave.
+- **Próximo passo:** o responsável aprova o aviso e a data (seção 4.2) e revisa o PR #192. Depois, backup novo e levantamento definitivo antes de ligar a chave.
