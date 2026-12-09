@@ -9,6 +9,7 @@
 // consulta aqui os recebimentos que gravou, e por eles o detalhe limitado.
 import { useCallback, useState } from "react";
 import Link from "next/link";
+import { AvisoCaixaObrigatorio } from "@/components/caixa/aviso-caixa-obrigatorio";
 import { PaginaConta } from "@/components/conta/pagina-conta";
 import { Cartao, CartaoCorpo } from "@/components/ui/card";
 import { useRealAuth } from "@/lib/auth/real-auth-context";
@@ -30,6 +31,7 @@ export default function AReceberPage() {
       titulo="A receber"
       descricao={tem("VENDAS_RECEBER_OUTRAS") ? "Vendas registradas que ainda não foram recebidas, suas e de outras pessoas." : "Vendas que você registrou e que ainda não foram recebidas."}
     >
+      <AvisoCaixaObrigatorio tela="a-receber" donoComPdv={tem("CAIXA_CONTROLE")} controleAtivo={tem("CAIXA_ATIVO")} />
       {tem("VENDAS_RECEBER") ? (
         <>
           <ListaAReceber key={tenantId} tenantId={tenantId} aoReceber={recebeu} />

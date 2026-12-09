@@ -31,6 +31,7 @@ import {
 } from "@/lib/api/caixa-api";
 import { escolhasDoCorpo, mensagemDoCaixa, oQueRecebe, pendentesDaAtivacao, resumoDaAtivacao, type EscolhaNaTela } from "@/lib/caixa/caixa";
 import { quando } from "@/components/caixa/resumo-do-caixa";
+import { AvisoCaixaObrigatorio } from "@/components/caixa/aviso-caixa-obrigatorio";
 import { ROTA_CONFIGURACOES } from "@/lib/conta/rotas";
 
 export default function ControleDeCaixaPage() {
@@ -58,6 +59,7 @@ export default function ControleDeCaixaPage() {
         )}
         {estado.status === "pronto" && (
           <div className="space-y-4">
+            <AvisoCaixaObrigatorio tela="configuracoes-caixa" donoComPdv={estado.dados.addonContracted} controleAtivo={estado.dados.enabled} />
             <Cartao>
               <CartaoCorpo className="space-y-2" data-testid="estado-do-controle">
                 <p className="text-sm text-ink">

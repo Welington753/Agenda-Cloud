@@ -6,6 +6,7 @@
 // recusa é a API. As vendas registradas e os recebimentos continuam em Vendas.
 import { ReautenticacaoProvider } from "@/components/administracao/reautenticacao";
 import { Balcao } from "@/components/balcao/balcao";
+import { AvisoCaixaObrigatorio } from "@/components/caixa/aviso-caixa-obrigatorio";
 import { PaginaConta } from "@/components/conta/pagina-conta";
 import { Cartao, CartaoCorpo } from "@/components/ui/card";
 import { useRealAuth } from "@/lib/auth/real-auth-context";
@@ -40,6 +41,7 @@ export default function BalcaoPage() {
         executor={sessao.sessao.user.name}
         podeReceber={tem("VENDAS_RECEBER")}
         podeCadastrarCliente={tem("CLIENTES_GERENCIAR")}
+        faixa={<AvisoCaixaObrigatorio tela="balcao" donoComPdv={tem("CAIXA_CONTROLE")} controleAtivo={tem("CAIXA_ATIVO")} />}
       />
     </ReautenticacaoProvider>
   );
