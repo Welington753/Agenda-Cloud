@@ -117,5 +117,17 @@ Decisões do responsável (09/12/2026):
   - implementado na branch `feat/modelos-de-acesso` (worktree `C:/wt/modelos-acesso`), a partir de `0b8cc2d`;
   - PR para `integration/nestjs-typeorm-frontend`, sem merge e sem deploy até a revisão do responsável;
   - a obrigatoriedade do caixa aberto para receber pelo PDV é outra mudança, com plano próprio (`docs/plans/caixa-obrigatorio-no-pdv.md`, em PR separado).
-- **Só neste computador:** o banco descartável da sessão, no diretório temporário. Os `node_modules` da worktree vieram de `C:/wt/caixa-liberacao`.
-- **Próximo passo:** revisão do responsável na demonstração e no PR.
+  - PR #191 aberto no head `f3c25f8`. O CI passou inteiro na segunda execução do mesmo head.
+- **Falhas observadas, nenhuma em código deste PR** (detalhe no PR #191):
+  - `backend/test/caixa-adicional-postgres.db-e2e-spec.ts:246`, intermitente só neste computador. **Comprovado:**
+    - nas falhas, a idade da confirmação de senha era negativa (-2 ms e -12 ms), vista com uma sonda local não commitada;
+    - o `Date` do Node ficou atrás do `now()` do PostgreSQL em 2.996 de 3.000 leituras, por até 3 ms.
+
+    **Hipótese:** diferença de resolução entre os relógios no Windows. Sem correção.
+  - `tests/browser/same-origin-proxy-flow.spec.ts:502`, intermitente no CI. **Comprovado:** falhou na primeira tentativa deste PR e de dois PRs anteriores (24/11 e 27/11/2026), e passou ao repetir. **Hipóteses:**
+    - estado do relé herdado do teste anterior;
+    - ordem dos eventos do Playwright.
+
+    Sem correção.
+- **Só neste computador:** os `node_modules` da worktree vieram de `C:/wt/caixa-liberacao`. Demonstração em `%USERPROFILE%/AgendaCloud-operacoes/teste-modelos-de-acesso`.
+- **Próximo passo:** revisão do responsável na demonstração e no PR. Sem merge e sem deploy antes dela.
