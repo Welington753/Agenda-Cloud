@@ -6,7 +6,7 @@
 // operação. O servidor confere tudo de novo.
 import type { ResultadoAcao } from "@/lib/administracao/api-contas";
 import { mensagemDoResultado } from "@/lib/administracao/api-contas";
-import { MENSAGEM_CAIXA_NAO_ABERTO } from "@/lib/vendas/apresentacao";
+import { MENSAGEM_CAIXA_NAO_ABERTO, MENSAGEM_CAIXA_OBRIGATORIO_NO_PDV } from "@/lib/vendas/apresentacao";
 import type { AreaDoEstabelecimento } from "./papel";
 
 /** Ações com três níveis (espelha `APPROVABLE_ACTIONS` do servidor). */
@@ -78,5 +78,6 @@ export function mensagemDaAutorizacao(r: Exclude<ResultadoAcao<unknown>, { tipo:
     return "Esta operação não pede mais autorização para você. Atualize a página.";
   }
   if (r.tipo === "conflito" && r.codigo === "CAIXA_NAO_ABERTO") return MENSAGEM_CAIXA_NAO_ABERTO;
+  if (r.tipo === "conflito" && r.codigo === "CAIXA_OBRIGATORIO_NO_PDV") return MENSAGEM_CAIXA_OBRIGATORIO_NO_PDV;
   return mensagemDoResultado(r);
 }

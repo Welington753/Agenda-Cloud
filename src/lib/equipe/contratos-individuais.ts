@@ -40,7 +40,9 @@ export function ehAcaoComAutorizacao(v: unknown): v is AcaoComAutorizacao {
 }
 
 /** Por que o dono não pode conceder um item agora. */
-export type MotivoIndisponivel = "ADICIONAL" | "DONO_SEM_PERMISSAO";
+/** `CAIXA_DESATIVADO`: receber ou estornar venda com o caixa obrigatório no PDV e
+ * o controle desligado (docs/plans/caixa-obrigatorio-no-pdv.md, seção 3.4). */
+export type MotivoIndisponivel = "ADICIONAL" | "DONO_SEM_PERMISSAO" | "CAIXA_DESATIVADO";
 
 /** Um item do catálogo individual, calculado pelo servidor para ESTE dono. */
 export interface ItemDoCatalogoIndividual {
@@ -84,7 +86,10 @@ export function ehItemIndividual(v: unknown): v is ItemDoCatalogoIndividual {
     typeof v.needsProfessional === "boolean" &&
     (v.approvable === undefined || typeof v.approvable === "boolean") &&
     typeof v.grantable === "boolean" &&
-    (v.unavailableReason === null || v.unavailableReason === "ADICIONAL" || v.unavailableReason === "DONO_SEM_PERMISSAO")
+    (v.unavailableReason === null ||
+      v.unavailableReason === "ADICIONAL" ||
+      v.unavailableReason === "DONO_SEM_PERMISSAO" ||
+      v.unavailableReason === "CAIXA_DESATIVADO")
   );
 }
 
