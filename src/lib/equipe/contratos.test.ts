@@ -95,6 +95,12 @@ describe("contratos da equipe", () => {
     expect(ehVisaoDaEquipe({ ...nova, individualCatalog: [{ ...itemDoCatalogo, grantable: "sim" }] })).toBe(false);
     expect(ehVisaoDaEquipe({ ...nova, accesses: [{ ...acesso, accessModel: "OUTRO" }] })).toBe(false);
     expect(ehVisaoDaEquipe({ ...nova, notYetAvailable: [{ key: "CAIXA" }] })).toBe(false);
+    // Modelos de acesso: opcionais (API anterior não manda), com forma conferida.
+    const modelo = { key: "GERENTE", label: "Gerente", description: "Opera tudo.", granted: ["VENDAS_REGISTRAR"], approval: [], omitted: [] };
+    expect(ehVisaoDaEquipe({ ...nova, accessTemplates: [modelo] })).toBe(true);
+    expect(ehVisaoDaEquipe({ ...nova, accessTemplates: [{ ...modelo, approval: ["VENDAS_REGISTRAR"] }] })).toBe(false);
+    expect(ehVisaoDaEquipe({ ...nova, accessTemplates: [{ ...modelo, omitted: [{ label: "Caixa" }] }] })).toBe(false);
+    expect(ehVisaoDaEquipe({ ...nova, accessTemplates: "GERENTE" })).toBe(false);
   });
 
   it("textos com os números do servidor", () => {

@@ -92,6 +92,35 @@ export function ehItemIndisponivel(v: unknown): v is ItemIndisponivelNaVersao {
   return objeto(v) && texto(v.key) && texto(v.label) && texto(v.reason);
 }
 
+/** Modelo de acesso (Gerente, Profissional, Recepcionista): SUGESTÃO de
+ * permissões que a tela aplica ao formulário. Nunca é gravado; o acesso vale
+ * só pelas permissões salvas (espelha backend/src/team/access-templates.ts). */
+export interface ModeloDeAcesso {
+  key: string;
+  label: string;
+  description: string;
+  /** Sugeridas como permitidas diretamente. */
+  granted: PermissaoIndividual[];
+  /** Sugeridas como "somente com autorização". */
+  approval: AcaoComAutorizacao[];
+  /** O que o modelo sugeriria, mas não existe neste estabelecimento agora
+   * (ex.: o caixa com o controle desligado), com o motivo. */
+  omitted: { label: string; reason: string }[];
+}
+
+export function ehModeloDeAcesso(v: unknown): v is ModeloDeAcesso {
+  return (
+    objeto(v) &&
+    [v.key, v.label, v.description].every(texto) &&
+    lista(v.granted) &&
+    v.granted.every(texto) &&
+    lista(v.approval) &&
+    v.approval.every(ehAcaoComAutorizacao) &&
+    lista(v.omitted) &&
+    v.omitted.every((o) => objeto(o) && texto(o.label) && texto(o.reason))
+  );
+}
+
 /** Campos do acesso (ausentes numa API anterior). */
 export interface CamposIndividuaisDoAcesso {
   accessModel?: "LEGADO" | "INDIVIDUAL";
@@ -111,6 +140,8 @@ export interface CamposIndividuaisDoAcesso {
 export interface CamposIndividuaisDaVisao {
   individualCatalog?: ItemDoCatalogoIndividual[];
   notYetAvailable?: ItemIndisponivelNaVersao[];
+  /** Modelos de acesso (ausentes numa API anterior: a tela não oferece modelo). */
+  accessTemplates?: ModeloDeAcesso[];
 }
 
 export function ehCamposIndividuaisDoAcesso(a: Record<string, unknown>): boolean {
@@ -126,6 +157,7 @@ export function ehCamposIndividuaisDoAcesso(a: Record<string, unknown>): boolean
 export function ehCamposIndividuaisDaVisao(v: Record<string, unknown>): boolean {
   return (
     (v.individualCatalog === undefined || (lista(v.individualCatalog) && v.individualCatalog.every(ehItemIndividual))) &&
-    (v.notYetAvailable === undefined || (lista(v.notYetAvailable) && v.notYetAvailable.every(ehItemIndisponivel)))
+    (v.notYetAvailable === undefined || (lista(v.notYetAvailable) && v.notYetAvailable.every(ehItemIndisponivel))) &&
+    (v.accessTemplates === undefined || (lista(v.accessTemplates) && v.accessTemplates.every(ehModeloDeAcesso)))
   );
 }

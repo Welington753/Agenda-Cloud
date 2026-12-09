@@ -5,8 +5,9 @@
 // login interno do funcionário, define a senha (definitiva, a pessoa entra
 // sem troca obrigatória), informa um cargo livre e opcional, liga ou não um
 // profissional da Agenda e marca exatamente o que a pessoa pode fazer. O
-// vínculo nasce no modelo individual: não há perfil pronto, o papel interno
-// não aparece, e o cargo é só um nome.
+// vínculo nasce no modelo individual: o papel interno não aparece e o cargo é
+// só um nome. Um modelo de acesso (Gerente, Profissional, Recepcionista) só
+// preenche uma sugestão na matriz; vale o que estiver marcado ao criar.
 //
 // Pede a senha do dono (a mesma reautenticação das outras mudanças de
 // acesso). A chave do formulário torna o envio idempotente: sem resposta,
@@ -30,6 +31,7 @@ import {
 import { senhaPronta } from "@/lib/equipe/senha-do-acesso";
 import { CamposDeSenha } from "./campos-de-senha";
 import { EditorIndividual } from "./editor-individual";
+import { SeletorDeModelo } from "./seletor-de-modelo";
 
 const CAMPO = "mt-1 min-h-11 w-full min-w-0 rounded-[var(--radius-control)] border border-border-strong bg-card px-3 text-sm";
 const SEM_PROFISSIONAL = "";
@@ -227,6 +229,19 @@ export function CriarAcessoIndividual({
             aoMudarConfirmacao={setConfirmacao}
             prefixo="novo-individual"
           />
+
+          {visao.accessTemplates && visao.accessTemplates.length > 0 && (
+            <SeletorDeModelo
+              modelos={visao.accessTemplates}
+              catalogo={catalogo}
+              comProfissional={comProfissional}
+              atual={{ marcadas: valem, comAutorizacao: autorizacoesValem }}
+              aoAplicar={(s) => {
+                setMarcadas(s.marcadas);
+                setComAutorizacao(s.comAutorizacao);
+              }}
+            />
+          )}
 
           <div className="space-y-2">
             <p className="text-sm font-semibold text-ink">Permissões</p>

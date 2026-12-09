@@ -4,7 +4,10 @@
 // modelo anterior (docs/plans/permissoes-individuais.md, etapa 3, bloco 3).
 //
 // - Editar: cargo, profissional da Agenda ligado e o conjunto final de
-//   permissões. Trocar só o cargo não muda nenhuma permissão.
+//   permissões. Trocar só o cargo não muda nenhuma permissão. Abre com
+//   exatamente as permissões salvas, sem modelo; escolher um modelo só troca a
+//   seleção (com confirmação e diferenças) e nada é gravado antes de salvar.
+// - A conversão não oferece modelo: parte do que vale hoje.
 // - Converter: parte do acesso que VALE HOJE (calculado pelo servidor, sem as
 //   linhas que o perfil antigo ignorava), mostra o que entra e o que sai e só
 //   grava com a confirmação explícita do dono. O profissional não muda aqui.
@@ -28,6 +31,7 @@ import {
   rotulosDe,
 } from "@/lib/equipe/permissoes-individuais";
 import { EditorIndividual } from "./editor-individual";
+import { SeletorDeModelo } from "./seletor-de-modelo";
 
 const CAMPO = "mt-1 min-h-11 w-full min-w-0 rounded-[var(--radius-control)] border border-border-strong bg-card px-3 text-sm";
 const SEM_PROFISSIONAL = "";
@@ -131,6 +135,19 @@ export function EditarAcessoIndividual({
             </select>
           </label>
         </div>
+        {visao.accessTemplates && visao.accessTemplates.length > 0 && (
+          <SeletorDeModelo
+            edicao
+            modelos={visao.accessTemplates}
+            catalogo={catalogo}
+            comProfissional={comProfissional}
+            atual={{ marcadas: valem, comAutorizacao: autorizacoesValem }}
+            aoAplicar={(s) => {
+              setMarcadas(s.marcadas);
+              setComAutorizacao(s.comAutorizacao);
+            }}
+          />
+        )}
         <EditorIndividual
           catalogo={catalogo}
           indisponiveis={visao.notYetAvailable ?? []}
