@@ -2,7 +2,7 @@
 
 Plano separado dos modelos de acesso (`docs/plans/modelos-de-acesso.md`). Registra a decisão do responsável de 09/12/2026, as diretrizes D1 a D5 aprovadas no mesmo dia e o que elas mudam.
 
-**Estado:** a implementação fica em PR próprio, com a obrigatoriedade desligada por uma chave no banco (seção 5). Aplicar a obrigatoriedade em produção depende de o responsável aprovar a transição (seção 4). Nenhum controle de caixa é ativado e nenhum acesso é convertido automaticamente.
+**Estado:** a implementação fica em PR próprio, com a obrigatoriedade desligada por uma chave no banco (seção 5). Aplicar a obrigatoriedade em produção depende de o responsável aprovar a transição (seção 4). Nenhum controle de caixa é ativado e nenhum acesso é convertido automaticamente. O conteúdo do aviso está aprovado; a data, não.
 
 ## 1. Decisões
 
@@ -105,46 +105,82 @@ O que o gatilho preserva:
 
 ## 4. Transição (D1)
 
-### 4.1 Levantamento preliminar
+### 4.1 Levantamento preliminar (retrato de 08/12/2026, não é o estado atual)
 
-- **Feito em 09/12/2026**, só leitura, com `docs/runbooks/consultas/impacto-caixa-obrigatorio-somente-leitura.sql`.
-- Rodou numa cópia local restaurada do backup do piloto de 08/12/2026 19:26 UTC, com 40 migrations e soma conferida. A cópia foi apagada depois da leitura.
-- Esse backup é anterior à publicação da API `776aece`, de 08/12/2026 19:32 UTC, que liberou a ativação do caixa para todo estabelecimento com Vendas. O estado atual pode ser outro: o levantamento definitivo precisa de um backup novo (seção 4.3).
+Tudo aqui foi lido sem escrever no piloto. É um retrato de 08/12/2026 até 19:36 UTC. Não há leitura posterior, então o estado atual pode ser outro. O levantamento definitivo, numa cópia de um backup novo, continua obrigatório antes da transição (seção 4.3).
 
-| Estabelecimento | Teste | Situação | PDV | Controle | A receber | Recebimentos de venda (30 dias), sem caixa / com caixa | Estornos sem caixa | Agenda sem caixa (30 dias) | Caixas abertos | Donos | Outros que recebem (LEGADO / INDIVIDUAL) |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| E1 | sim | TRIAL | sim | ativo | 0 | 1 / 0 | 0 | 0 | 0 | 1 | 0 / 0 |
-| E2 | sim | ACTIVE | sim | desligado | 0 | 0 / 0 | 0 | 0 | 0 | 1 | 0 / 0 |
-| E3 | não | TRIAL | sim | desligado | 0 | 0 / 0 | 0 | 0 | 0 | 1 | 0 / 0 |
+**Evidências, por horário (08/12/2026, UTC):**
 
-- No total, a cópia tem 4 estabelecimentos, 3 deles de teste. O quarto, de teste, não tem PDV nem vendas e não é afetado.
-- Toda a cópia tem 1 venda, 1 recebimento, nenhum estorno e nenhum caixa aberto.
-- **Afetados de fato:** E2 e E3 perdem o recebimento pelo PDV até o dono ativar o controle. E1 já tem o controle ativo e não perde nada. Ninguém além dos donos tem receber ou estornar concedido. Não há vendas "A receber" presas nem pessoas para converter.
+| Horário | Evidência | O que mostra |
+|---|---|---|
+| 18:21:51 | `cash_control_enabled_at` do E1, igual no backup e nas três leituras abaixo | o controle do E1 foi ativado |
+| 19:26:41 | backup do piloto, com 40 migrations e soma conferida, restaurado numa cópia local apagada depois da leitura; consulta completa `docs/runbooks/consultas/impacto-caixa-obrigatorio-somente-leitura.sql`, rodada em 09/12/2026 | a tabela abaixo; o único registro de ativação ou desativação do controle na auditoria é a ativação do E1 |
+| 19:27:43 | leitura de estado antes da publicação da API `776aece` (19:32 UTC) | E2 e E3 com PDV e o controle desligado |
+| 19:32:49 | leitura de estado depois da publicação | sem mudança |
+| 19:34:07 | `cash_control_enabled_at` do E2, visto na leitura seguinte | o controle do E2 foi ativado |
+| 19:36:16 | leitura de estado depois da retirada da variável de liberação | E2 com o controle ativo; a auditoria do E2 passou de 43 para 45 registros; na ativação, uma pessoa do E2 que recebe na Agenda passou a acesso individual, com operar caixa |
 
-### 4.2 Aviso e data propostos (aguardam aprovação)
+As leituras de estado trazem, por estabelecimento, PDV, controle, caixas e a contagem da auditoria, mas não as vendas e os recebimentos. Essas colunas da tabela vêm só do backup.
+
+| Estabelecimento | Teste | Situação | PDV | Controle no backup (19:26) | Controle na leitura das 19:36 | A receber | Recebimentos de venda (30 dias), sem caixa / com caixa | Estornos sem caixa | Agenda sem caixa (30 dias) | Caixas abertos | Donos | Outros que recebem venda (LEGADO / INDIVIDUAL) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| E1 | sim | TRIAL | sim | ativo | ativo | 0 | 1 / 0 | 0 | 0 | 0 | 1 | 0 / 0 |
+| E2 | sim | ACTIVE | sim | desligado | ativo desde 19:34:07 | 0 | 0 / 0 | 0 | 0 | 0 | 1 | 0 / 0 |
+| E3 | não | TRIAL | sim | desligado | desligado | 0 | 0 / 0 | 0 | 0 | 0 | 1 | 0 / 0 |
+
+- No total, o backup tem 4 estabelecimentos, 3 deles de teste. O quarto, de teste, não tem PDV nem vendas e não é afetado.
+- O backup inteiro tem 1 venda, 1 recebimento, nenhum estorno e nenhum caixa aberto.
+- **Na leitura das 19:36:16 UTC, só o E3 tinha PDV com o controle desligado.** Ele é o único estabelecimento que não é de teste, em avaliação e sem vendas. E1 e E2 já tinham o controle ativo e não perderiam nada. Nas colunas que vêm do backup, ninguém além dos donos tinha receber ou estornar venda concedido, e não havia vendas "A receber" presas.
+- **Correção de 09/12/2026:** a primeira versão desta seção dava E2 e E3 como afetados, com base só no backup das 19:26. O controle do E2 foi ativado às 19:34, depois do backup. Não houve desativação: a auditoria do backup não tem nenhuma desativação do controle. O critério também não mudou: controle ativo é `cash_control_enabled_at` preenchido, tanto nas leituras quanto na consulta.
+
+### 4.2 Aviso (conteúdo aprovado) e data (aguarda aprovação)
 
 Nada aqui está programado nem enviado.
 
-- **Aviso:** uma faixa nas telas do dono de estabelecimento com PDV e controle desligado: Configurações > Caixa, A receber e Balcão. Texto proposto:
+- **Aviso, conteúdo aprovado pelo responsável em 09/12/2026.** Uma faixa nas telas do dono de estabelecimento com PDV e controle desligado: Configurações > Caixa, A receber e Balcão. Texto:
 
-  > A partir de [data], receber vendas pelo PDV vai exigir o controle de caixa ativo e o caixa aberto de quem recebe. Registrar vendas continua igual. Ative o controle em Configurações > Caixa.
+  > A partir de [data], receber e estornar vendas pelo PDV exigirá o controle de caixa ativo e o caixa aberto de quem executar a operação. Registrar vendas continuará permitido sem caixa aberto. Com PDV contratado, o controle não poderá mais ser desligado após essa data.
+  >
+  > Ao ativar o controle, os recebimentos e estornos da Agenda também passarão a exigir caixa aberto. Em Configurações > Caixa, confira quem poderá operar caixa. Cada pessoa que receber ou estornar deverá abrir o próprio caixa.
 
-  Para estabelecimento com o controle ativo, uma linha em Configurações > Caixa:
+  Para estabelecimento com o controle já ativo, um aviso resumido, só em Configurações > Caixa:
 
   > A partir de [data], com o PDV contratado, o controle de caixa não poderá mais ser desligado.
 
   Sem e-mail e sem mensagem: o aviso fica só nas telas.
-- **Data proposta:** aviso publicado num dia combinado e obrigatoriedade 14 dias depois. O impacto medido é pequeno: um estabelecimento real, em avaliação e sem vendas. Mesmo assim, 14 dias dão ao dono duas semanas de uso normal para ver o aviso e ativar o controle.
+- **Data, ainda não aprovada:** a proposta é publicar o aviso num dia combinado e ligar a obrigatoriedade 14 dias depois. Nem a data nem o prazo de 14 dias estão aprovados.
 - **Antes de ligar a chave:** um backup novo, o levantamento de novo sobre a cópia, e o responsável confirma a lista e a data.
 
 ### 4.3 Etapas
 
 1. **Levantamento definitivo**, só leitura, numa cópia restaurada de um backup novo, nunca no piloto. O backup pede a URL do piloto digitada sem eco pelo operador.
-2. **Aviso**, só depois da aprovação da data. Pelo texto da seção 4.2, ele exige um ajuste pequeno no web, em PR próprio.
-3. **Publicação do código com a chave desligada:** API e web no mesmo SHA, pelo roteiro de publicação. Com a chave desligada, nada muda para ninguém, e o retorno ao par anterior continua possível.
-4. **Ligar a chave**, na data aprovada, por um passo de roteiro com backup antes. Desligá-la volta à regra da seção 2, sem perder nada do que foi gravado.
+2. **Aviso.** O PR do aviso (#193) fica pronto antes, mas sem efeito: o aviso só aparece com a data na variável `NEXT_PUBLIC_DATA_CAIXA_OBRIGATORIO_NO_PDV`, lida no build do web. Sem ela, nenhuma tela muda. A variável só é definida no build publicado depois de o responsável aprovar a data. Depois da data, o aviso some sozinho, e nada é bloqueado por ele.
+3. **Publicação do código com a chave desligada:** API e web no mesmo SHA, pelo roteiro de publicação. Com a chave desligada, nada muda para ninguém, e o retorno ao par anterior continua possível (seção 4.4).
+4. **Ligar a chave**, na data aprovada, por um passo de roteiro com backup antes. Esse passo ainda vai ser escrito em `docs/runbooks/`, antes da data. Desligá-la depois é uma decisão explícita (seção 4.4), não um retorno automático.
 
 Durante as etapas, um estabelecimento que não ativar o controle continua registrando vendas, que ficam em "A receber". Ninguém perde venda nem histórico.
+
+### 4.4 Retorno: ensaio e produção
+
+**Em produção (piloto):**
+
+- **Nunca executar o `down` da migration 41.** A tabela da chave e os gatilhos ficam. Com a chave desligada, eles não recusam nada.
+  - A API publicada (`776aece`) foi testada sobre um banco com a migration 41 e a chave desligada: sobe normalmente, só avisa que há 1 migration que ela não conhece.
+  - O web publicado (`268056b`) recebe a mesma matriz da Equipe de antes.
+- **Retorno com a chave ainda desligada** (etapa 3, antes de ligar): volte API e web ao par anterior pelo roteiro de publicação e mantenha a migration 41. Não é preciso mexer na chave.
+- **Retorno com a chave ligada:** nenhuma das duas peças anteriores convive com a chave ligada. Em ensaio num banco descartável, com a chave ligada:
+  - **A API anterior**, com qualquer web, não conhece a chave. Ela tenta receber sem caixa e desligar o controle como antes, e o banco recusa (`AC022`). Nada é gravado sem caixa, mas a operação falha com um erro genérico, sem o código que a tela entende. Oito testes da API anterior falharam por isso.
+  - **O web anterior com a API nova** (por exemplo, se o web voltar antes da API) não conhece o motivo `CAIXA_DESATIVADO`, que a API nova manda na matriz da Equipe quando a chave está ligada, e rejeita a resposta. A tela Equipe e acessos não carrega num estabelecimento com PDV e controle desligado. Ele também não tem as mensagens próprias de `CAIXA_OBRIGATORIO_NO_PDV` e `CONTROLE_DE_CAIXA_OBRIGATORIO`. Com a chave desligada, a API nova manda a mesma matriz de antes.
+
+  Por isso a ordem é:
+  1. O responsável decide, de forma explícita, suspender a obrigatoriedade. Desligar a chave não é um retorno automático: nos estabelecimentos com PDV, isso volta a permitir receber sem caixa e desligar o controle.
+  2. Desligar a chave pelo passo de roteiro. Conferir que `enabled_at` ficou nulo antes de seguir.
+  3. Só então voltar API e web ao par anterior, no mesmo SHA, pelo roteiro de publicação. A migration 41 continua aplicada.
+
+  Com a chave desligada, as combinações intermediárias da troca também não têm essas falhas. O web anterior com a API nova recebe a mesma matriz de antes. O web novo aceita as respostas da API anterior, que não trazem `pdvCashRequired`; isso foi conferido pela leitura do código, não no navegador. Voltar API ou web antes de desligar a chave deixa o piloto com as falhas acima durante o intervalo.
+- **Retorno do código mantendo a obrigatoriedade:** não existe com o par anterior. O caminho é uma correção para frente sobre o código novo.
+
+**Em ensaio (banco descartável, nunca o piloto):** o `down` pode ser exercitado para conferir a reversibilidade. Ele recusa enquanto a chave estiver ligada. Com a chave desligada, remove a tabela, a função e os gatilhos.
 
 ## 5. Implementação (PR próprio)
 
@@ -156,7 +192,7 @@ Durante as etapas, um estabelecimento que não ativar o controle continua regist
   - a matriz aplica a seção 3.4.
 - **Banco:** o gatilho da seção 3.6, na mesma migration, sem efeito com a chave desligada.
 - **Web:** mensagem própria para `CAIXA_OBRIGATORIO_NO_PDV` no Balcão e em "A receber", com o caminho para o dono ativar. Sem o botão de desativar quando a desativação é recusada. Itens da matriz bloqueados com o motivo.
-- **Fora deste PR:** o aviso da seção 4.2 e ligar a chave.
+- **Fora deste PR:** o aviso da seção 4.2, em PR próprio, e ligar a chave.
 
 ## 6. Testes previstos
 
@@ -169,7 +205,12 @@ Durante as etapas, um estabelecimento que não ativar o controle continua regist
   - reenvio de recebimento e de estorno já gravados devolve o registro, também quando gravados antes de ligar a chave;
   - Agenda sem mudança, com a chave ligada;
   - isolamento: outro estabelecimento recebe 404.
-- **Gatilho:** com a chave ligada, `INSERT` sem caixa, estorno sem caixa e desativação com PDV recusados direto no banco; linhas antigas sem caixa intactas e atualizáveis no que não é estorno; com a chave desligada, nada recusado; ligar a chave em paralelo com um recebimento segue a ordem de travas.
+- **Gatilho:** com a chave ligada, `INSERT` sem caixa, estorno sem caixa e desativação com PDV recusados direto no banco; linhas antigas sem caixa intactas e atualizáveis no que não é estorno; com a chave desligada, nada recusado.
+- **Concorrência** (no PR #192, sincronizada por `pg_blocking_pids`, sem depender de tempo):
+  - ligar a chave enquanto um recebimento espera por ela: o recebimento segue a regra nova e nada é gravado;
+  - um recebimento que começou antes termina pela regra antiga, e ligar a chave espera por ele;
+  - fechar o caixa enquanto o recebimento espera a venda: o recebimento é recusado e nada entra no caixa fechado;
+  - desativar enquanto um recebimento com caixa espera: a desativação é recusada e o recebimento entra no caixa.
 - **Navegador:** Balcão e "A receber" com a chave ligada, com e sem caixa aberto; a mensagem para o dono ativar o controle; Configurações > Caixa sem o botão de desativar; a matriz com os itens bloqueados e explicados. Em 1280, 390 e 360 px, claro e escuro.
 
 ## 7. Estado e retomada
@@ -179,5 +220,16 @@ Durante as etapas, um estabelecimento que não ativar o controle continua regist
   - levantamento preliminar feito numa cópia do backup de 08/12/2026 19:26 UTC, já apagada;
   - aviso e data propostos, aguardando aprovação;
   - implementação no PR #192 (branch `feat/caixa-obrigatorio-no-pdv`, worktree `C:/wt/caixa-pdv-impl`), com a chave desligada; sem merge e sem deploy antes da revisão.
-- **Só neste computador:** o backup usado, em `%USERPROFILE%/AgendaCloud-operacoes/lote-permissoes-pdv-piloto-2026-12-08T19-26-41Z`.
-- **Próximo passo:** o responsável aprova o aviso e a data (seção 4.2) e revisa o PR #192. Depois, backup novo e levantamento definitivo antes de ligar a chave.
+- **09/12/2026, ajustes da revisão:**
+  - seção 4.1 corrigida: E2 ativou o controle às 19:34 UTC de 08/12, depois do backup; na leitura das 19:36 UTC, só o E3 estava afetado;
+  - seção 4.4 nova: retorno em ensaio e em produção;
+  - conteúdo do aviso aprovado; a data e o prazo de 14 dias continuam sem aprovação;
+  - aviso implementado no PR #193 (branch `feat/aviso-caixa-obrigatorio`, worktree `C:/wt/aviso-caixa`), sem efeito enquanto a variável da data não for definida;
+  - testes de concorrência incluídos no PR #192.
+- **Falha intermitente conhecida, fora destes PRs** (registro principal no plano dos modelos de acesso, `docs/plans/modelos-de-acesso.md`, e no PR #191): `backend/test/caixa-adicional-postgres.db-e2e-spec.ts:246`, só neste computador.
+  - **Comprovado na revisão de 09/12/2026:** o código da API publicada (`776aece`) falhou nesse teste em 4 de 4 execuções num banco descartável com a migration 41, e em 2 de 3 num banco só com a migration 40. A falha não depende da migration 41.
+  - **Comprovado antes:** nas falhas, a idade da confirmação de senha fica negativa, com o relógio do Node alguns milissegundos atrás do `now()` do PostgreSQL.
+  - **Hipótese, não comprovada:** diferença de resolução entre os relógios no Windows.
+  - O spec novo do PR #192 grava a confirmação um minuto no passado e não depende disso.
+- **Só neste computador:** o backup usado, em `%USERPROFILE%/AgendaCloud-operacoes/lote-permissoes-pdv-piloto-2026-12-08T19-26-41Z`, e as leituras de estado de 08/12, em `%USERPROFILE%/AgendaCloud-operacoes/publicacao-caixa-pdv-2026-12-08`.
+- **Próximo passo:** o responsável revisa os PRs #192 e #193 e aprova a data (seção 4.2). Depois, backup novo e levantamento definitivo, o passo de roteiro da chave, e só então a publicação.
