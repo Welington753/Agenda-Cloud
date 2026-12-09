@@ -295,8 +295,6 @@ Não faz parte desta publicação. Só quando o responsável encerrar a janela d
 2. Criar `CASH_CONTROL_ACTIVATION_ENABLED` com o valor exato `true` na API do Render e reiniciar o serviço no mesmo commit.
 3. Cada dono decide quando ativar, na própria tela. A primeira ativação fecha o retorno de vez.
 
-**Atenção:** em `96d2ef3` a variável vale para a API inteira. Todo dono passa a ver a tela de ativação, e todos os que têm Vendas podem ativar. O responsável não aceita a liberação geral, nem por pouco tempo (08/12/2026). Os passos 2 e 3 esperam a decisão sobre uma liberação restrita ao estabelecimento escolhido.
-
 ## 8. O que foi feito e o que falta
 
 **Publicação em 08/12/2026**, com a autorização final do responsável para a sequência inteira (horários em UTC):
@@ -314,7 +312,7 @@ A cópia restaurada foi apagada. O dump e o manifesto ficaram, e os 33 backups a
 
 **Falta:** abrir as telas com login (etapa 8). A conferência das 12:46 não abriu nenhuma tela com sessão nem enviou pedido de agendamento.
 
-**Backup do esquema atual, em 08/12/2026 às 16:52 UTC**, só leitura no piloto, para o ensaio do caixa: `lote-permissoes-pdv-piloto-2026-12-08T16-52-39Z`, 40 migrations, 74 tabelas e 749 linhas, SHA-256 com início `d259f62fdc5391de`. A restauração ficou igual em tabelas, linhas, enums e migrations. Índices, gatilhos e funções também iguais; 46 restrições `CHECK` mudaram só na escrita dos casts, que o PostgreSQL refaz ao restaurar. A cópia foi apagada, os 34 dumps anteriores continuam iguais e as 21 contagens seguem em zero. O ensaio da ativação ainda não foi feito.
+**Backup do esquema atual, em 08/12/2026 às 16:52 UTC**, só leitura no piloto, para o ensaio do caixa: `lote-permissoes-pdv-piloto-2026-12-08T16-52-39Z`, 40 migrations, 74 tabelas e 749 linhas, SHA-256 com início `d259f62fdc5391de`. A restauração ficou igual em tabelas, linhas, enums e migrations. Índices, gatilhos e funções também iguais; 46 restrições `CHECK` mudaram só na escrita dos casts, que o PostgreSQL refaz ao restaurar. A cópia foi apagada, os 34 dumps anteriores continuam iguais e as 21 contagens seguem em zero. Nesse momento, o ensaio da ativação ainda não tinha sido feito; a liberação que foi publicada está em `liberacao-caixa-pelo-adicional.md`.
 
 **Preparação em 08/12/2026 com o backup real**, no computador do trabalho:
 
