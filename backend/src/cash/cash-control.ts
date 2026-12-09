@@ -13,18 +13,27 @@
 // 4. o vínculo de quem autoriza, com FOR SHARE.
 import { ConflictException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
+import { featureEnabled } from '../commercial/commercial-gate.js';
 import { linhasDe } from '../common/linhas-de.js';
 import { generateId } from '../entities/common/generate-id.js';
+import { FeatureKey } from '../entities/enums/feature-key.enum.js';
 
-/** Liberação da ativação pela plataforma (seção 4.1): desligada por padrão.
- * A ativação só aparece depois que o responsável encerrar a janela de retorno
- * da publicação do caixa; até lá nenhum dono cria dados que impeçam esse
- * retorno. Só um ambiente de demonstração local liga. */
-export const CASH_CONTROL_ACTIVATION_ENV = 'CASH_CONTROL_ACTIVATION_ENABLED';
+/** O adicional que dá direito a ATIVAR o controle de caixa (seção 4.1): Vendas,
+ * o do PDV. É a regra comercial inteira: vale para todo estabelecimento que o
+ * tenha, atual ou futuro, pelo plano ou pela assinatura, sem lista nem
+ * variável de ambiente. Ativar continua sendo escolha do dono.
+ *
+ * Vale só para ATIVAR. Operar e desativar um caixa já ativo dependem de
+ * `tenants.cash_control_enabled_at`, nunca do adicional (seção 4.7). */
+export const CASH_CONTROL_FEATURE = FeatureKey.VENDAS;
 
-export function activationReleased(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env[CASH_CONTROL_ACTIVATION_ENV] === 'true';
-}
+export const cashControlContracted = (manager: EntityManager, tenantId: string): Promise<boolean> =>
+  featureEnabled(manager, tenantId, CASH_CONTROL_FEATURE);
+
+/** Campo do contrato com o web publicado (96d2ef3), que o exige e só mostra a
+ * ativação com ele verdadeiro. Não há mais liberação à parte: quem decide é
+ * `addonContracted`, e o web explica a falta do adicional. */
+export const ACTIVATION_RELEASED = true;
 
 export const caixaNaoAberto = () =>
   new ConflictException({

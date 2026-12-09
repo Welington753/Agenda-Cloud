@@ -287,6 +287,8 @@ O banco continua na 40. Para publicar de novo a mesma candidata, não há migrat
 
 ## 7. Liberação do caixa, depois e separada
 
+> **Não siga os passos 2 e 3 abaixo.** A variável geral nunca deve ser criada. Desde 08/12/2026, a ativação depende do adicional Vendas, sem variável: `liberacao-caixa-pelo-adicional.md`, com a publicação e as condições de retorno. O retorno a `8f71335` (seção 6) está fechado desde as 19:34 UTC desse dia.
+
 Não faz parte desta publicação. Só quando o responsável encerrar a janela de retorno:
 
 1. Ensaiar a ativação **numa cópia**, nunca no piloto: a recusa com escolha faltando, uma pessoa com caixa e uma que deixa de receber (`docs/plans/permissoes-individuais.md`, seção 5.5).

@@ -304,7 +304,9 @@ A exigência de caixa aberto não entra junto com a migração das permissões. 
 - "Liberar tudo" passa a incluir CAIXA_*;
 - desativar é permitido só com todos os caixas do estabelecimento fechados (escolha 8): a desativação trava o estabelecimento, recusa com 409 `CAIXAS_ABERTOS` se houver caixa aberto, limpa `cash_control_enabled_at` e mantém todo o histórico. As concessões CAIXA_* ficam gravadas, sem efeito, até uma nova ativação.
 
-**Quando a ativação fica disponível:** a opção de ativar só aparece depois que o responsável encerrar a janela de retorno da publicação do caixa (seção 6.2). Até lá, ela fica desligada por configuração da plataforma. Assim, nenhum dono cria dados que impeçam esse retorno.
+**Quem pode ativar (definição do responsável, 08/12/2026):** o dono de qualquer estabelecimento com o adicional Vendas, atual ou futuro. A ativação continua opcional, por estabelecimento, com senha e escolha para cada pessoa; nada é ativado sozinho. Ser administrador da plataforma não substitui o adicional nem o vínculo de dono. Um caixa já ativo continua operando e pode ser desativado sem o adicional (seção 4.7). A conferência é feita no servidor, com o estabelecimento travado (`cashControlContracted`), sem variável de ambiente. A lista `CASH_CONTROL_ACTIVATION_TENANTS` (#186) foi só do teste inicial. Publicação e retorno: `docs/runbooks/liberacao-caixa-pelo-adicional.md`.
+
+**Quando a ativação fica disponível:** desde 08/12/2026, com a API em `776aece`. O responsável aceitou que qualquer dono com Vendas possa criar dados que impedem o retorno a `8f71335` (seção 6.2). Esse retorno fechou no mesmo dia, com uma ativação que converteu um acesso da equipe.
 
 ### 4.2 Tabelas
 
@@ -1358,7 +1360,7 @@ O dono passa a escolher, no acesso individual, se cancelar venda, estornar receb
 
 ### Etapa 5: caixa, com a ativação desligada (PR #171, mesclado)
 
-Cada pessoa abre, opera e fecha o próprio caixa; o dono consulta todos em Caixas. Recebimentos e estornos de vendas **e de atendimentos** entram no caixa aberto de quem executa, só nos estabelecimentos com o controle ativo. A ativação existe (tela e transação da seção 4.1), mas continua **desligada pela plataforma** (`CASH_CONTROL_ACTIVATION_ENABLED`, ausente = desligada): nenhum estabelecimento real muda até o responsável liberar.
+Cada pessoa abre, opera e fecha o próprio caixa; o dono consulta todos em Caixas. Recebimentos e estornos de vendas **e de atendimentos** entram no caixa aberto de quem executa, só nos estabelecimentos com o controle ativo. A ativação existe (tela e transação da seção 4.1), mas continua **desligada pela plataforma** (na época, `CASH_CONTROL_ACTIVATION_ENABLED`; a regra atual está na seção 4.1): nenhum estabelecimento real muda até o responsável liberar.
 
 - **Retomada (02/12/2026):** o limite interrompeu a sessão de 01/12 com o servidor quase completo e a tela começada. Nada foi descartado: o trabalho da worktree `C:/wt/caixa` foi relido e completado. Testes interrompidos daquela sessão não foram aproveitados; tudo abaixo foi rodado de novo em 02/12.
 - **Migrations 32 e 33** (só em banco descartável): `CashEnumValues1794960000000` (cinco `CAIXA_*` no enum `permission`, ações de auditoria) e `CashSessions1795046400000` (estado do controle em `tenants`, `cash_sessions`, `cash_movements`, `cash_session_totals`, vínculos de caixa em `sales`, `sale_payments` e `appointment_payments`, `sale_payments.tendered_cents` antecipada do plano do PDV). Gatilhos: abrir só com o controle ativo; caixa fechado não muda; movimento só no caixa aberto do autor e preso ao recebimento; vínculos só junto com a operação. Só aditivas; a API anterior grava NULL. A API desta versão exige a 33.

@@ -17,7 +17,6 @@ import type { DataSource } from 'typeorm';
 import { AccountsAdminService } from '../src/accounts/accounts-admin.service.js';
 import { tentativasDeAutorizacao } from '../src/approvals/approval-attempts.js';
 import { CashActivationService } from '../src/cash/cash-activation.service.js';
-import { CASH_CONTROL_ACTIVATION_ENV } from '../src/cash/cash-control.js';
 import { CashService } from '../src/cash/cash.service.js';
 import { SaleDraftsService } from '../src/sales/sale-drafts.service.js';
 import type { CreateSaleDraftDto, UpdateSaleDraftDto } from '../src/sales/sales.dto.js';
@@ -43,7 +42,6 @@ describe.skipIf(!url)('remover o acesso com esperas ou histórico de caixa', () 
   let pomada: string;
   let contador = 0;
   const nossos: string[] = [];
-  const envAntes = process.env[CASH_CONTROL_ACTIVATION_ENV];
   const VENDE = ['VENDAS_REGISTRAR', 'VENDAS_DIGITAR'];
 
   async function criar(nome: string, granted: string[], approval: string[] = []): Promise<Pessoa & { senha: string }> {
@@ -116,7 +114,6 @@ describe.skipIf(!url)('remover o acesso com esperas ou histórico de caixa', () 
     (await v.q<{ n: number }>(`SELECT count(*)::int AS n FROM audit_logs WHERE tenant_id = $1 AND target_user_id = $2 AND action::text = $3`, [est.tenantId, p.userId, acao]))[0].n;
 
   beforeAll(async () => {
-    process.env[CASH_CONTROL_ACTIVATION_ENV] = 'true';
     db = await abrirBanco(url!);
     marca = `rm${novoId().slice(0, 6)}`;
     v = apoioDeVendas(db, marca);
@@ -137,8 +134,6 @@ describe.skipIf(!url)('remover o acesso com esperas ou histórico de caixa', () 
   beforeEach(() => tentativasDeAutorizacao.limpar());
 
   afterAll(async () => {
-    if (envAntes === undefined) delete process.env[CASH_CONTROL_ACTIVATION_ENV];
-    else process.env[CASH_CONTROL_ACTIVATION_ENV] = envAntes;
     tentativasDeAutorizacao.limpar();
     if (v && nossos.length) {
       await v.q(`DELETE FROM membership_permission_overrides WHERE membership_id = ANY($1::varchar[])`, [nossos]);

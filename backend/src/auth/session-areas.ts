@@ -51,9 +51,10 @@ export async function sessionAreas(
     (await manager.query<{ key: string }[]>(ENABLED_FEATURES_SQL, [membership.tenantId])).map((l) => l.key),
   );
   const comRecurso = areas.filter((area) => areaFeatures(area).every((recurso) => ligados.has(recurso)));
-  // Caixa (etapa 5): só com o controle ativo no estabelecimento; segue a regra
-  // de manutenção (sem recurso), e Caixas e o controle são só do dono.
-  const caixa = await cashAreas(manager, membership.tenantId, membership.id, subject, valem);
+  // Caixa (etapa 5): operar, só com o controle ativo, segue a regra de
+  // manutenção (sem recurso); a tela de ativação pede o adicional Vendas.
+  // Caixas e o controle são só do dono.
+  const caixa = await cashAreas(manager, membership.tenantId, membership.id, subject, valem, ligados);
   const semSangriaAutorizada = caixa.includes('CAIXA_ATIVO') ? comRecurso : comRecurso.filter((a) => a !== 'CAIXA_SANGRIA_COM_AUTORIZACAO');
   comRecurso.splice(0, comRecurso.length, ...semSangriaAutorizada, ...caixa);
   if (ligados.has('VENDAS') || !comRecurso.some((area) => SALES_MAINTENANCE_AREAS.includes(area))) return comRecurso;

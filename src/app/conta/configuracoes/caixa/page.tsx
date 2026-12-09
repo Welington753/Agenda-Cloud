@@ -1,14 +1,15 @@
 "use client";
 
 // Configurações → Controle de caixa (só o dono; docs/plans/permissoes-individuais.md,
-// seção 4.1). Mostra o estado do controle e, quando a plataforma libera, a
+// seção 4.1). Mostra o estado do controle e, com o adicional Vendas, a
 // ativação: a lista de quem recebe ou estorna hoje e, para cada pessoa, sem
 // nada pré-marcado, operar o próprio caixa ou deixar de receber e estornar.
 // Resumo antes de confirmar; a confirmação pede a senha recente do dono.
 //
-// Nesta versão a ativação continua desligada pela plataforma (janela de
-// retorno da publicação do caixa): a tela só informa. Quem recusa tudo é o
-// servidor (`ATIVACAO_INDISPONIVEL`, `ATIVACAO_INCOMPLETA`, `EQUIPE_ALTERADA`).
+// Quem recusa tudo é o servidor (`RECURSO_NAO_CONTRATADO`,
+// `ATIVACAO_INCOMPLETA`, `EQUIPE_ALTERADA`). `activationReleased` falso e
+// `ATIVACAO_INDISPONIVEL` só vêm das APIs até 3de1cdf, que tinham uma liberação
+// à parte: ficam para o caso de um retorno da API.
 import { useRef, useState } from "react";
 import { useRealAuth } from "@/lib/auth/real-auth-context";
 import { PaginaConta } from "@/components/conta/pagina-conta";

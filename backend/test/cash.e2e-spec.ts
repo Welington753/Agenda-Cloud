@@ -145,9 +145,9 @@ describe('rotas do caixa (e2e)', () => {
       .post('/tenants/t1/cash-control/activate')
       .send({ requestKey: CHAVE, expectedVersion: 'v1', choices: [{ membershipId: 'm1', choice: 'CAIXA' }] })
       .expect(400);
-    ativacao.activate.mockRejectedValueOnce(new ConflictException({ code: 'ATIVACAO_INDISPONIVEL', message: 'Ainda não liberada.' }));
+    ativacao.activate.mockRejectedValueOnce(new ConflictException({ code: 'RECURSO_NAO_CONTRATADO', message: 'Sem o adicional.' }));
     const r = await servidor().post('/tenants/t1/cash-control/activate').send({ requestKey: CHAVE, expectedVersion: 'v1', choices: [] }).expect(409);
-    expect(r.body.code).toBe('ATIVACAO_INDISPONIVEL');
+    expect(r.body.code).toBe('RECURSO_NAO_CONTRATADO');
     await servidor().post('/tenants/t1/cash-control/deactivate').send({}).expect(200);
     expect(ativacao.deactivate).toHaveBeenCalledWith('user_1', 'session_1', 't1');
     await servidor().post('/tenants/t1/cash-control/deactivate').send({ force: true }).expect(400);

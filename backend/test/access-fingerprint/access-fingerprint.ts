@@ -142,6 +142,8 @@ export interface Implementacao {
     manager: EntityManager,
     membership: { id: string; tenantId: string; role: EstablishmentRole; professionalId?: string | null },
   ) => Promise<string[]>;
+  /** Só na referência: quem vê a ativação do controle de caixa. */
+  controleDeCaixa?: (c: Cenario) => boolean;
   /** Ações cuja rota, nesta implementação, recebe outra entrada de ajustes
    * que a de `ACOES` (a do código atual). */
   entradaDaRota: Readonly<Record<string, Entrada>>;
@@ -214,6 +216,7 @@ export function implementacaoAntes(): Implementacao {
       throw new Error('definido abaixo');
     },
     sessionAreas: (manager, membership) => aSessionAreas(manager, membership),
+    controleDeCaixa: (c) => c.role === EstablishmentRole.DONO && c.recursos.has(FeatureKey.VENDAS),
     entradaDaRota: ENTRADA_DO_PILOTO,
     usadas: new Set(),
   };
@@ -573,7 +576,11 @@ export async function accessFingerprint(impl: Implementacao, c: Cenario): Promis
     role: c.role,
     professionalId: c.profissional === 'sem' ? null : PROFISSIONAL_ID,
   });
-  pares.push(...paresDeAreas(impl, 'sessao', areas, c.role, valem));
+  const CONTROLE = 'CAIXA_CONTROLE';
+  pares.push(...paresDeAreas(impl, 'sessao', areas.filter((a) => a !== CONTROLE), c.role, valem));
+  // A tela que ativa o controle de caixa: o piloto não a tem, então a
+  // referência é a regra escrita (dono com o adicional Vendas).
+  pares.push(`sessao.controle-de-caixa=${(impl.controleDeCaixa?.(c) ?? areas.includes(CONTROLE)) ? 'sim' : 'nao'}`);
 
   // Campos e totais visíveis.
   const quem = { role: c.role, overrides: valem };

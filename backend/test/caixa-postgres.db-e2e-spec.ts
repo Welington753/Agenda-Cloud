@@ -1,7 +1,8 @@
 // Caixas independentes (docs/plans/permissoes-individuais.md, seção 4; etapas 5
 // e 6) pelos serviços de verdade contra PostgreSQL descartável, com dados
 // fictícios e valores que se conferem à mão. Esperados escritos a partir do
-// plano.
+// plano. Quem pode ativar (o adicional Vendas) está em
+// caixa-adicional-postgres.db-e2e-spec.ts.
 //
 // O banco é dividido com os outros specs: no fim, os vínculos individuais
 // criados ou convertidos aqui voltam a LEGADO sem ajustes e deixam de ser
@@ -13,7 +14,6 @@ import { tentativasDeAutorizacao } from '../src/approvals/approval-attempts.js';
 import { sessionAreas } from '../src/auth/session-areas.js';
 import { hashPassword } from '../src/auth/password-hasher.js';
 import { CashActivationService } from '../src/cash/cash-activation.service.js';
-import { CASH_CONTROL_ACTIVATION_ENV } from '../src/cash/cash-control.js';
 import { CashService } from '../src/cash/cash.service.js';
 import { EstablishmentRole } from '../src/entities/enums/establishment-role.enum.js';
 import { PaymentsService } from '../src/payments/payments.service.js';
@@ -45,7 +45,6 @@ describe.skipIf(!url)('caixa pelos serviços reais', () => {
   let bruno: Pessoa;
   let caio: Pessoa;
   let leo: Pessoa;
-  const envAntes = process.env[CASH_CONTROL_ACTIVATION_ENV];
 
   async function criar(nome: string, senha: string, granted: string[], approval: string[] = []): Promise<Pessoa> {
     const r = await individual.create(est.dono.userId, est.dono.sessionId, est.tenantId, {
@@ -96,7 +95,6 @@ describe.skipIf(!url)('caixa pelos serviços reais', () => {
     );
 
   beforeAll(async () => {
-    process.env[CASH_CONTROL_ACTIVATION_ENV] = 'true';
     db = await abrirBanco(url!);
     marca = `cx${novoId().slice(0, 6)}`;
     v = apoioDeVendas(db, marca);
@@ -134,8 +132,6 @@ describe.skipIf(!url)('caixa pelos serviços reais', () => {
   beforeEach(() => tentativasDeAutorizacao.limpar());
 
   afterAll(async () => {
-    if (envAntes === undefined) delete process.env[CASH_CONTROL_ACTIVATION_ENV];
-    else process.env[CASH_CONTROL_ACTIVATION_ENV] = envAntes;
     tentativasDeAutorizacao.limpar();
     if (v && nossos.length) {
       await v.q(`DELETE FROM membership_permission_overrides WHERE membership_id = ANY($1::varchar[])`, [nossos]);
@@ -171,20 +167,6 @@ describe.skipIf(!url)('caixa pelos serviços reais', () => {
     const areas = await sessionAreas(db.manager, { id: est.dono.membershipId, tenantId: est.tenantId, role: EstablishmentRole.DONO });
     expect(areas).not.toContain('CAIXA_MEU');
     expect(areas).toContain('CAIXA_CONTROLE');
-  });
-
-  it('ativação indisponível sem a liberação da plataforma', async () => {
-    const previa = await ativacao.preview(est.dono.userId, est.tenantId);
-    process.env[CASH_CONTROL_ACTIVATION_ENV] = 'false';
-    try {
-      expect(
-        await codigoDe(ativacao.activate(est.dono.userId, est.dono.sessionId, est.tenantId, { requestKey: novaChave(), expectedVersion: previa.version, choices: [] })),
-      ).toBe('ATIVACAO_INDISPONIVEL');
-      const areas = await sessionAreas(db.manager, { id: est.dono.membershipId, tenantId: est.tenantId, role: EstablishmentRole.DONO });
-      expect(areas).not.toContain('CAIXA_CONTROLE');
-    } finally {
-      process.env[CASH_CONTROL_ACTIVATION_ENV] = 'true';
-    }
   });
 
   it('ativação: lista quem recebe, recusa incompleta ou desatualizada e converte o modelo anterior', async () => {

@@ -8,11 +8,14 @@
 // entrada e sangria direta ou com autorização) ou deixar de receber e
 // estornar. A versão da prévia muda com qualquer alteração dessas pessoas.
 //
-// ATIVAR (só o dono, senha recente, adicional Vendas, liberação da
-// plataforma), numa transação:
+// ATIVAR (só o dono, senha recente, adicional Vendas), numa transação:
 // - trava o estabelecimento com FOR UPDATE (os recebimentos leem o controle
-//   com FOR SHARE; a equipe grava com o estabelecimento travado);
+//   com FOR SHARE; a equipe e a assinatura gravam com o estabelecimento
+//   travado);
 // - repetição com a mesma chave devolve o estado gravado;
+// - já com a trava, confere o adicional Vendas (`cashControlContracted`): sem
+//   ele, 409 `RECURSO_NAO_CONTRATADO`. Uma retirada do adicional em paralelo
+//   ou termina antes e recusa, ou espera a ativação;
 // - relê e trava as pessoas: lista diferente da prévia, 409 `EQUIPE_ALTERADA`;
 //   pessoa sem escolha, 409 `ATIVACAO_INCOMPLETA` com as pendentes (nunca se
 //   retira acesso por omissão);
@@ -20,9 +23,9 @@
 //   hoje (o que a prévia mostrou), mais a escolha;
 // - grava as concessões, a ativação e a auditoria de cada pessoa.
 //
-// DESATIVAR: só com todos os caixas fechados (409 `CAIXAS_ABERTOS`). O
-// histórico fica; as concessões de caixa ficam gravadas, sem efeito, até uma
-// nova ativação.
+// DESATIVAR: só com todos os caixas fechados (409 `CAIXAS_ABERTOS`), com ou
+// sem o adicional. O histórico fica; as concessões de caixa ficam gravadas,
+// sem efeito, até uma nova ativação.
 import { ConflictException, Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { DataSource } from 'typeorm';
@@ -50,7 +53,7 @@ import {
   type OfferedPermission,
 } from '../team/individual-team-access.js';
 import { CASH_OWNER_ONLY_MESSAGE, canOpenCash, isCashOwner } from './cash-access.js';
-import { activationReleased } from './cash-control.js';
+import { ACTIVATION_RELEASED, cashControlContracted } from './cash-control.js';
 import type { ActivateCashControlDto, ActivationChoice } from './cash.dto.js';
 
 const conflito = (code: string, message: string, extra: Record<string, unknown> = {}) => new ConflictException({ code, message, ...extra });
@@ -178,8 +181,8 @@ export class CashActivationService {
       enabled: !!t.enabled_at,
       enabledAt: t.enabled_at ? new Date(t.enabled_at).toISOString() : null,
       enabledBy: t.enabled_by ? { name: t.enabled_by } : null,
-      activationReleased: activationReleased(),
-      addonContracted: await featureEnabled(manager, a.tenantId, FeatureKey.VENDAS),
+      activationReleased: ACTIVATION_RELEASED,
+      addonContracted: await cashControlContracted(manager, a.tenantId),
       openSessions: abertos.map((s) => ({ id: s.id, number: s.number, operator: { name: s.name } })),
     };
   }
@@ -189,7 +192,7 @@ export class CashActivationService {
     const manager = this.dataSource.manager;
     const a = await this.dono(manager, userId, tenantId);
     const { people, version } = await this.montarPrevia(manager, a, false);
-    return { activationReleased: activationReleased(), people, version };
+    return { activationReleased: ACTIVATION_RELEASED, people, version };
   }
 
   private async montarPrevia(manager: EntityManager, a: AuthorizedTenant, travar: boolean) {
@@ -238,12 +241,6 @@ export class CashActivationService {
     return this.dataSource.transaction(async (tx) => {
       await requireRecentReauth(tx, sessionId, now);
       const a = await this.dono(tx, userId, tenantId);
-      if (!activationReleased()) {
-        throw conflito('ATIVACAO_INDISPONIVEL', 'A ativação do controle de caixa ainda não foi liberada para os estabelecimentos.');
-      }
-      if (!(await featureEnabled(tx, a.tenantId, FeatureKey.VENDAS))) {
-        throw conflito('RECURSO_NAO_CONTRATADO', 'O controle de caixa faz parte do adicional Vendas, que este estabelecimento não contratou.');
-      }
       const [t] = linhasDe<{ enabled: boolean; request_key: string | null }>(
         await tx.query(
           `SELECT cash_control_enabled_at IS NOT NULL AS enabled, cash_control_request_key AS request_key FROM tenants WHERE id = $1 FOR UPDATE`,
@@ -253,6 +250,9 @@ export class CashActivationService {
       if (t.enabled) {
         if (t.request_key === dto.requestKey) return { created: false, enabled: true };
         throw conflito('JA_ATIVO', 'O controle de caixa já está ativo neste estabelecimento.');
+      }
+      if (!(await cashControlContracted(tx, a.tenantId))) {
+        throw conflito('RECURSO_NAO_CONTRATADO', 'O controle de caixa faz parte do adicional Vendas, que este estabelecimento não contratou.');
       }
       const previa = await this.montarPrevia(tx, a, true);
       if (previa.version !== dto.expectedVersion) {
