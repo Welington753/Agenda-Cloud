@@ -124,9 +124,15 @@ Decisões do responsável (09/12/2026):
     - o `Date` do Node ficou atrás do `now()` do PostgreSQL em 2.996 de 3.000 leituras, por até 3 ms.
 
     **Hipótese:** diferença de resolução entre os relógios no Windows. Sem correção.
-  - `tests/browser/same-origin-proxy-flow.spec.ts:502`, intermitente no CI. **Comprovado:** falhou na primeira tentativa deste PR e de dois PRs anteriores (24/11 e 27/11/2026), e passou ao repetir. **Hipóteses:**
-    - estado do relé herdado do teste anterior;
-    - ordem dos eventos do Playwright.
+  - `tests/browser/same-origin-proxy-flow.spec.ts:502`, intermitente no CI. **Comprovado:**
+    - falhou na primeira tentativa deste PR (head `f3c25f8`) e de dois PRs anteriores (24/11 e 27/11/2026), e passou ao repetir;
+    - falhou de novo no head `b52ce9e`, primeira tentativa, em 230 ms;
+    - no trace dessa falha, o `GET /agenda_api/auth/me` recebeu 502 com `proxy-error=upstream-unavailable` e o endereço de acordar, cerca de 2 ms antes de o teste ver o pedido de partida contado pelo relé;
+    - mesmo assim, a lista preenchida por `page.on("response")` ainda estava vazia na asserção (`leituras[0]` indefinido).
+
+    **Hipóteses:**
+    - ordem dos eventos: o relé conta o pedido antes de o evento `response` do Playwright chegar ao teste. O trace reforça esta hipótese, mas não a prova;
+    - estado do relé herdado do teste anterior: o trace a enfraquece, porque o 502 esperado aconteceu neste teste.
 
     Sem correção.
 - **Só neste computador:** os `node_modules` da worktree vieram de `C:/wt/caixa-liberacao`. Demonstração em `%USERPROFILE%/AgendaCloud-operacoes/teste-modelos-de-acesso`.
