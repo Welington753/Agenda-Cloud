@@ -1,0 +1,121 @@
+# Modelos de acesso na Equipe
+
+Plano do lote que acrescenta modelos de acesso ao formulário de "Equipe e acessos": Gerente, Profissional, Recepcionista e Personalizado. A tabela da seção 3 foi aprovada pelo responsável em 09/12/2026.
+
+## 1. O que é um modelo
+
+Um modelo é uma sugestão de permissões individuais. Ao escolher um modelo, o formulário fica preenchido com essa sugestão. O dono confere, marca ou desmarca o que quiser e salva.
+
+- O catálogo de permissões continua inteiro à vista, qualquer que seja o modelo.
+- Vale o que estiver marcado ao salvar. O modelo não concede nada escondido e não limita nada.
+- O modelo não é gravado: o vínculo guarda só as permissões (linhas `GRANTED` e `APPROVAL`). Por isso, mudar um modelo no futuro não altera nenhum acesso já cadastrado. Não há migration.
+- O modelo não mexe no cargo, e mudar o cargo não mexe nas permissões.
+- Personalizado não é um modelo: não sugere nada e não mexe nas marcações.
+- Nada aqui recria as regras antigas de perfil (`RECEPTIONIST_PERMISSIONS`, papel GERENTE do LEGADO). A conversão de um acesso LEGADO continua manual e não oferece modelo. Nenhum acesso é convertido automaticamente.
+
+## 2. Onde fica cada regra
+
+| Regra | Lugar |
+|---|---|
+| Conteúdo dos modelos | `backend/src/team/access-templates.ts` (`ACCESS_TEMPLATES`) |
+| O que a visão da Equipe manda (`accessTemplates`) | `accessTemplatesView` no mesmo arquivo, chamado por `team/team.service.ts`. Sem o controle de caixa, os itens do caixa saem e voltam explicados em `omitted` |
+| Conferência ao gravar | A mesma de qualquer conjunto: `validarConcessoesIndividuais` em `team/individual-team-access.ts`. Nenhuma rota nova |
+| Aplicar um modelo, pedir confirmação, diferenças | `src/lib/equipe/modelos-de-acesso.ts` |
+| Bloqueio por dependência e destaque de autorizar | `motivoDoBloqueio` e `autorizacoesConcedidas` em `src/lib/equipe/permissoes-individuais.ts` |
+| Tela | `src/app/conta/configuracoes/equipe/seletor-de-modelo.tsx`, usado em `criar-acesso-individual.tsx` e `acesso-individual.tsx` (edição) |
+
+Uma API anterior, sem `accessTemplates`, faz a tela esconder o seletor.
+
+## 3. Sugestão de cada modelo (aprovada em 09/12/2026)
+
+Legenda: **D** = permitida diretamente; **A** = somente com autorização; **—** = não sugerida (o dono marca, se quiser).
+
+| Permissão | Escopo | Gerente | Profissional | Recepcionista |
+|---|---|---|---|---|
+| Ver a própria agenda ¹ | próprio | D | D | — |
+| Iniciar, concluir e marcar falta nos próprios atendimentos ¹ | próprio | D | D | — |
+| Ver as próprias comissões ¹ ² | próprio | D | D | — |
+| Consultar a agenda | todos | D | — | D |
+| Confirmar, iniciar, concluir e marcar falta | todos | D | — | D |
+| Criar, remarcar e cancelar reservas | todos | D | — | D |
+| Consultar e tratar solicitações | todos | D | — | D |
+| Consultar e cadastrar clientes | todos | D | — | D |
+| Consultar serviços | todos | D | — | D |
+| Gerenciar serviços | todos | D | — | — |
+| Consultar profissionais | todos | D | — | D |
+| Gerenciar profissionais e horários | todos | D | — | — |
+| Consultar e registrar recebimentos | todos | D | — | D |
+| Estornar recebimento de atendimento | todos | D | — | **A** |
+| Consultar as comissões de todos ² | todos | D | — | — |
+| Configurar comissões ² | todos | — | — | — |
+| Visão geral | o que a pessoa já consulta | D | — | — |
+| Ver estoque ³ | todos | D | — | D |
+| Produtos, movimentar, estornar, conferir ³ | todos | D | — | — |
+| Registrar vendas ⁴ | próprias | D | D | D |
+| Venda digitada ⁴ | próprias | D | — | — |
+| Retomar esperas de outras pessoas ⁴ | outras | D | — | D |
+| Receber as próprias vendas ⁴ | próprias | D | — | D |
+| Receber vendas de outras pessoas ⁴ | outras | D | — | D |
+| Preço diferente do sugerido ⁴ | próprias | D | — | **A** |
+| Consultar todas as vendas ⁴ | todos | D | — | — |
+| Cancelar vendas ⁴ | próprias; todas com a consulta | D | **A** | **A** |
+| Estornar recebimento de venda ⁴ | todos | D | — | — |
+| Abrir, fechar e registrar entrada no próprio caixa ⁵ | próprio caixa | D | — | D |
+| Sangria ⁵ | próprio caixa | D | — | **A** |
+| Autorizar preço, cancelamento e os dois estornos | pedidos de outra pessoa | D | — | — |
+| Autorizar sangria ⁵ | pedidos de outra pessoa | D | — | — |
+| Gerenciar equipe, configurações, unificar clientes | — | bloqueado ⁶ | bloqueado ⁶ | bloqueado ⁶ |
+
+1. Só com um profissional da Agenda ligado ao acesso. Sem ele, os itens ficam de fora, com o motivo.
+2. Exige o adicional Comissões.
+3. Exige o adicional Estoque.
+4. Exige o adicional Vendas.
+5. Só com o controle de caixa ativo. Com ele ativo, receber e estornar trazem "abrir o próprio caixa" como dependência.
+6. Continuam só do dono. A delegação da Equipe segue adiada.
+
+Decisões do responsável (09/12/2026):
+
+- Gerente recebe as cinco permissões de autorizar, destacadas no resumo antes de salvar. Comissões: consultar, sem configurar.
+- Profissional registra vendas e cancela as próprias somente com autorização, sem receber pagamentos.
+- Recepcionista consulta o estoque, sem alterar produtos ou quantidades. Visão geral desmarcada.
+- Personalizado não tem sugestão.
+
+## 4. Comportamento da tela
+
+- **Criação:** começa em Personalizado, sem nada marcado.
+- **Aplicar um modelo:** entram só os itens que este dono pode liberar agora, para este acesso, com as dependências fechadas. O resto aparece em "Sugeridas pelo modelo, mas não aplicadas", com o motivo: adicional, restrição do dono, dependência, profissional não ligado ou caixa desligado.
+- **Edição:** abre com exatamente as permissões salvas, sem modelo escolhido. Nenhum modelo é reaplicado.
+- **Trocar de modelo:**
+  - a confirmação aparece quando a troca substituiria escolhas do dono, ou seja, ajustes feitos depois da última sugestão ou, na edição, as permissões salvas;
+  - ela mostra o que entra, o que sai, os níveis que mudam e o que não será aplicado;
+  - "Manter minhas escolhas" não muda nada, e a escolha do modelo só muda ao confirmar.
+- **Nada é gravado antes de salvar.**
+- **Na matriz:** um item cuja dependência não pode ser liberada fica bloqueado, com o motivo. O que ainda não existe por esta tela (gerenciar a equipe, configurações, unificar clientes e, com o controle desligado, o caixa) aparece na matriz, bloqueado e explicado.
+- **Resumo:** as permissões de autorizar marcadas ficam destacadas no topo de "O que será concedido".
+
+## 5. Testes
+
+- `backend/src/team/access-templates.spec.ts`: forma dos modelos, as decisões da tabela, aceitação pelo servidor com e sem caixa e com e sem profissional, e o acesso efetivo depois de salvo pelas mesmas políticas das rotas (níveis, autorizar, Visão geral, estoque, recebimentos). O papel interno não muda nada.
+- `src/lib/equipe/modelos-de-acesso.test.ts`: aplicar (adicional, restrição do dono, dependência, profissional, fora do catálogo), confirmação, diferenças com níveis, bloqueio por dependência e destaque de autorizar.
+- `backend/test/modelos-de-acesso-postgres.db-e2e-spec.ts`, pelos serviços reais:
+  - os modelos na visão, com e sem caixa;
+  - linhas exatas gravadas para cada modelo;
+  - nenhuma coluna de modelo no vínculo;
+  - a edição devolve o salvo, e trocar só o cargo não muda permissão;
+  - recusas por profissional e por adicional;
+  - isolamento: 404 para outro estabelecimento.
+- `tests/browser/modelos-de-acesso-flow.spec.ts` (`npm run test:browser:modelos-de-acesso`), pela tela:
+  - criar com a sugestão, ajustar, confirmar a troca e manter as escolhas;
+  - Personalizado não mexe em nada, e nada é gravado antes de criar;
+  - a edição abre o salvo; trocar e cancelar não grava; trocar e salvar grava;
+  - capturas em 1280, 390 e 360 px, claro e escuro.
+- A suíte `equipe-individual` passou a conferir que o formulário começa em Personalizado, sem nada marcado.
+
+## 6. Estado e retomada
+
+- **09/12/2026:**
+  - implementado na branch `feat/modelos-de-acesso` (worktree `C:/wt/modelos-acesso`), a partir de `0b8cc2d`;
+  - PR para `integration/nestjs-typeorm-frontend`, sem merge e sem deploy até a revisão do responsável;
+  - a obrigatoriedade do caixa aberto para receber pelo PDV é outra mudança, com plano próprio (`docs/plans/caixa-obrigatorio-no-pdv.md`, em PR separado).
+- **Só neste computador:** o banco descartável da sessão, no diretório temporário. Os `node_modules` da worktree vieram de `C:/wt/caixa-liberacao`.
+- **Próximo passo:** revisão do responsável na demonstração e no PR.
