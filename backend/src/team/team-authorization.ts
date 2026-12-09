@@ -17,7 +17,7 @@ import { MANAGER_PERMISSION_FEATURE, type ManagerPermission } from '../common/ma
 import { FeatureKey } from '../entities/enums/feature-key.enum.js';
 import { featureEnabled } from '../commercial/commercial-gate.js';
 import { individualAvailability, type OfferedPermission, type UnavailableReason } from './individual-team-access.js';
-import { controleDeCaixa } from '../cash/cash-control.js';
+import { caixaObrigatorioNoPdv, controleDeCaixa } from '../cash/cash-control.js';
 
 export interface TeamManager extends AuthorizedTenant {
   /** O que este dono pode conceder (só o que ele próprio pode fazer). */
@@ -33,6 +33,10 @@ export interface TeamManager extends AuthorizedTenant {
   /** Controle de caixa ativo no estabelecimento (lido sem trava; quem grava
    * relê depois de travar o estabelecimento). */
   cashControl: boolean;
+  /** Caixa obrigatório no PDV (chave ligada e adicional Vendas; lido sem
+   * trava): receber e estornar venda exigem caixa aberto, e o modelo anterior
+   * não os concede (docs/plans/caixa-obrigatorio-no-pdv.md, seção 3.4). */
+  pdvCashRequired: boolean;
 }
 
 export async function resolveTeamManager(manager: EntityManager, userId: string, tenantId: string): Promise<TeamManager> {
@@ -62,10 +66,12 @@ export async function resolveTeamManager(manager: EntityManager, userId: string,
   );
   if (comissoes) contratados.add(FeatureKey.COMISSOES);
   const cashControl = await controleDeCaixa(manager, authorized.tenantId, false);
+  const pdvCashRequired = await caixaObrigatorioNoPdv(manager, authorized.tenantId, false);
   return {
     ...authorized,
     cashControl,
-    individualAvailability: individualAvailability(authorized.subject, overrides, contratados, cashControl),
+    pdvCashRequired,
+    individualAvailability: individualAvailability(authorized.subject, overrides, contratados, cashControl, pdvCashRequired),
     grantable: grantableStaffPermissions(authorized.subject, overrides).filter(
       (p) => p !== OWN_COMMISSIONS_PERMISSION || comissoes,
     ),

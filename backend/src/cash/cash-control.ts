@@ -53,6 +53,29 @@ export async function controleDeCaixa(manager: EntityManager, tenantId: string, 
   return linha?.ativo === true;
 }
 
+/** Caixa obrigatório para receber pelo PDV (docs/plans/caixa-obrigatorio-no-pdv.md,
+ * seção 3): com a chave da transição ligada (`pdv_cash_requirement`, só o
+ * roteiro liga) e o adicional Vendas, receber e estornar venda exigem o caixa
+ * aberto de quem executa, e o controle não desliga. Chave desligada: nada
+ * muda. Na ordem de travas, vem logo depois do passo 1: a chave é lida com
+ * FOR SHARE, e quem a liga ou desliga a trava com FOR UPDATE. O gatilho
+ * `pdv_cash_required` aplica a mesma regra no banco. */
+export async function caixaObrigatorioNoPdv(manager: EntityManager, tenantId: string, trava = true): Promise<boolean> {
+  const [linha] = linhasDe<{ ligada: boolean }>(
+    await manager.query(`SELECT enabled_at IS NOT NULL AS ligada FROM pdv_cash_requirement WHERE id${trava ? ' FOR SHARE' : ''}`),
+  );
+  if (linha?.ligada !== true) return false;
+  return cashControlContracted(manager, tenantId);
+}
+
+export const CAIXA_OBRIGATORIO_NO_PDV = 'CAIXA_OBRIGATORIO_NO_PDV';
+
+export const caixaObrigatorioNoPdvSemControle = () =>
+  new ConflictException({
+    code: CAIXA_OBRIGATORIO_NO_PDV,
+    message: 'Para receber pelo PDV, o dono precisa ativar o controle de caixa em Configurações > Caixa.',
+  });
+
 /** Passo 3: o caixa aberto de quem executa, travado. Sem caixa aberto, 409
  * `CAIXA_NAO_ABERTO`. */
 export async function caixaAbertoDe(
