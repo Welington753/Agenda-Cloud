@@ -232,10 +232,34 @@ Durante as etapas, um estabelecimento que não ativar o controle continua regist
   - conteúdo do aviso aprovado; a data e o prazo de 14 dias continuam sem aprovação;
   - aviso implementado no PR #193 (branch `feat/aviso-caixa-obrigatorio`, worktree `C:/wt/aviso-caixa`), sem efeito enquanto a variável da data não for definida;
   - testes de concorrência incluídos no PR #192.
+- **09/12/2026, preparação sem merge nem publicação:**
+  - roteiro da chave escrito (`docs/runbooks/chave-caixa-obrigatorio-no-pdv.md`, scripts em `docs/runbooks/chave-caixa-obrigatorio/`) e ensaiado num banco descartável com a migration 41. Resultado na seção 9 do roteiro;
+  - a data do aviso não liga a chave (seção 4.2). Ligar continua exigindo a autorização do responsável, um levantamento atualizado e um backup conferido;
+  - o backup depende de autorização específica do responsável, e não de quem executa (seção 4.3);
+  - mapa técnico completado: a linha do aviso e da chave e o item de operação.
+- **Integração dos PRs #190 a #193.** Os quatro partem de `0b8cc2d`, ainda o head da integração.
+  - **Conferência:** o merge de cada par e o dos quatro juntos não têm conflito. Os quatro juntos, num ensaio local sem push, passaram em:
+    - typecheck, build e lint do backend;
+    - tipos e lint do web;
+    - unitários de `team`, `cash` e `sales` no backend e de `equipe`, `caixa`, `vendas`, `conta` e `servicos` no web.
+
+    Num teste temporário, o modelo de acesso não marcou receber venda bloqueado pelo caixa obrigatório e mostrou o motivo.
+  - **Ordem proposta**, cada merge só depois da revisão e com o CI verde no head final:
+    1. **#192** (implementação), como está: o CI já passou sobre a base atual.
+    2. **#193** (aviso), depois do #192. Atualizar a branch com um merge da integração, sem rebase nem force push, e esperar o CI no head novo. Motivo: os dois mudam `src/app/conta/configuracoes/caixa/page.tsx`.
+    3. **#190** (este plano e o roteiro), depois dos dois, porque o mapa técnico e o roteiro citam o código deles. Só documentação: não precisa atualizar a branch nem rodar CI.
+    4. **#191** (modelos de acesso), quando o responsável aprovar a revisão visual. Merge com o mesmo cuidado: atualizar a branch com a integração e esperar o CI, porque ele e o #192 mudam a Equipe (`team.service.ts`, contratos e motivos da matriz). Nessa atualização, entra como teste permanente o caso do modelo com o caixa obrigatório. Se o #191 for aprovado antes do merge do #192, ele entra primeiro, sem atualização, e quem atualiza e ganha o teste é o #192.
+  - **Testes:** só a atualização de branch com mudança de código na base repete o CI. A entrada de documentação na base não repete nada.
 - **Falha intermitente conhecida, fora destes PRs** (registro principal no plano dos modelos de acesso, `docs/plans/modelos-de-acesso.md`, e no PR #191): `backend/test/caixa-adicional-postgres.db-e2e-spec.ts:246`, só neste computador.
   - **Comprovado na revisão de 09/12/2026:** o código da API publicada (`776aece`) falhou nesse teste em 4 de 4 execuções num banco descartável com a migration 41, e em 2 de 3 num banco só com a migration 40. A falha não depende da migration 41.
   - **Comprovado antes:** nas falhas, a idade da confirmação de senha fica negativa, com o relógio do Node alguns milissegundos atrás do `now()` do PostgreSQL.
   - **Hipótese, não comprovada:** diferença de resolução entre os relógios no Windows.
   - O spec novo do PR #192 grava a confirmação um minuto no passado e não depende disso.
 - **Só neste computador:** o backup usado, em `%USERPROFILE%/AgendaCloud-operacoes/lote-permissoes-pdv-piloto-2026-12-08T19-26-41Z`, e as leituras de estado de 08/12, em `%USERPROFILE%/AgendaCloud-operacoes/publicacao-caixa-pdv-2026-12-08`.
-- **Próximo passo:** o responsável revisa os PRs #192 e #193 e aprova a data (seção 4.2). Depois, backup novo e levantamento definitivo, o passo de roteiro da chave, e só então a publicação.
+- **Só neste computador:** o ensaio do roteiro da chave, em `%USERPROFILE%/AgendaCloud-operacoes/teste-chave-caixa` (scripts `testar.ps1` e `testar-funcao.ps1`, resultados e o banco descartável na porta 55487, parado).
+- **Próximo passo:** o responsável:
+  - revisa os PRs #190, #192 e #193;
+  - faz a revisão visual do #193 e do #191;
+  - aprova a data e o prazo (seção 4.2).
+
+  Depois vêm os merges, na ordem acima, e a publicação com a chave desligada. Na data aprovada, ligar a chave exige ainda a autorização para ligar, um backup novo e conferido e o levantamento definitivo, e segue o roteiro.
