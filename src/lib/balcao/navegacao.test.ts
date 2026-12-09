@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { ehCatalogoDoBalcao, ehCategoriasDoBalcao, caminhoDoCatalogoDoBalcao, type CategoriaDoBalcao } from "@/lib/api/balcao-api";
 import {
+  AVISO_SEM_PRODUTO_A_VENDA,
   RAIZ,
   SEM_SUBCATEGORIA,
   TODOS_DA_CATEGORIA,
+  avisoDaBuscaVazia,
   caminhoDoProduto,
   caminhoNoCatalogo,
   chaveDaPosicao,
@@ -11,6 +13,16 @@ import {
   vistaDoCatalogo,
   voltarUmNivel,
 } from "./navegacao";
+
+describe("catálogo vazio: o aviso diz o que falta", () => {
+  it("sem produto à venda: finalidade, preço de venda e PDV", () => {
+    for (const exigencia of ["finalidade Venda ou Ambos", "preço de venda", "disponíveis no PDV"]) expect(AVISO_SEM_PRODUTO_A_VENDA).toContain(exigencia);
+  });
+
+  it("busca sem resultado: o termo digitado e por que um produto do Estoque não aparece", () => {
+    expect(avisoDaBuscaVazia("  coca ")).toBe("Nenhum produto com “coca”. Produto sem preço de venda ou retirado do PDV fica só no Estoque.");
+  });
+});
 
 const CABELO: CategoriaDoBalcao = {
   id: "cab",

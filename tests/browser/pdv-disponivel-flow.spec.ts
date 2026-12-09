@@ -1,6 +1,8 @@
 // DISPONÍVEL NO PDV (docs/plans/pdv-balcao.md, seção 3.2), pela tela, contra o
 // backend real e o PostgreSQL DESCARTÁVEL. Conta e dados fictícios.
 //
+// 0. Só com produto sem preço, o Balcão vazio e a busca dizem o que falta; o
+//    cadastro explica o campo e, com o preço salvo, o produto aparece.
 // 1. Estoque: "Retirar do PDV" no menu do produto; a etiqueta "Fora do PDV"
 //    aparece e o produto continua ativo, com o saldo.
 // 2. Balcão: o produto some da categoria, da contagem e da busca; a categoria
@@ -50,6 +52,29 @@ test("Disponível no PDV: retirar no Estoque, Balcão, carrinho, espera e recolo
       expect(r.status(), await r.text()).toBe(200);
       return ((await r.json()) as { id: string }).id;
     };
+
+    // ------------------------- 0. produto com saldo e sem preço de venda
+    const semPreco = await page.request.post(`${base}/stock/products`, {
+      data: { requestKey: chave(), name: "Toalha de rosto", description: null, internalCode: null, categoryId: await categoria("Acessórios"), subcategoryId: null, purpose: "AMBOS", unit: "UN", minQuantityMilli: 0, initialQuantityMilli: 5_000, salePriceCents: null },
+    });
+    expect(semPreco.status(), await semPreco.text()).toBe(200);
+    const vazio = page.getByTestId("catalogo-vazio");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/conta/balcao");
+    await expect(vazio).toContainText("preço de venda cadastrado e disponíveis no PDV");
+    await page.getByTestId("busca-do-balcao").fill("toalha");
+    await expect(vazio).toContainText("Nenhum produto com “toalha”. Produto sem preço de venda ou retirado do PDV fica só no Estoque.");
+    await page.goto("/conta/estoque/produtos");
+    await page.getByRole("button", { name: "Ações de Toalha de rosto" }).click();
+    await page.getByRole("menuitem", { name: "Editar", exact: true }).click();
+    await expect(page.getByText("Preço por UN. Sem preço, o produto fica só no Estoque e não aparece no Balcão.")).toBeVisible();
+    await page.locator("#produto-preco").fill("15,00");
+    await page.getByRole("button", { name: "Salvar alterações" }).click();
+    await expect(page.locator("#produto-preco")).toHaveCount(0);
+    await page.goto("/conta/balcao");
+    await page.getByTestId("bloco-do-catalogo").filter({ hasText: "Acessórios" }).click();
+    await expect(page.getByRole("button", { name: "Adicionar Toalha de rosto", exact: true })).toBeVisible();
+
     const cabelo = await categoria("Cabelo");
     const barba = await categoria("Barba");
     const produtos = new Map<string, string>();

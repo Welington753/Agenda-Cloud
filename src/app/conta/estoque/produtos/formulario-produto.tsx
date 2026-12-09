@@ -20,6 +20,7 @@ import { CheckCircle2 } from "lucide-react";
 import type { CategoriaEstoque, DadosDoProduto, ProdutoEstoque } from "@/lib/api/estoque-api";
 import { lerQuantidade, MAIOR_SALDO_MILLI, quantidadeParaCampo, UNIDADES, type UnidadeEstoque } from "@/lib/estoque/quantidade";
 import { FINALIDADES, type FinalidadeEstoque } from "@/lib/estoque/rotulos";
+import { ajudaDoPrecoDeVenda } from "@/lib/estoque/apresentacao";
 import { subcategoriaCompativel } from "@/lib/estoque/filtros";
 import { lerPrecoSugerido } from "@/lib/estoque/preco-sugerido";
 import { centavosParaCampo } from "@/lib/servicos/dinheiro";
@@ -258,7 +259,7 @@ export function FormularioProduto({
             rotulo="Preço sugerido de venda (opcional)"
             htmlFor="produto-preco"
             erro={erros.preco}
-            ajuda={`Usado em Vendas, por ${unidade}. Vazio: sem preço sugerido (nunca grátis); só quem pode alterar o preço vende.`}
+            ajuda={ajudaDoPrecoDeVenda(unidade)}
           >
             <input id="produto-preco" className={CLASSE_CAMPO} inputMode="decimal" placeholder="0,00" value={precoSugerido} onChange={(e) => setPrecoSugerido(e.target.value)} />
           </Campo>
