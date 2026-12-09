@@ -28,6 +28,7 @@ export const CAMINHOS_PUBLICADOS: string[];
 export const MIGRATIONS_ANTES: number;
 export const PENDENTES: string[];
 export const MIGRATIONS_DEPOIS: number;
+export function esquemaDoBackup(aplicadas: string[], compiladas: string[]): number | null;
 export const COLUNAS_NOVAS: Record<string, Record<string, string | null>>;
 export const TABELAS_NOVAS: string[];
 export const ENUMS_NOVOS: Record<string, string[]>;

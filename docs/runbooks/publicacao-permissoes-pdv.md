@@ -117,6 +117,8 @@ Lote backup --alvo=piloto
 
 Grava `piloto.dump` e `manifesto.json` (contagem e resumo de cada tabela, no mesmo instante do dump) numa pasta nova. Use essa pasta como `<pasta>` daqui em diante.
 
+O comando aceita só dois esquemas, com o histórico na ordem exata: 28 migrations (antes do lote) ou 40 (o atual). Qualquer outro estado é recusado. Um backup da 40 serve para guardar e para ensaiar a ativação do caixa (seção 7); `migrar`, `servicos` e o ensaio da etapa 5 exigem o da 28 e recusam com `ERR_BACKUP_NAO_E_DA_28`.
+
 ### Etapa 3. Restauração isolada
 
 ```powershell
@@ -291,7 +293,7 @@ O banco continua na 40. Para publicar de novo a mesma candidata, não há migrat
 
 Não faz parte desta publicação. Só quando o responsável encerrar a janela de retorno:
 
-1. Ensaiar a ativação **numa cópia**, nunca no piloto: a recusa com escolha faltando, uma pessoa com caixa e uma que deixa de receber (`docs/plans/permissoes-individuais.md`, seção 5.5).
+1. Ensaiar a ativação **numa cópia** (`Lote backup` e `Lote restaurar` com o banco na 40; a cópia se chama `copia40`), nunca no piloto: a recusa com escolha faltando, uma pessoa com caixa e uma que deixa de receber (`docs/plans/permissoes-individuais.md`, seção 5.5).
 2. Criar `CASH_CONTROL_ACTIVATION_ENABLED` com o valor exato `true` na API do Render e reiniciar o serviço no mesmo commit.
 3. Cada dono decide quando ativar, na própria tela. A primeira ativação fecha o retorno de vez.
 
@@ -311,6 +313,8 @@ Não faz parte desta publicação. Só quando o responsável encerrar a janela d
 A cópia restaurada foi apagada. O dump e o manifesto ficaram, e os 33 backups anteriores continuam iguais.
 
 **Falta:** abrir as telas com login (etapa 8). A conferência das 12:46 não abriu nenhuma tela com sessão nem enviou pedido de agendamento.
+
+**Backup do esquema atual, em 08/12/2026 às 16:52 UTC**, só leitura no piloto, para o ensaio do caixa: `lote-permissoes-pdv-piloto-2026-12-08T16-52-39Z`, 40 migrations, 74 tabelas e 749 linhas, SHA-256 com início `d259f62fdc5391de`. A restauração ficou igual em tabelas, linhas, enums e migrations. Índices, gatilhos e funções também iguais; 46 restrições `CHECK` mudaram só na escrita dos casts, que o PostgreSQL refaz ao restaurar. A cópia foi apagada, os 34 dumps anteriores continuam iguais e as 21 contagens seguem em zero. Nesse momento, o ensaio da ativação ainda não tinha sido feito; a liberação que foi publicada está em `liberacao-caixa-pelo-adicional.md`.
 
 **Preparação em 08/12/2026 com o backup real**, no computador do trabalho:
 

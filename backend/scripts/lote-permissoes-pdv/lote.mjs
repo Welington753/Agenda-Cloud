@@ -41,6 +41,17 @@ export const PENDENTES = [
 ];
 export const MIGRATIONS_DEPOIS = MIGRATIONS_ANTES + PENDENTES.length;
 
+/**
+ * Em que esquema está o banco do backup: 28 (antes do lote) ou 40 (o atual).
+ * Histórico no meio do caminho, fora da ordem ou desconhecido devolve `null`,
+ * e o kit recusa. `compiladas`: as 40 da candidata, na ordem.
+ */
+export function esquemaDoBackup(aplicadas, compiladas) {
+  const n = aplicadas.length;
+  const naOrdem = JSON.stringify(aplicadas) === JSON.stringify(compiladas.slice(0, n));
+  return naOrdem && (n === MIGRATIONS_ANTES || n === MIGRATIONS_DEPOIS) ? n : null;
+}
+
 /** Colunas acrescentadas a tabelas que já existiam, com o valor que toda linha
  * existente precisa ter depois das migrations. */
 export const COLUNAS_NOVAS = {

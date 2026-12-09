@@ -10,6 +10,7 @@ import {
   avaliarRetorno,
   compararAcessos,
   divergenciasDaMigracao,
+  esquemaDoBackup,
   type ColetaDeAcessos,
   type Fotografia,
   type RespostaColetada,
@@ -42,6 +43,16 @@ describe('lote de permissões individuais e PDV', () => {
   it('as 12 migrations são as de 29 a 40 do manifesto da API', () => {
     expect(PENDENTES).toHaveLength(12);
     expect(REQUIRED_MIGRATIONS.slice(MIGRATIONS_ANTES, MIGRATIONS_DEPOIS)).toEqual(PENDENTES);
+  });
+
+  it('backup: só do esquema de antes (28) ou do atual (40), na ordem', () => {
+    const todas = REQUIRED_MIGRATIONS.slice(0, MIGRATIONS_DEPOIS);
+    expect(esquemaDoBackup(todas.slice(0, MIGRATIONS_ANTES), todas)).toBe(28);
+    expect(esquemaDoBackup([...todas], todas)).toBe(40);
+    for (const n of [0, 27, 29, 33, 39]) expect(esquemaDoBackup(todas.slice(0, n), todas)).toBeNull();
+    expect(esquemaDoBackup([...todas, 'Posterior1'], todas)).toBeNull();
+    expect(esquemaDoBackup([...todas.slice(0, 38), todas[39], todas[38]], todas)).toBeNull();
+    expect(esquemaDoBackup([...todas.slice(0, 27), 'Outra1'], todas)).toBeNull();
   });
 
   it('a consulta de retorno tem 21 condições e só lê', () => {
