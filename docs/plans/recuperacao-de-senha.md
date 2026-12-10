@@ -191,7 +191,7 @@ A recuperação assistida continua igual:
   - O web segue em `3746771` (`dep-dcdahauq1p3s73e6hge0`). Ele não muda: nenhum arquivo do web mudou de `3746771` para `ef4d23c`.
 - **Não foi feito no piloto:** nenhum pedido de recuperação, nenhum e-mail de teste e nenhuma alteração em web, plano, variáveis, migrations ou na chave do caixa obrigatório.
 - **Retorno preparado, não usado:** só a API, em `37467710dfb1d6db02e95141890cbe14e1263b0c`. O schema é o mesmo. O único efeito é a volta da consulta a cada minuto.
-- **Economia do Neon: ainda estimada.** As métricas do Neon e o consumo de horas do Render não podem ser lidos daqui. Nenhuma consulta periódica foi criada para medir, porque ela manteria o banco acordado. O responsável compara os números do painel antes e depois de 10/12 18:48 UTC, em 24 h e em 7 dias:
+- **Economia do Neon: não medida.** As métricas do Neon e o consumo de horas do Render não podem ser lidos daqui. Nenhuma consulta periódica foi criada para medir, porque ela manteria o banco acordado. O responsável compara os números do painel antes e depois de 10/12 18:48 UTC, em 24 h e em 7 dias:
   - **Neon:**
     - CU-h do mês e o gráfico diário;
     - tempo ativo do compute por dia e as suspensões;
@@ -200,7 +200,7 @@ A recuperação assistida continua igual:
     - horas grátis usadas no mês (Billing; o limite é de toda a conta);
     - quando a API hibernou e quando acordou;
     - requisições recebidas.
-  - **Esperado:** o tempo ativo do Neon fica bem abaixo do tempo em que a API está acordada, perto do uso real mais 5 min por uso. Antes, os dois eram iguais.
+  - **Como ler, sem conclusão:** sem a consulta a cada minuto, o banco pode suspender 5 min depois da última atividade, mesmo com a API acordada. Mas o tempo ativo do Neon também depende do tráfego real e de outras consultas. Uma queda nos números, sozinha, não prova o efeito desta mudança. A redução não está comprovada.
 
 **Não feito**
 
