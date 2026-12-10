@@ -1,7 +1,10 @@
 -- Estado da chave do caixa obrigatório no PDV e quem ela alcança, SOMENTE
 -- LEITURA (docs/runbooks/chave-caixa-obrigatorio-no-pdv.md).
 --
--- Uso: psql -X -v ON_ERROR_STOP=1 -v endpoint=... -v proibido=... -v migracoes=41 -d "$URL" -f conferir.sql
+-- Uso: node docs/runbooks/chave-caixa-obrigatorio/chave.mjs conferir.sql, com
+-- as variáveis da seção 3 do roteiro. Só pelo lançador: ele abre a conexão com
+-- sslmode=verify-full e comprova o TLS pelo cliente; ambiente.sql recusa o
+-- psql chamado direto.
 --
 -- Roda numa transação READ ONLY: não escreve nada, nem trava a chave. Por
 -- isso não chama pdv_cash_required (ela lê a chave com FOR SHARE, que uma

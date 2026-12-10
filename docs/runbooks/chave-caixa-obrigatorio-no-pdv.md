@@ -1,6 +1,6 @@
 # Chave do caixa obrigatório no PDV: ligar e desligar
 
-**Situação: escrito e ensaiado em banco descartável em 09/12/2026 (seção 9). Nunca executado no piloto. Ligar não está autorizado.**
+**Situação: escrito e ensaiado em banco descartável em 09/12/2026 (seção 9). A primeira conferência no piloto, em 10/12/2026, parou na checagem de TLS do lado do banco, que não funciona no Neon; o TLS passou a ser exigido e comprovado pelo cliente, com o lançador `chave.mjs`, ensaiado no mesmo dia (seção 10).**
 
 Roteiro para quem opera o piloto. Nenhuma credencial nem URL de banco aparece aqui: a URL é digitada sem eco na hora.
 
@@ -9,10 +9,12 @@ Roteiro para quem opera o piloto. Nenhuma credencial nem URL de banco aparece aq
 - **Ligada:** num estabelecimento com o adicional Vendas, receber e estornar venda exigem o controle de caixa ativo e o caixa aberto de quem executa, e o controle não pode mais ser desligado. Registrar venda continua sem caixa. Sem Vendas, nada muda. As regras estão em `docs/plans/caixa-obrigatorio-no-pdv.md`, seção 3.
 - **Efeito imediato:** a API e os gatilhos leem a chave a cada operação. Não é preciso reiniciar nem publicar nada depois de ligar ou desligar.
 - **Arquivos:** `docs/runbooks/chave-caixa-obrigatorio/`:
+  - `chave.mjs`: o lançador, único jeito de rodar os passos (seção 3);
   - `conferir.sql`: só leitura;
   - `ligar.sql`;
   - `desligar.sql`;
-  - `ambiente.sql`: a conferência que os três incluem.
+  - `ambiente.sql`: a conferência que os três incluem;
+  - `chave.test.mjs`: testes do lançador, fora do CI (`node --test docs/runbooks/chave-caixa-obrigatorio/chave.test.mjs`).
 - **Nunca:** o `down` da migration 41 no piloto; ligar com a API anterior ao PR #192 no ar; ligar só porque a data do aviso chegou.
 
 ## 1. A data do aviso não liga a obrigatoriedade
@@ -44,14 +46,13 @@ Todas, no mesmo dia. Se uma falhar, não ligue.
 
 ## 3. Preparar o computador
 
-Precisa do `psql` 17 ou mais novo (os binários do PostgreSQL para Windows bastam), da CA do piloto em PEM (no Windows, `sslrootcert=system` falha) e de uma pasta do repositório num commit que tenha `docs/runbooks/chave-caixa-obrigatorio/`.
+Precisa do Node 24 (o mesmo do repositório), do `psql` 17 ou mais novo (os binários do PostgreSQL para Windows bastam), da CA do piloto em PEM (no Windows, `sslrootcert=system` falha) e de uma pasta do repositório num commit que tenha `docs/runbooks/chave-caixa-obrigatorio/chave.mjs`.
 
 Numa janela nova do PowerShell, na pasta do repositório:
 
 ```powershell
 $env:PG_BIN = "<pasta do PostgreSQL>\bin"
 $env:PGSSLROOTCERT = "<CA do piloto em PEM>"
-$env:PGCLIENTENCODING = "UTF8"
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $env:PILOT_ENDPOINT_ID = "<ep-... do piloto>"
 $env:PRODUCTION_ENDPOINT_ID = "<ep-... proibido>"
@@ -61,26 +62,33 @@ $env:CHAVE_URL = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.Int
 Remove-Variable seguro
 
 function Chave([string]$arquivo, [string]$nota) {
-  $v = @('-v', "endpoint=$env:PILOT_ENDPOINT_ID", '-v', "proibido=$env:PRODUCTION_ENDPOINT_ID", '-v', 'migracoes=41')
-  if ($nota) { $v += @('-v', "nota=$nota") }
-  & "$env:PG_BIN\psql.exe" -X -P pager=off -v ON_ERROR_STOP=1 @v -d $env:CHAVE_URL -f "docs\runbooks\chave-caixa-obrigatorio\$arquivo"
-  "SAIDA: $LASTEXITCODE"
+  if ($nota) { node docs\runbooks\chave-caixa-obrigatorio\chave.mjs $arquivo $nota }
+  else { node docs\runbooks\chave-caixa-obrigatorio\chave.mjs $arquivo }
 }
 ```
 
 - A URL é a **direta** do dono do banco (sem `-pooler`), terminando em `?sslmode=verify-full`. Ela nunca vai para arquivo, conversa ou captura de tela.
-- `migracoes=41` vale enquanto o piloto estiver com o código do PR #192 e nenhuma migration posterior. Se o roteiro de publicação vigente disser outro número, use o dele.
+- O lançador usa 41 migrations como esperado. Se o roteiro de publicação vigente disser outro número, defina `$env:CHAVE_MIGRACOES` com o dele.
 - No fim, `Remove-Item Env:CHAVE_URL`.
 
-**O que `ambiente.sql` confere em cada passo, antes de qualquer coisa:**
+**Por que pelo lançador:** o banco não tem como comprovar o TLS da conexão. No piloto (Neon), o TLS termina num intermediário antes do PostgreSQL, e a sessão aparece no banco como sem TLS mesmo cifrada e com o certificado verificado (seção 10). Quem exige e comprova o TLS é o cliente. Os passos SQL recusam rodar sem o lançador (`PARE: rode este passo pelo lançador`), para que ninguém chame o `psql` direto por engano.
 
+**O que o lançador garante antes de cada passo:**
+
+- a URL é do endpoint do piloto, não é do proibido nem do pooler, e pede `sslmode=verify-full` uma única vez. Qualquer outro parâmetro na URL é recusado (aceitos: `sslmode`, `channel_binding=require` e `connect_timeout`), para que nada nela troque o destino ou baixe o modo;
+- o `psql` recebe a conexão só por variáveis montadas pelo lançador, com `sslmode=verify-full`, depois de retiradas todas as variáveis `PG*` herdadas da janela. Nada de fora sobrescreve o modo, e a URL e a senha não vão para a linha de comando;
+- uma conexão prévia roda só o `\conninfo` e precisa mostrar o protocolo TLS. Sem ele, o passo não roda (saída 11). Com `verify-full`, essa conexão só abre com TLS, com o certificado assinado pela CA informada e com o nome do host conferido;
+- a URL, a senha e o usuário do banco nunca aparecem: são mascarados em tudo o que o `psql` escreve.
+
+**O que `ambiente.sql` confere em cada passo, dentro da transação, antes de qualquer coisa:**
+
+- o passo veio pelo lançador;
 - o host da conexão tem o endpoint do piloto, não tem o proibido e não é o pooler;
-- a conexão usa TLS;
-- o banco tem exatamente `migracoes` migrations, entre elas a 41;
+- o banco tem exatamente o número esperado de migrations, entre elas a 41;
 - a tabela da chave tem uma linha só;
 - os três gatilhos da migration 41 existem e estão ativos.
 
-Qualquer divergência para com `PARE: ...` e saída diferente de 0, sem mudar nada. Depois, `\conninfo` mostra o host e o TLS da conexão.
+Qualquer divergência para com `PARE: ...` e saída diferente de 0, sem mudar nada. Depois, `\conninfo` mostra de novo o host e o TLS, agora da conexão do passo, e o lançador exige essa linha também (sem ela, saída 20).
 
 ## 4. Conferir (só leitura)
 
@@ -90,8 +98,8 @@ Chave conferir.sql
 
 Roda numa transação somente leitura. Esperado:
 
-- `SAIDA: 0` e `AMBIENTE: conferido`;
-- `\conninfo` com o host do endpoint do piloto e `SSL Connection: true`;
+- `SAIDA: 0`, `TLS: comprovado pelo cliente na conexão prévia` e `AMBIENTE: conferido`;
+- o `\conninfo`, nas duas conexões, com o host do endpoint do piloto e o protocolo TLS (no `psql` 17, `SSL connection (protocol: TLSv1.3, ...)`), e o usuário como `***`;
 - a chave `DESLIGADA` (antes de ligar) ou `LIGADA` (depois), com a data e a nota da última mudança;
 - uma linha por estabelecimento com Vendas ou com venda gravada, como E1, E2... na ordem do levantamento, com o que muda para ele com a chave ligada, as vendas "A receber" e os caixas abertos;
 - os totais: com Vendas e controle desligado, com Vendas e controle ativo, sem Vendas.
@@ -183,11 +191,14 @@ Com `ON_ERROR_STOP`, o `psql` para no primeiro erro, sai com código diferente d
 | O que aparece | O que houve | O que fazer |
 |---|---|---|
 | `PARE: o host da conexão não é o do endpoint informado`, `PARE: a conexão é com o endpoint proibido` ou `PARE: use a URL direta, sem pooler` | URL errada; nada foi lido nem mudado | Pare. Confira a URL e as variáveis do endpoint. Nunca use o endpoint proibido. |
-| `PARE: a conexão não usa TLS` | a URL não pediu TLS | Pare. A URL termina em `?sslmode=verify-full`. |
+| `SAIDA: 10` com `PARE: a URL precisa terminar com ?sslmode=verify-full`, parâmetro não aceito, `Falta a variável ...` ou nota ausente | o lançador recusou antes de conectar; nada foi lido nem mudado | Corrija a URL ou as variáveis da seção 3. Nunca troque o modo da URL. |
+| `SAIDA: 11` com `PARE: a conexão prévia (sslmode=verify-full) não abriu ou não mostrou TLS` | sem TLS, certificado que não confere com a CA, nome do host fora do certificado, ou o banco fora do ar | Pare. Nada foi lido nem mudado. Confira `PGSSLROOTCERT` e a URL. Não use outro modo para contornar. |
+| `SAIDA: 20` com `a saída do passo não mostrou o TLS` | o passo terminou, mas sem a linha de TLS do `\conninfo` | Não deveria acontecer. Rode `conferir.sql` e leve ao responsável. |
+| `PARE: rode este passo pelo lançador` | o `psql` foi chamado direto | Nada mudou. Use a função `Chave` da seção 3. |
 | `PARE: o banco tem N migrations...` ou `PARE: a migration 41 ... não está aplicada` | banco errado, ou o código do PR #192 ainda não publicado | Pare. Não ligue. Confira o estado da publicação. |
 | `PARE: ... gatilhos` ou `PARE: pdv_cash_requirement precisa ter exatamente uma linha` | banco fora do esperado | Pare e leve ao responsável. Não corrija à mão. |
 | `Falta -v ...` ou erro na nota | variável ausente ou nota inválida | Corrija o comando. Nada mudou. |
-| `invalid multibyte character` | acento na nota | Reescreva a nota sem acentos. Nada mudou. |
+| `invalid multibyte character` ou `A nota vai sem acentos` | acento na nota | Reescreva a nota sem acentos. Nada mudou. |
 | `canceling statement due to lock timeout` | recebimentos seguravam a chave por mais de 5 s | Nada mudou. Espere um minuto, rode `conferir.sql` e repita. |
 | `canceling statement due to statement timeout` | o banco não respondeu em 60 s | Nada mudou. Rode `conferir.sql` e repita mais tarde. Se repetir, pare. |
 | conexão caiu antes de `COMMIT` | a transação foi desfeita | Rode `conferir.sql` e repita. |
@@ -207,7 +218,7 @@ Com `ON_ERROR_STOP`, o `psql` para no primeiro erro, sai com código diferente d
   - quantidade de migrations diferente;
   - banco sem a migration 41, ao conferir e ao ligar;
   - variável ausente;
-  - conexão sem TLS;
+  - conexão sem TLS (pela checagem do lado do banco, retirada em 10/12/2026, seção 10);
   - nota ausente, curta, com e-mail ou com acento.
 - **Ligar:** `LIGADA_AGORA`. Depois:
   - `pdv_cash_required` deu verdadeiro para os dois estabelecimentos com Vendas e falso para o sem Vendas, igual à coluna da conferência;
@@ -225,7 +236,55 @@ Com `ON_ERROR_STOP`, o `psql` para no primeiro erro, sai com código diferente d
 
   Esses limites continuam em aberto e não têm preparação à parte. Antes da primeira operação real no piloto, ligar ou desligar, quem opera os verifica no mesmo dia, dentro da autorização daquela operação:
   - **Neon, PostgreSQL 17 e `Read-Host`:** `Chave conferir.sql` (seção 4, só leitura) termina com saída 0 e mostra a chave e os totais esperados. Se falhar, pare: não rode `ligar.sql` nem `desligar.sql`.
-  - **Pooler:** antes de rodar, confira que o host da URL não contém `-pooler`. O script também recusa, mas essa recusa não foi exercitada.
+  - **Pooler:** antes de rodar, confira que o host da URL não contém `-pooler`. O script também recusa; essa recusa foi ensaiada em 10/12/2026 (seção 10).
   - **Queda durante o `COMMIT`:** não há como provocar no piloto. Se acontecer, siga a linha da seção 8: `conferir.sql` mostra o estado real.
 
   Se algum desses itens não se confirmar, a operação não acontece e o resultado vai ao responsável.
+
+## 10. Falha de 10/12/2026 no piloto, correção e ensaio
+
+**A falha.** Na primeira conferência no piloto (`conferir.sql`, só leitura), `ambiente.sql` parou com `PARE: a conexão não usa TLS`, saída 3, antes de ler a chave. A conexão era TLS 1.3 com `sslmode=verify-full` e o certificado verificado, como o `\conninfo` mostrou do lado do cliente. Só que a checagem lia `pg_stat_ssl` da própria sessão, e no Neon o TLS termina num intermediário antes do PostgreSQL: o banco vê a sessão como sem TLS. Era um dos limites não ensaiados da seção 9 (o Neon). `ligar.sql` não rodou, nada foi gravado, e a chave continuou desligada. Como a mesma checagem entrava em `desligar.sql`, desligar pelo roteiro também falharia.
+
+**A correção.**
+
+- `ambiente.sql` deixou de olhar `pg_stat_ssl`. Todas as outras conferências continuam: endpoint, proibido, pooler, migrations, a 41, a linha única e os três gatilhos.
+- O TLS passou a ser exigido e comprovado pelo cliente, com o lançador `chave.mjs` (seção 3): URL só com `sslmode=verify-full` e sem outros parâmetros, ambiente do `psql` montado sem nenhuma variável `PG*` herdada, conexão prévia que precisa mostrar o protocolo TLS, e a URL, a senha e o usuário mascarados.
+- `ambiente.sql` recusa rodar sem o lançador.
+- **Alternativa descartada:** refazer a conexão dentro do script com `\connect -reuse-previous=on 'sslmode=verify-full'`. No ensaio, com o `psql` 17 no Windows, a reconexão falhou quando o primeiro endereço do host recusava a conexão (`localhost` em `::1`): ela não tentou o endereço seguinte, como a primeira conexão tinha feito. A falha era segura, sem mudar nada, mas tornava o passo frágil.
+
+**Ensaio de 10/12/2026, em banco descartável:**
+
+- **Ambiente:**
+  - PostgreSQL 17 local, só em `127.0.0.1`, com TLS autoassinado, senha aleatória e autenticação por SCRAM;
+  - restauração do backup do piloto de 10/12/2026, com 41 migrations e a chave desligada;
+  - `psql` 17.
+- **Testes do lançador:** os 11 de `chave.test.mjs` passaram.
+- **Recusas do lançador, antes de conectar, todas com saída 10 e nada mudado:**
+  - URL com `sslmode=require`, `sslmode=disable` ou sem `sslmode`;
+  - `sslmode` repetido, com `verify-full` num deles;
+  - parâmetros `host` e `service` na URL;
+  - endpoint do piloto errado e URL do endpoint proibido;
+  - CA inexistente, variável ausente, passo inválido e `ligar.sql` sem nota.
+- **Recusas na conexão prévia, com saída 11, sem rodar o passo:**
+  - CA que não confere com o certificado;
+  - servidor sem TLS, ao conferir e ao ligar.
+- **Variáveis herdadas não sobrescrevem:** com `PGSSLMODE=disable`, `PGSERVICE`, `PGHOST` e `PGREQUIRESSL=0` na janela, `conferir.sql` conectou com TLS e terminou com saída 0.
+- **Recusas do SQL, com saída 3 e nada mudado:**
+  - `psql` direto, sem o lançador, em `conferir.sql`, `ligar.sql` e `desligar.sql`, inclusive com `sslmode=require`;
+  - pooler, endpoint proibido e endpoint errado (o host apontado para `127.0.0.1` por `hostaddr`, com o nome no certificado). A recusa do pooler não tinha sido ensaiada em 09/12;
+  - variável ausente e nota ausente;
+  - quantidade de migrations diferente;
+  - nota com acento, com e-mail ou curta.
+- **Os três passos pelo lançador:**
+  - `conferir.sql`: TLS comprovado nas duas conexões e a chave `DESLIGADA`;
+  - `ligar.sql`: `LIGADA_AGORA`; repetido, `JA_ESTAVA_LIGADA`, sem mudar a data nem a nota;
+  - `conferir.sql`: a chave `LIGADA`, com a nota;
+  - `desligar.sql`: `DESLIGADA_AGORA`; repetido, `JA_ESTAVA_DESLIGADA`.
+  - a função `Chave` da seção 3, no PowerShell 5.1: conferir, ligar com uma nota com espaços e ponto e vírgula, conferir e desligar, todos com saída 0 e o usuário mascarado.
+- **Nada além da chave mudou:** contagem e impressão (md5 de todas as linhas) iguais antes, com a chave ligada e depois de desligar, nas tabelas `tenants`, `tenant_feature_overrides`, `plan_features`, `memberships`, `membership_permission_overrides`, `cash_sessions`, `cash_movements`, `cash_session_totals`, `cash_session_counters`, `sales`, `sale_payments` e `typeorm_migrations`.
+- **Trava:** com outra transação segurando a chave com `FOR SHARE`, ligar falhou por `lock timeout`, e a chave continuou desligada.
+- **Não ensaiado:**
+  - a URL digitada no `Read-Host`, porque o ensaio não era interativo;
+  - a queda da conexão durante o `COMMIT`, que continua com a linha da seção 8.
+
+  O Neon e o PostgreSQL 17 do piloto ficam verificados pela própria conferência antes de ligar (seção 9).

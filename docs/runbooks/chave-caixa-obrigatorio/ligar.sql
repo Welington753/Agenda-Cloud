@@ -3,8 +3,10 @@
 -- Só com a autorização explícita do responsável e as pré-condições do roteiro
 -- cumpridas. A data do aviso não liga nada: ligar é sempre este passo.
 --
--- Uso: psql -X -v ON_ERROR_STOP=1 -v endpoint=... -v proibido=... -v migracoes=41 \
---        -v nota='...' -d "$URL" -f ligar.sql
+-- Uso: node docs/runbooks/chave-caixa-obrigatorio/chave.mjs ligar.sql "<nota>",
+-- com as variáveis da seção 3 do roteiro. Só pelo lançador: ele abre a conexão
+-- com sslmode=verify-full e comprova o TLS pelo cliente antes deste passo;
+-- ambiente.sql recusa o psql chamado direto.
 --
 -- - Uma transação: confere o ambiente, trava a linha da chave (FOR UPDATE),
 --   muda e confere antes do COMMIT. Qualquer erro desfaz tudo.

@@ -5,6 +5,16 @@
 -- transação deles. Só lê. Para no primeiro problema (ON_ERROR_STOP), e a
 -- transação de quem incluiu é desfeita.
 --
+-- TLS: quem garante é o cliente, não esta conferência. O banco não tem como
+-- comprovar o TLS da conexão: no piloto (Neon), o TLS termina num
+-- intermediário antes do PostgreSQL, e pg_stat_ssl mostra a sessão como sem
+-- TLS mesmo cifrada e com o certificado verificado (10/12/2026). Por isso os
+-- passos rodam pelo lançador chave.mjs, que abre a conexão só com
+-- sslmode=verify-full (sem nada de fora que o sobrescreva) e comprova o TLS
+-- pelo cliente antes do passo. Este arquivo recusa seguir sem a variável que
+-- o lançador passa (lancador_verify_full), para que ninguém rode os passos
+-- pelo psql direto por engano.
+--
 -- Variáveis do psql, obrigatórias (-v nome=valor):
 -- - endpoint:  identificador do endpoint do piloto, que precisa aparecer no
 --              host da conexão;
@@ -13,6 +23,10 @@
 --              código do PR #192 estiver publicado; outro número só se o
 --              roteiro de publicação vigente disser).
 
+\if :{?lancador_verify_full}
+\else
+  DO $$ BEGIN RAISE EXCEPTION 'PARE: rode este passo pelo lançador chave.mjs, que exige sslmode=verify-full na conexão (seção 3 do roteiro).'; END $$;
+\endif
 \if :{?endpoint}
 \else
   DO $$ BEGIN RAISE EXCEPTION 'Falta -v endpoint=<identificador do endpoint do piloto>.'; END $$;
@@ -58,9 +72,6 @@ BEGIN
   IF position('-pooler' IN host) > 0 THEN
     RAISE EXCEPTION 'PARE: use a URL direta, sem pooler.';
   END IF;
-  IF NOT COALESCE((SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()), false) THEN
-    RAISE EXCEPTION 'PARE: a conexão não usa TLS.';
-  END IF;
 
   BEGIN
     esperadas := current_setting('chave.migracoes')::int;
@@ -101,5 +112,5 @@ BEGIN
   END IF;
 END $$;
 
-\echo 'AMBIENTE: conferido (endpoint, TLS, migrations, tabela da chave e gatilhos).'
+\echo 'AMBIENTE: conferido (lançador verify-full, endpoint, migrations, tabela da chave e gatilhos).'
 \conninfo
