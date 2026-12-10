@@ -179,7 +179,7 @@ Durante as etapas, um estabelecimento que não ativar o controle continua regist
   - **O web anterior com a API nova** (por exemplo, se o web voltar antes da API) não conhece o motivo `CAIXA_DESATIVADO`, que a API nova manda na matriz da Equipe quando a chave está ligada, e rejeita a resposta. A tela Equipe e acessos não carrega num estabelecimento com PDV e controle desligado. Ele também não tem as mensagens próprias de `CAIXA_OBRIGATORIO_NO_PDV` e `CONTROLE_DE_CAIXA_OBRIGATORIO`. Com a chave desligada, a API nova manda a mesma matriz de antes.
 
   Por isso a ordem é:
-  1. O responsável decide, de forma explícita, suspender a obrigatoriedade. Desligar a chave não é um retorno automático: nos estabelecimentos com PDV, isso volta a permitir receber sem caixa e desligar o controle.
+  1. O responsável decide, de forma explícita, suspender a obrigatoriedade. Desligar a chave não é um retorno automático, nem depois de uma falha. Ela suspende só a obrigatoriedade global: não desativa o controle de caixa de ninguém, não fecha caixas e não reverte permissões. Nos estabelecimentos com o controle ativo, receber e estornar continuam exigindo o caixa aberto de quem executa. Só onde o controle está desligado voltam a ser aceitos sem caixa, e o dono volta a poder desligar o controle, por decisão dele.
   2. Desligar a chave pelo roteiro (`docs/runbooks/chave-caixa-obrigatorio-no-pdv.md`, seção 7). Conferir que ela ficou `DESLIGADA` antes de seguir.
   3. Só então voltar API e web ao par anterior, no mesmo SHA, pelo roteiro de publicação. A migration 41 continua aplicada.
 
@@ -250,6 +250,13 @@ Durante as etapas, um estabelecimento que não ativar o controle continua regist
     3. **#190** (este plano e o roteiro), depois dos dois, porque o mapa técnico e o roteiro citam o código deles. Só documentação: não precisa atualizar a branch nem rodar CI.
     4. **#191** (modelos de acesso), quando o responsável aprovar a revisão visual. Merge com o mesmo cuidado: atualizar a branch com a integração e esperar o CI, porque ele e o #192 mudam a Equipe (`team.service.ts`, contratos e motivos da matriz). Nessa atualização, entra como teste permanente o caso do modelo com o caixa obrigatório. Se o #191 for aprovado antes do merge do #192, ele entra primeiro, sem atualização, e quem atualiza e ganha o teste é o #192.
   - **Testes:** só a atualização de branch com mudança de código na base repete o CI. A entrada de documentação na base não repete nada.
+- **10/12/2026, decisões do responsável, sem merge, publicação nem data:**
+  - desligar a chave não exige backup novo. Continuam obrigatórios a autorização específica, a conferência do ambiente, a transação e a conferência posterior (roteiro, seção 7);
+  - nenhuma falha leva a desligar automaticamente;
+  - explicação corrigida no roteiro (seção 7), no `desligar.sql` e na seção 4.4: desligar suspende só a obrigatoriedade global. Não desativa controles, não fecha caixas e não reverte permissões. Com o controle ativo, o caixa aberto continua exigido; conferido no código do PR #192 (`sale-payments.service.ts`: com o controle ativo, `caixaAbertoDe` vale com a chave ligada ou desligada);
+  - ordem de integração mantida. O teste permanente da interação entre modelos de acesso e caixa obrigatório entra na atualização do PR que fizer o merge depois (o #191, na ordem proposta);
+  - sem nova frente de preparação. Os limites não ensaiados continuam explícitos e são verificados antes da primeira operação real (roteiro, seções 2 e 9);
+  - o responsável vai conferir as duas demonstrações (aviso e modelos de acesso).
 - **Falha intermitente conhecida, fora destes PRs** (registro principal no plano dos modelos de acesso, `docs/plans/modelos-de-acesso.md`, e no PR #191): `backend/test/caixa-adicional-postgres.db-e2e-spec.ts:246`, só neste computador.
   - **Comprovado na revisão de 09/12/2026:** o código da API publicada (`776aece`) falhou nesse teste em 4 de 4 execuções num banco descartável com a migration 41, e em 2 de 3 num banco só com a migration 40. A falha não depende da migration 41.
   - **Comprovado antes:** nas falhas, a idade da confirmação de senha fica negativa, com o relógio do Node alguns milissegundos atrás do `now()` do PostgreSQL.

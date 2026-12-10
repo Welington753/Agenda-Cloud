@@ -40,6 +40,7 @@ Todas, no mesmo dia. Se uma falhar, não ligue.
 4. **Levantamento atualizado:** `docs/runbooks/consultas/impacto-caixa-obrigatorio-somente-leitura.sql` na cópia restaurada desse backup, nunca no piloto. O responsável confirma a lista dos afetados.
 5. **Aviso:** com a data aprovada, publicado no prazo aprovado. Se o responsável decidir ligar sem aviso, isso precisa estar dito na autorização.
 6. **Horário de pouco movimento.** Ligar espera até 5 segundos pelos recebimentos em andamento e, enquanto espera, os seguintes aguardam.
+7. **Limites não ensaiados verificados,** se for a primeira operação no piloto (seção 9).
 
 ## 3. Preparar o computador
 
@@ -137,11 +138,24 @@ Numa transação só, o script:
 
 ## 7. Desligar
 
-Desligar é uma **decisão explícita do responsável**, nunca um retorno automático. Nos estabelecimentos com Vendas, desligar volta a permitir receber e estornar venda sem caixa e desligar o controle.
+Desligar é uma **decisão explícita do responsável**, nunca um retorno automático.
+
+**O que desligar faz:** suspende a obrigatoriedade global, e só isso. Não desativa o controle de caixa de nenhum estabelecimento, não fecha caixas abertos e não reverte permissões concedidas. Num estabelecimento com Vendas, depois de desligar:
+
+- **com o controle ativo:** receber e estornar venda continuam exigindo o caixa aberto de quem executa, como antes da chave;
+- **com o controle desligado:** receber e estornar voltam a ser aceitos sem caixa;
+- **desligar o controle:** volta a ser possível, mas só por decisão do dono em Configurações > Caixa. Desligar a chave não desliga o controle de ninguém.
+
+Condições:
 
 - **Quando:** o responsável decide suspender a obrigatoriedade. Num retorno de versão com a chave ligada, desligar vem **antes** de voltar API e web (plano, seção 4.4). Voltar API ou web antes deixa o piloto com recebimentos falhando e a tela Equipe e acessos sem carregar durante o intervalo.
-- **Não exige backup novo:** muda só a linha da chave, e ligar de novo passa pelo roteiro inteiro (seção 2).
-- **Exige a autorização do responsável,** registrada na nota.
+- **Não exige backup novo** (aprovado pelo responsável em 10/12/2026): muda só a linha da chave, e ligar de novo passa pelo roteiro inteiro (seção 2). Continuam obrigatórios:
+  - a autorização específica do responsável para desligar, registrada na nota. A aprovação de outro passo não vale como autorização para desligar;
+  - a conferência do ambiente, que o script faz antes de mudar qualquer coisa (`ambiente.sql`);
+  - a mudança numa transação só, como abaixo;
+  - a conferência posterior ("Depois de desligar");
+  - se for a primeira operação no piloto, a verificação dos limites não ensaiados (seção 9).
+- **Nunca automático em caso de falha:** uma falha ao ligar, recusas ou reclamações depois de ligar, ou uma falha de publicação não levam a desligar. Quem opera para e leva ao responsável. Só a autorização dele leva a desligar.
 
 ```powershell
 Chave conferir.sql
@@ -208,3 +222,10 @@ Com `ON_ERROR_STOP`, o `psql` para no primeiro erro, sai com código diferente d
   - a recusa do pooler, que é uma comparação de texto no host;
   - a URL digitada no `Read-Host`, porque o ensaio não era interativo;
   - a queda da conexão durante o `COMMIT`.
+
+  Esses limites continuam em aberto e não têm preparação à parte. Antes da primeira operação real no piloto, ligar ou desligar, quem opera os verifica no mesmo dia, dentro da autorização daquela operação:
+  - **Neon, PostgreSQL 17 e `Read-Host`:** `Chave conferir.sql` (seção 4, só leitura) termina com saída 0 e mostra a chave e os totais esperados. Se falhar, pare: não rode `ligar.sql` nem `desligar.sql`.
+  - **Pooler:** antes de rodar, confira que o host da URL não contém `-pooler`. O script também recusa, mas essa recusa não foi exercitada.
+  - **Queda durante o `COMMIT`:** não há como provocar no piloto. Se acontecer, siga a linha da seção 8: `conferir.sql` mostra o estado real.
+
+  Se algum desses itens não se confirmar, a operação não acontece e o resultado vai ao responsável.

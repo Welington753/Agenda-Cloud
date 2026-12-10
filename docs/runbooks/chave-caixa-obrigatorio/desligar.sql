@@ -1,9 +1,12 @@
 -- DESLIGA a chave do caixa obrigatório no PDV (docs/runbooks/chave-caixa-obrigatorio-no-pdv.md).
 --
 -- Desligar é uma decisão explícita do responsável, nunca um retorno
--- automático: nos estabelecimentos com PDV, volta a permitir receber e
--- estornar venda sem caixa e desligar o controle. Num retorno de versão, vem
--- ANTES de voltar API e web (docs/plans/caixa-obrigatorio-no-pdv.md, seção 4.4).
+-- automático, nem depois de uma falha. Suspende só a obrigatoriedade global:
+-- não desativa o controle de caixa de ninguém, não fecha caixas e não reverte
+-- permissões. Com o controle ativo, receber e estornar continuam exigindo o
+-- caixa aberto; só onde o controle está desligado voltam a ser aceitos sem
+-- caixa. Num retorno de versão, vem ANTES de voltar API e web
+-- (docs/plans/caixa-obrigatorio-no-pdv.md, seção 4.4).
 -- Nunca rode o down da migration 41 no piloto.
 --
 -- Uso: psql -X -v ON_ERROR_STOP=1 -v endpoint=... -v proibido=... -v migracoes=41 \
