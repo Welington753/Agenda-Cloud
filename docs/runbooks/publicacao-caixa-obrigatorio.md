@@ -1,6 +1,6 @@
 # Publicação do caixa obrigatório no PDV com a chave desligada (migration 41, API e web)
 
-**Situação: roteiro escrito e ensaiado só com dados fictícios em 10/12/2026 (seção 8). Nada foi feito no piloto. Backup, acesso ao banco real, migration no piloto e deploy não estão autorizados.**
+**Situação em 10/12/2026: etapas 1 a 4 feitas e aprovadas (seção 9), com o banco do piloto só lido. Migration 41 no piloto e deploy não estão autorizados. A chave continua desligada e o aviso sem data.**
 
 Roteiro para quem opera o piloto. Nenhuma credencial nem URL de banco aparece aqui: a URL é digitada sem eco ou lida em memória na hora.
 
@@ -235,4 +235,24 @@ O banco continua na 41. Para publicar de novo a mesma candidata, não há migrat
   - `migrar` repetido: nada a fazer;
   - `retorno` na 41: PERMITIDO para `776aece`/`268056b`.
 
-**Não ensaiado aqui:** a frase de confirmação e o backup real do piloto (`--alvo=piloto`), porque os dois exigem acesso ao banco real. Ficam para a primeira operação autorizada, na etapa 2.
+**Não ensaiado aqui:** a frase de confirmação e o backup real do piloto (`--alvo=piloto`), porque os dois exigem acesso ao banco real. O backup real foi feito na seção 9; a frase fica para a etapa 5.
+
+## 9. Etapas 1 a 4 sobre o piloto
+
+**10/12/2026, candidata `3746771`, aprovadas.** Kit do merge do #194 (`e22eff3`). O piloto só foi lido: nenhuma escrita, nenhuma migration e nenhum deploy.
+
+- **Etapa 1, versões:**
+  - API `live` em `776aece` (deploy de 08/12 19:32 UTC) e web `live` em `268056b` (09/12 11:55 UTC), sem deploy em andamento;
+  - Auto-Deploy `no` nos dois serviços e nenhum grupo de variáveis;
+  - `NEXT_PUBLIC_DATA_CAIXA_OBRIGATORIO_NO_PDV` ausente no web e na API (só os nomes foram lidos);
+  - banco: PostgreSQL 17, 40 migrations na ordem da candidata e `CHAVE: ainda não existe`.
+- **Etapa 2, backup:** pasta `publicacao-caixa-obrigatorio-piloto-2026-12-10T13-03-24Z` (13:03 UTC), com 74 tabelas e 826 linhas. A conexão usou TLS 1.3 com o nome do servidor conferido. A URL foi lida em memória, sem aparecer na tela nem em arquivo. Os backups anteriores ficaram onde estavam.
+- **Etapa 3, restauração:** `RESTAURACAO: igual ao backup` (40 migrations, 74 tabelas, nenhuma diferente).
+- **Etapa 4, `ensaiar` na cópia, `ENSAIO: APROVADO`:**
+  1. A 41 só criou o que declara, com a chave desligada.
+  2. A API candidata recusou o banco na 40.
+  3. Seis janelas, cada uma com 35 telas abertas e nenhuma falha: A, a API anterior em uso logo depois da 41 sem reiniciar, B, C, D sem o aviso, retorno 1 e retorno 2. O retorno 2 é o par atual sobre a 41, com dados gravados pela candidata.
+  4. As linhas que já existiam continuaram idênticas.
+  5. A chave estava desligada no fim, e o retorno ficou bloqueado com a chave ligada numa transação desfeita.
+- **Depois:** a cópia restaurada, com os logs do ensaio, foi apagada (`descartar`). O dump, o manifesto, a conferência da restauração e o `ensaio.json` ficam na pasta do backup.
+- **Limite para a etapa 5:** `migrar` aceita só um backup com no máximo 120 minutos. Este, de 13:03 UTC, vence às 15:03 UTC de 10/12/2026. Depois disso, a etapa 5 exige refazer as etapas 2 a 4 (backup, restauração e ensaio, uns 15 minutos) e só então migrar.
