@@ -27,7 +27,23 @@ A recuperação assistida continua igual:
 2. O executor (`PasswordResetRequests`) roda nestes momentos:
    - logo depois de cada pedido;
    - na subida da API;
-   - a cada minuto, enquanto a API está acordada.
+   - no próximo vencimento lido na tabela: pedido aberto, envio devido
+     (nova tentativa ou concessão vencendo) ou limpeza dos 30 dias. Depois de
+     cada rodada ele arma **um** temporizador no próprio processo para esse
+     instante. Sem nada pendente, nada fica armado e o banco não é consultado,
+     o que deixa o Neon suspender em repouso. Até 10/12/2026 havia uma
+     consulta a cada minuto enquanto a API estava acordada.
+   - Um prazo mais tardio nunca adia um temporizador já armado para mais cedo, e um
+     pedido novo antecipa um temporizador distante.
+   - Rodada interrompida (banco fora, por exemplo): repete em 1, 2, 4, 8 e depois a
+     cada 15 minutos, enquanto o processo existir.
+   - **Limite:** o temporizador vive no processo. Os ~8 minutos do ciclo normal de
+     recusa (1 + 5 minutos mais a concessão de 2) cabem nos 15 minutos que o Render
+     gratuito espera antes de hibernar. Falha de banco com espera crescente e
+     acúmulo podem passar disso. Nesse caso, ou num reinício ou deploy, o trabalho
+     fica na tabela e é retomado na próxima subida da API. Envio cujo link já venceu
+     é descartado (`EXPIRED`), sem e-mail. Garantir a retomada sem nenhuma
+     requisição exigiria um agendador externo, o que não está feito.
 3. Para cada pedido, uma transação com `SKIP LOCKED`:
    - procura a conta por e-mail OU login e trava a linha dela (`FOR UPDATE`);
    - decide com `decidirPedido`;
@@ -58,7 +74,9 @@ A recuperação assistida continua igual:
 ## Testes
 
 - **Backend, unitários**
-  - `password-reset-requests.spec.ts`: decisão, nova tentativa e DTO.
+  - `password-reset-requests.spec.ts`: decisão, nova tentativa, DTO e o temporizador
+    (repouso sem temporizador, espera após falha, chute que chega durante a rodada
+    ou ao armar, antecipação e não adiamento, desligamento).
   - `account-emails.spec.ts`: e-mail de "Esqueci minha senha".
   - Spec da migration.
 - **HTTP**
@@ -75,7 +93,10 @@ A recuperação assistida continua igual:
     - conta bloqueada depois do pedido;
     - link vencido;
     - API anterior no schema novo;
-    - retenção.
+    - retenção;
+    - temporizador: recusa seguida de nenhuma requisição (reenvio pelo próprio
+      processo), pedido gravado antes de um reinício, reinício com a concessão
+      aberta, reinício depois de o link vencer e o vencimento da limpeza.
 - **Web**
   - `src/lib/auth/recuperacao-senha.test.ts` e `src/lib/api/recuperacao-senha-api.test.ts`.
   - Guardas `sem-dados-demo*` e `cadastro-sem-persistencia` com `esqueci-senha`.
