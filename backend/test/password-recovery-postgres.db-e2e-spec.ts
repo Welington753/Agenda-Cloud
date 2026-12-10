@@ -519,4 +519,141 @@ describe.skipIf(!url)('"Esqueci minha senha" contra PostgreSQL descartável', ()
     await executor().runOnce();
     expect(await db.query(`SELECT 1 FROM password_reset_requests WHERE id = $1`, [pedidoId])).toEqual([]);
   });
+
+  describe('temporizador pelo próximo vencimento (sem consulta periódica)', () => {
+    /** Processo novo com relógio e temporizador falsos. Depois do pedido, o
+     * teste só dispara o temporizador armado pelo próprio executor: nenhuma
+     * outra requisição, `kick` ou `runOnce`. */
+    function processo(envio: AccountDelivery, inicio: Date) {
+      const relogio = { agora: inicio };
+      const timers: { acao: () => void; ms: number; ativo: boolean }[] = [];
+      const fila = new PasswordResetRequests(db, envio, {
+        agora: () => relogio.agora,
+        temporizador: {
+          definir(acao, ms) {
+            const timer = { acao, ms, ativo: true };
+            timers.push(timer);
+            return timer;
+          },
+          limpar(alca) {
+            (alca as { ativo: boolean }).ativo = false;
+          },
+        },
+      });
+      const armado = () => timers.find((t) => t.ativo) ?? null;
+      /** Dispara o temporizador armado, com o relógio no prazo dele. */
+      const disparar = async () => {
+        const timer = armado();
+        if (!timer) throw new Error('nenhum temporizador armado');
+        timer.ativo = false;
+        relogio.agora = new Date(relogio.agora.getTime() + timer.ms);
+        timer.acao();
+        await fila.idle();
+      };
+      /** Dispara até a condição valer (no máximo `limite` disparos). */
+      const dispararAte = async (pronto: () => Promise<boolean>, limite = 5) => {
+        for (let i = 0; i < limite && !(await pronto()); i += 1) await disparar();
+        return pronto();
+      };
+      return { fila, relogio, armado, disparar, dispararAte };
+    }
+
+    it('recusa temporária e nenhuma requisição depois: o temporizador do processo reenvia em 1 min', async () => {
+      const pessoa = await conta('sem-trafego');
+      const t0 = new Date();
+      const p = processo(delivery, t0);
+      caixa.estado.falhar = true;
+      await p.fila.enqueue(email('sem-trafego'), t0);
+      await p.fila.idle();
+
+      let [reset] = await resetsDe(pessoa.userId);
+      expect(reset).toMatchObject({ status: 'PENDING', delivery_status: 'FAILED', delivery_attempts: 1 });
+      expect(new Date(reset.delivery_due_at!).getTime()).toBe(t0.getTime() + MINUTO);
+      // Armado para a nova tentativa (ou antes, se houver outra pendência na fila).
+      expect(p.armado()).not.toBeNull();
+      expect(p.armado()!.ms).toBeLessThanOrEqual(MINUTO);
+
+      caixa.estado.falhar = false;
+      const entregue = async () => (await resetsDe(pessoa.userId))[0].delivery_status === 'SENT';
+      expect(await p.dispararAte(entregue)).toBe(true);
+
+      [reset] = await resetsDe(pessoa.userId);
+      expect(reset).toMatchObject({ status: 'PENDING', delivery_status: 'SENT', delivery_attempts: 2, delivery_due_at: null });
+      const mensagens = mensagensPara(email('sem-trafego'));
+      expect(mensagens).toHaveLength(1);
+      expect((await resets.preview(tokenDe(mensagens[0]))).status).toBe('VALID');
+      // Nada mais vence em breve: só a limpeza dos 30 dias (teto do temporizador).
+      expect(p.armado()?.ms ?? Infinity).toBeGreaterThan(24 * 60 * MINUTO);
+    });
+
+    it('pedido gravado e processo reiniciado antes da rodada: a subida resolve e envia', async () => {
+      const pessoa = await conta('subida');
+      const t0 = new Date();
+      await pedir(email('subida'), t0);
+      const p = processo(delivery, new Date(t0.getTime() + 30_000));
+      p.fila.onApplicationBootstrap();
+      await p.fila.idle();
+      expect((await resetsDe(pessoa.userId)).map((r) => [r.status, r.delivery_status])).toEqual([['PENDING', 'SENT']]);
+      expect(mensagensPara(email('subida'))).toHaveLength(1);
+    });
+
+    it('reinício com a concessão aberta: a subida arma para o vencimento e entrega sem requisição', async () => {
+      const pessoa = await conta('reinicio-concessao');
+      const t0 = new Date();
+      await pedir(email('reinicio-concessao'), t0);
+      expect(await executor().processNextRequest(t0)).toBe(true);
+      // Reserva feita por um processo que morreu logo depois.
+      await db.query(`UPDATE password_resets SET delivery_due_at = $2 WHERE user_id = $1`, [
+        pessoa.userId,
+        new Date(t0.getTime() + DELIVERY_LEASE_MS),
+      ]);
+
+      const p = processo(delivery, new Date(t0.getTime() + MINUTO));
+      p.fila.onApplicationBootstrap();
+      await p.fila.idle();
+      expect(mensagensPara(email('reinicio-concessao'))).toHaveLength(0);
+      expect(p.armado()).not.toBeNull();
+      expect(p.armado()!.ms).toBeLessThanOrEqual(DELIVERY_LEASE_MS - MINUTO);
+
+      const entregue = async () => mensagensPara(email('reinicio-concessao')).length > 0;
+      expect(await p.dispararAte(entregue)).toBe(true);
+      expect(mensagensPara(email('reinicio-concessao'))).toHaveLength(1);
+      expect((await resets.preview(tokenDe(mensagensPara(email('reinicio-concessao'))[0]))).status).toBe('VALID');
+    });
+
+    it('reinício depois de o link vencer: o envio pendente é descartado, sem e-mail e sem temporizador para ele', async () => {
+      const pessoa = await conta('reinicio-vencido');
+      const t0 = new Date();
+      caixa.estado.falhar = true;
+      await pedir(email('reinicio-vencido'), t0);
+      await executor().runOnce(() => t0);
+      expect((await resetsDe(pessoa.userId)).map((r) => [r.status, r.delivery_status])).toEqual([['PENDING', 'FAILED']]);
+
+      // O processo parou (hibernação, deploy) e só volta depois da validade.
+      caixa.estado.falhar = false;
+      const p = processo(delivery, new Date(t0.getTime() + SELF_SERVICE_LINK_TTL_MS + MINUTO));
+      p.fila.onApplicationBootstrap();
+      await p.fila.idle();
+      expect((await resetsDe(pessoa.userId)).map((r) => [r.status, r.delivery_due_at])).toEqual([['EXPIRED', null]]);
+      expect(mensagensPara(email('reinicio-vencido'))).toEqual([]);
+      expect(p.armado()?.ms ?? Infinity).toBeGreaterThan(24 * 60 * MINUTO);
+    });
+
+    it('o próximo vencimento inclui a limpeza dos pedidos resolvidos há 30 dias', async () => {
+      const resolvido = new Date(Date.now() - PROCESSED_REQUEST_RETENTION_MS + 60 * MINUTO);
+      const pedidoId = id();
+      await db.query(
+        `INSERT INTO password_reset_requests (id, identifier, requested_at, processed_at, outcome)
+         VALUES ($1, NULL, $2, $2, 'NO_MATCH')`,
+        [pedidoId, resolvido],
+      );
+      try {
+        const proximo = await executor().proximoVencimento();
+        expect(proximo).not.toBeNull();
+        expect(proximo!.getTime()).toBeLessThanOrEqual(resolvido.getTime() + PROCESSED_REQUEST_RETENTION_MS);
+      } finally {
+        await db.query(`DELETE FROM password_reset_requests WHERE id = $1`, [pedidoId]);
+      }
+    });
+  });
 });
