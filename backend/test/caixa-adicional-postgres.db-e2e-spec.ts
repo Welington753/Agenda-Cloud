@@ -242,7 +242,10 @@ describe.skipIf(!url)('ativação do caixa pelo adicional Vendas', () => {
     const escolhas = [{ membershipId: gerente.membershipId, choice: 'SEM_CAIXA' as const }];
     expect(await codigoDe(pedir(loja.dono, escolhas))).toBe('REAUTENTICACAO_NECESSARIA');
     expect(await gravado(loja.tenantId)).toEqual(antes);
-    await v.q(`UPDATE sessions SET reauthenticated_at = now() WHERE id = $1`, [loja.dono.sessionId]);
+    // Confirmação um minuto atrás, dentro da janela de 10 minutos. Este teste
+    // não mede o limite de tempo; gravar `now()` do banco podia ficar alguns
+    // milissegundos à frente do relógio do processo e ser lido como futuro.
+    await v.q(`UPDATE sessions SET reauthenticated_at = now() - interval '1 minute' WHERE id = $1`, [loja.dono.sessionId]);
     expect(await pedir(loja.dono, escolhas)).toEqual({ created: true, enabled: true });
   });
 });

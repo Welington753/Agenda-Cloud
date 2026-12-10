@@ -119,11 +119,13 @@ Decisões do responsável (09/12/2026):
   - a obrigatoriedade do caixa aberto para receber pelo PDV é outra mudança, com plano próprio (`docs/plans/caixa-obrigatorio-no-pdv.md`, em PR separado).
   - PR #191 aberto no head `f3c25f8`. O CI passou inteiro na segunda execução do mesmo head.
 - **Falhas observadas, nenhuma em código deste PR** (detalhe no PR #191):
-  - `backend/test/caixa-adicional-postgres.db-e2e-spec.ts:246`, intermitente só neste computador. **Comprovado:**
+  - `backend/test/caixa-adicional-postgres.db-e2e-spec.ts:246`, intermitente neste computador e também no CI. **Comprovado:**
     - nas falhas, a idade da confirmação de senha era negativa (-2 ms e -12 ms), vista com uma sonda local não commitada;
     - o `Date` do Node ficou atrás do `now()` do PostgreSQL em 2.996 de 3.000 leituras, por até 3 ms.
 
-    **Hipótese:** diferença de resolução entre os relógios no Windows. Sem correção.
+    - em 10/12/2026 falhou também no CI (Linux), no head `25cf1bb` deste PR (run 48535667811), com `REAUTENTICACAO_NECESSARIA`; os demais 741 testes passaram.
+
+    **Hipótese descartada:** diferença de relógios só no Windows; a falha no CI mostra que não depende do sistema. **Correção (10/12/2026, só no teste):** a confirmação passou a ser gravada um minuto no passado, dentro da janela de 10 minutos, como no spec do #192. O teste verifica que a confirmação é exigida, não o limite de tempo. A validação da API (`backend/src/accounts/reauth.ts`, idade entre 0 e 10 minutos) não mudou.
   - `tests/browser/same-origin-proxy-flow.spec.ts:502`, intermitente no CI. **Comprovado:**
     - falhou na primeira tentativa deste PR (head `f3c25f8`) e de dois PRs anteriores (24/11 e 27/11/2026), e passou ao repetir;
     - falhou de novo no head `b52ce9e`, primeira tentativa, em 230 ms;
