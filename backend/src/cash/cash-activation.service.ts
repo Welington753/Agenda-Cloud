@@ -25,7 +25,10 @@
 //
 // DESATIVAR: só com todos os caixas fechados (409 `CAIXAS_ABERTOS`), com ou
 // sem o adicional. O histórico fica; as concessões de caixa ficam gravadas,
-// sem efeito, até uma nova ativação.
+// sem efeito, até uma nova ativação. Com a chave do caixa obrigatório no PDV
+// ligada e o adicional Vendas (docs/plans/caixa-obrigatorio-no-pdv.md, seção
+// 3.3), 409 `CONTROLE_DE_CAIXA_OBRIGATORIO`; o gatilho
+// `tenants_pdv_cash_guard` é a garantia final.
 import { ConflictException, Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { DataSource } from 'typeorm';
@@ -53,7 +56,9 @@ import {
   type OfferedPermission,
 } from '../team/individual-team-access.js';
 import { CASH_OWNER_ONLY_MESSAGE, canOpenCash, isCashOwner } from './cash-access.js';
-import { ACTIVATION_RELEASED, cashControlContracted } from './cash-control.js';
+import { ACTIVATION_RELEASED, caixaObrigatorioNoPdv, cashControlContracted } from './cash-control.js';
+import { PDV_CASH_CONSTRAINT } from '../migrations/1795737600000-PdvCashRequirement.js';
+import { restricaoDoErro } from '../sales/sales.service.js';
 import type { ActivateCashControlDto, ActivationChoice } from './cash.dto.js';
 
 const conflito = (code: string, message: string, extra: Record<string, unknown> = {}) => new ConflictException({ code, message, ...extra });
@@ -183,6 +188,9 @@ export class CashActivationService {
       enabledBy: t.enabled_by ? { name: t.enabled_by } : null,
       activationReleased: ACTIVATION_RELEASED,
       addonContracted: await cashControlContracted(manager, a.tenantId),
+      /** Caixa obrigatório no PDV (chave ligada e adicional Vendas): receber
+       * vendas exige caixa aberto, e o controle não desliga. */
+      pdvCashRequired: await caixaObrigatorioNoPdv(manager, a.tenantId, false),
       openSessions: abertos.map((s) => ({ id: s.id, number: s.number, operator: { name: s.name } })),
     };
   }
@@ -341,6 +349,7 @@ export class CashActivationService {
         await tx.query(`SELECT cash_control_enabled_at IS NOT NULL AS enabled FROM tenants WHERE id = $1 FOR UPDATE`, [a.tenantId]),
       );
       if (!t.enabled) return { created: false, enabled: false };
+      if (await caixaObrigatorioNoPdv(tx, a.tenantId)) throw controleObrigatorio();
       const abertos = linhasDe<{ number: number; name: string }>(
         await tx.query(
           `SELECT cs.number, u.name FROM cash_sessions cs JOIN memberships m ON m.tenant_id = cs.tenant_id AND m.id = cs.membership_id
@@ -369,6 +378,12 @@ export class CashActivationService {
         now,
       );
       return { created: true, enabled: false };
+    }).catch((error: unknown) => {
+      if (restricaoDoErro(error) === PDV_CASH_CONSTRAINT) throw controleObrigatorio();
+      throw error;
     });
   }
 }
+
+const controleObrigatorio = () =>
+  conflito('CONTROLE_DE_CAIXA_OBRIGATORIO', 'Com o PDV contratado, o controle de caixa não pode ser desligado.');

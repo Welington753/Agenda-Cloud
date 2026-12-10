@@ -33,8 +33,11 @@ export { isStaffPermission };
 /** Receber e estornar (vendas e atendimentos) no modelo anterior. */
 export const RECEBER_OU_ESTORNAR = ['VENDAS_RECEBER', 'VENDAS_ESTORNAR_RECEBIMENTO', 'RECEBIMENTOS_REGISTRAR', 'RECEBIMENTOS_ESTORNAR'] as const;
 
+/** Receber e estornar venda no modelo anterior. */
+export const RECEBER_OU_ESTORNAR_VENDA = ['VENDAS_RECEBER', 'VENDAS_ESTORNAR_RECEBIMENTO'] as const;
+
 export function validarConcessoes(
-  gestor: Pick<TeamManager, 'grantable' | 'grantableManager'> & Partial<Pick<TeamManager, 'managerWithoutFeature' | 'cashControl'>>,
+  gestor: Pick<TeamManager, 'grantable' | 'grantableManager'> & Partial<Pick<TeamManager, 'managerWithoutFeature' | 'cashControl' | 'pdvCashRequired'>>,
   alvo: { role: TeamRole; withProfessional: boolean },
   conjunto: readonly TeamPermission[],
   novas: readonly TeamPermission[] = conjunto,
@@ -46,6 +49,15 @@ export function validarConcessoes(
     throw conflito(
       'CAIXA_EXIGE_ACESSO_INDIVIDUAL',
       'Com o controle de caixa ativo, receber e estornar só se liberam pelas permissões individuais, junto com o caixa.',
+    );
+  }
+  // Com o caixa obrigatório no PDV, receber e estornar venda exigem o caixa
+  // aberto de quem executa, que o modelo anterior nunca abre
+  // (docs/plans/caixa-obrigatorio-no-pdv.md, seção 3.4).
+  if (gestor.pdvCashRequired && novas.some((p) => (RECEBER_OU_ESTORNAR_VENDA as readonly string[]).includes(p))) {
+    throw conflito(
+      'CAIXA_EXIGE_ACESSO_INDIVIDUAL',
+      'Receber e estornar vendas exigem o caixa aberto de quem recebe: libere pelas permissões individuais, junto com o caixa.',
     );
   }
   const proprias = conjunto.filter(isStaffPermission);

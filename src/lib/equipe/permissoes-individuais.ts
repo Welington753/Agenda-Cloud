@@ -248,6 +248,7 @@ export function sugestoesPendentes(
 const TEXTO_DO_MOTIVO: Record<MotivoIndisponivel, string> = {
   ADICIONAL: "Depende de um adicional ou recurso que o estabelecimento não contratou.",
   DONO_SEM_PERMISSAO: "Você não pode liberar o que você mesmo não pode fazer.",
+  CAIXA_DESATIVADO: "Exige o controle de caixa ativo. O dono ativa em Configurações > Caixa.",
 };
 
 /** Por que o item está bloqueado para marcar agora (`null`: pode marcar). */

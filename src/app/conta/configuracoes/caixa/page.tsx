@@ -29,8 +29,19 @@ import {
   type NivelDaSangria,
   type PessoaDaAtivacao,
 } from "@/lib/api/caixa-api";
-import { escolhasDoCorpo, mensagemDoCaixa, oQueRecebe, pendentesDaAtivacao, resumoDaAtivacao, type EscolhaNaTela } from "@/lib/caixa/caixa";
+import {
+  TEXTO_CONTROLE_OBRIGATORIO,
+  escolhasDoCorpo,
+  mensagemDoCaixa,
+  oQueRecebe,
+  pendentesDaAtivacao,
+  podeOferecerDesativacao,
+  resumoDaAtivacao,
+  textoDoControleDesativado,
+  type EscolhaNaTela,
+} from "@/lib/caixa/caixa";
 import { quando } from "@/components/caixa/resumo-do-caixa";
+import { AvisoCaixaObrigatorio } from "@/components/caixa/aviso-caixa-obrigatorio";
 import { ROTA_CONFIGURACOES } from "@/lib/conta/rotas";
 
 export default function ControleDeCaixaPage() {
@@ -58,12 +69,13 @@ export default function ControleDeCaixaPage() {
         )}
         {estado.status === "pronto" && (
           <div className="space-y-4">
+            <AvisoCaixaObrigatorio tela="configuracoes-caixa" donoComPdv={estado.dados.addonContracted} controleAtivo={estado.dados.enabled} />
             <Cartao>
               <CartaoCorpo className="space-y-2" data-testid="estado-do-controle">
                 <p className="text-sm text-ink">
                   {estado.dados.enabled
                     ? `Ativo desde ${estado.dados.enabledAt ? quando(estado.dados.enabledAt) : ""}${estado.dados.enabledBy ? `, por ${estado.dados.enabledBy.name}` : ""}.`
-                    : "Desativado. Recebimentos e estornos funcionam como sempre, sem caixa."}
+                    : textoDoControleDesativado(estado.dados.pdvCashRequired)}
                 </p>
                 {estado.dados.enabled && estado.dados.openSessions.length > 0 && (
                   <p className="text-sm text-ink-soft">
@@ -72,8 +84,12 @@ export default function ControleDeCaixaPage() {
                 )}
               </CartaoCorpo>
             </Cartao>
-            {estado.dados.enabled ? (
+            {podeOferecerDesativacao(estado.dados) ? (
               <Desativar tenantId={tenantId} abertos={estado.dados.openSessions.length} aoMudar={mudou} />
+            ) : estado.dados.enabled ? (
+              <p className="rounded-lg border border-border bg-paper-muted p-3 text-sm text-ink" data-testid="controle-obrigatorio">
+                {TEXTO_CONTROLE_OBRIGATORIO}
+              </p>
             ) : !estado.dados.activationReleased ? (
               <p className="rounded-lg border border-border bg-paper-muted p-3 text-sm text-ink" data-testid="ativacao-indisponivel">
                 A ativação do controle de caixa ainda não foi liberada para os estabelecimentos. Nada muda até lá.
