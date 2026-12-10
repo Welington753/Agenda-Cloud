@@ -92,6 +92,7 @@ describe("contratos da equipe", () => {
     expect(ehVisaoDaEquipe(nova)).toBe(true);
     expect(ehVisaoDaEquipe({ ...nova, accesses: [{ ...acesso, jobTitle: null }] })).toBe(true);
     expect(ehVisaoDaEquipe({ ...nova, individualCatalog: [{ ...itemDoCatalogo, unavailableReason: "OUTRO" }] })).toBe(false);
+    expect(ehVisaoDaEquipe({ ...nova, individualCatalog: [{ ...itemDoCatalogo, grantable: false, unavailableReason: "CAIXA_DESATIVADO" }] })).toBe(true);
     expect(ehVisaoDaEquipe({ ...nova, individualCatalog: [{ ...itemDoCatalogo, grantable: "sim" }] })).toBe(false);
     expect(ehVisaoDaEquipe({ ...nova, accesses: [{ ...acesso, accessModel: "OUTRO" }] })).toBe(false);
     expect(ehVisaoDaEquipe({ ...nova, notYetAvailable: [{ key: "CAIXA" }] })).toBe(false);

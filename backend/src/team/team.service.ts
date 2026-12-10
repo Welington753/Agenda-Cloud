@@ -369,6 +369,9 @@ export class TeamService {
         accessTemplates: accessTemplatesView(gestor.cashControl),
         /** O que esta tela ainda não concede, com o motivo. */
         notYetAvailable: notYetAvailable(gestor.cashControl),
+        /** Caixa obrigatório no PDV: receber e estornar venda exigem caixa
+         * aberto (docs/plans/caixa-obrigatorio-no-pdv.md, seção 3.4). */
+        pdvCashRequired: gestor.pdvCashRequired,
         maxInviteSends: MAX_INVITE_SENDS,
         /** Todos os acessos que não são do dono, com ou sem profissional. */
         accesses: vinculos

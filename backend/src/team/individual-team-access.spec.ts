@@ -546,3 +546,54 @@ describe('caixa no catálogo individual (etapa 5)', () => {
     expect(confere(caixaLigado, [...estorno, 'CAIXA_ABRIR'], true, ['VENDAS_ESTORNAR_RECEBIMENTO'])).toBeUndefined();
   });
 });
+
+// Caixa obrigatório no PDV (docs/plans/caixa-obrigatorio-no-pdv.md, seção 3.4).
+describe('caixa obrigatório no PDV', () => {
+  const RECEBER_VENDA = ['VENDAS_RECEBER', 'VENDAS_RECEBER_OUTRAS', 'VENDAS_ESTORNAR_RECEBIMENTO'];
+
+  it('chave desligada: nada muda, com o controle ativo ou não', () => {
+    expect(individualAvailability(DONO, [], TODOS, false, false)).toEqual(individualAvailability(DONO, [], TODOS, false));
+    expect(individualAvailability(DONO, [], TODOS, true, false)).toEqual(individualAvailability(DONO, [], TODOS, true));
+  });
+
+  it('chave ligada e controle desligado: receber e estornar venda ficam bloqueados pelo caixa, sem sumir', () => {
+    const m = individualAvailability(DONO, [], TODOS, false, true);
+    for (const p of RECEBER_VENDA) expect(m.get(p as OfferedPermission)).toBe('CAIXA_DESATIVADO');
+    expect(m.get('VENDAS_REGISTRAR')).toBeNull();
+    // Agenda sem mudança (D4).
+    expect(m.get('RECEBIMENTOS_REGISTRAR')).toBeNull();
+    expect(m.get('RECEBIMENTOS_ESTORNAR')).toBeNull();
+  });
+
+  it('chave ligada e controle ativo: como hoje, com abrir caixa junto', () => {
+    expect(individualAvailability(DONO, [], TODOS, true, true)).toEqual(individualAvailability(DONO, [], TODOS, true));
+  });
+
+  it('o adicional e a restrição do dono vêm antes do caixa no motivo', () => {
+    expect(individualAvailability(DONO, [], new Set(), false, true).get('VENDAS_RECEBER')).toBe('ADICIONAL');
+    expect(individualAvailability(DONO, d('VENDAS_RECEBER'), TODOS, false, true).get('VENDAS_RECEBER')).toBe('DONO_SEM_PERMISSAO');
+  });
+
+  it('conceder de novo é recusado com CAIXA_EXIGE_CONTROLE; o que já estava gravado fica e o resto se edita', () => {
+    const m = individualAvailability(DONO, [], TODOS, false, true);
+    expect(codigo(() => validarConcessoesIndividuais(m, { withProfessional: false }, ['VENDAS_REGISTRAR', 'VENDAS_RECEBER']))).toBe(
+      'CAIXA_EXIGE_CONTROLE',
+    );
+    expect(
+      codigo(() =>
+        validarConcessoesIndividuais(m, { withProfessional: false }, ['VENDAS_REGISTRAR', 'VENDAS_VISUALIZAR'], [], {
+          lista: ['VENDAS_ESTORNAR_RECEBIMENTO'],
+          entram: ['VENDAS_ESTORNAR_RECEBIMENTO'],
+        }),
+      ),
+    ).toBe('CAIXA_EXIGE_CONTROLE');
+    // Já gravado: só o que entra é conferido.
+    const gravado = ['VENDAS_REGISTRAR', 'VENDAS_RECEBER', 'ESTOQUE_VISUALIZAR'] as OfferedPermission[];
+    expect(codigo(() => validarConcessoesIndividuais(m, { withProfessional: false }, gravado, ['ESTOQUE_VISUALIZAR']))).toBeUndefined();
+  });
+
+  it('um item do caixa com o controle desligado segue a recusa de antes', () => {
+    const m = individualAvailability(DONO, [], TODOS, false, true);
+    expect(codigo(() => validarConcessoesIndividuais(m, { withProfessional: false }, ['CAIXA_ABRIR']))).toBe('PERMISSAO_NAO_DISPONIVEL');
+  });
+});

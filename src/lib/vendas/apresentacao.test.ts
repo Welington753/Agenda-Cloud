@@ -188,6 +188,12 @@ describe("mensagens das recusas", () => {
     expect(mensagemDaRecusa({ tipo: "reautenticar" })).toMatch(/Nada foi alterado/);
   });
 
+  it("caixa obrigatório no PDV com o controle desligado aponta para o dono ativar, diferente de abrir o caixa", () => {
+    const obrigatorio = mensagemDaRecusa({ tipo: "conflito", codigo: "CAIXA_OBRIGATORIO_NO_PDV", mensagem: "x", dados: null });
+    expect(obrigatorio).toMatch(/Configurações > Caixa/);
+    expect(obrigatorio).not.toBe(mensagemDaRecusa({ tipo: "conflito", codigo: "CAIXA_NAO_ABERTO", mensagem: "x", dados: null }));
+  });
+
   it("os demais usam o texto do servidor", () => {
     expect(mensagemDaRecusa({ tipo: "conflito", codigo: "JA_RECEBIDA", mensagem: "Esta venda já foi recebida.", dados: {} })).toBe(
       "Esta venda já foi recebida.",

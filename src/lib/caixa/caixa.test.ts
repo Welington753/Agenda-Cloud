@@ -9,7 +9,9 @@ import {
   mensagemDoCaixa,
   oQueRecebe,
   pendentesDaAtivacao,
+  podeOferecerDesativacao,
   resumoDaAtivacao,
+  textoDoControleDesativado,
   textoDaDiferenca,
   tomDaDiferenca,
   trocoDoRecebimento,
@@ -141,5 +143,24 @@ describe("recusa sem caixa aberto (recebimentos e estornos)", () => {
   it("CAIXA_NAO_ABERTO explica Meu caixa; o resto segue a mensagem de sempre", () => {
     expect(mensagemDeRecebimento({ tipo: "conflito", codigo: "CAIXA_NAO_ABERTO", mensagem: "x", dados: null })).toMatch(/Meu caixa/);
     expect(mensagemDeRecebimento({ tipo: "conflito", codigo: "JA_QUITADO", mensagem: "Já quitado.", dados: null })).toBe("Já quitado.");
+  });
+
+  it("CAIXA_OBRIGATORIO_NO_PDV explica que o dono ativa o controle", () => {
+    expect(mensagemDeRecebimento({ tipo: "conflito", codigo: "CAIXA_OBRIGATORIO_NO_PDV", mensagem: "x", dados: null })).toMatch(/Configurações > Caixa/);
+  });
+});
+
+describe("caixa obrigatório no PDV em Configurações > Caixa", () => {
+  it("sem o caixa obrigatório (ou numa API anterior), desativar continua oferecido e o texto é o de sempre", () => {
+    expect(podeOferecerDesativacao({ enabled: true })).toBe(true);
+    expect(podeOferecerDesativacao({ enabled: true, pdvCashRequired: false })).toBe(true);
+    expect(podeOferecerDesativacao({ enabled: false })).toBe(false);
+    expect(textoDoControleDesativado(undefined)).toMatch(/funcionam como sempre/);
+  });
+
+  it("com o caixa obrigatório, o controle ativo não oferece desativar e o desativado explica o PDV", () => {
+    expect(podeOferecerDesativacao({ enabled: true, pdvCashRequired: true })).toBe(false);
+    expect(textoDoControleDesativado(true)).toMatch(/exigem o controle de caixa ativo/);
+    expect(mensagemDoCaixa({ tipo: "conflito", codigo: "CONTROLE_DE_CAIXA_OBRIGATORIO", mensagem: "x", dados: null })).toMatch(/não pode ser desligado/);
   });
 });

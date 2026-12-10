@@ -601,6 +601,25 @@ jobs:
           PLAYWRIGHT_OUTPUT_DIR: test-results/caixa
         run: bash .github/scripts/playwright-na-imagem.sh npm run test:browser:caixa
 
+      # Invocação SEPARADA (1 cadastro): caixa obrigatório para receber pelo PDV
+      # (docs/plans/caixa-obrigatorio-no-pdv.md). Liga a chave da transição só
+      # durante o teste e a desliga no fim: A receber recusa com a explicação de
+      # ativar o controle, a matriz mostra receber e estornar bloqueados, e o
+      # controle ativo não oferece desativar.
+      - name: Run real mandatory cash drawer flows for PDV receipts
+        id: browser_caixa_obrigatorio_no_pdv
+        env:
+          NODE_ENV: development
+          IGNORE_DOTENV_FILE: "true"
+          DATABASE_URL: "postgresql://disposable_user:disposable_pass@127.0.0.1:55433/disposable_db"
+          DIRECT_URL: "postgresql://disposable_user:disposable_pass@127.0.0.1:55433/disposable_db"
+          FRONTEND_URL: "http://localhost:3000"
+          NEXT_PUBLIC_API_URL: "http://localhost:3001"
+          NODE_EXTRA_CA_CERTS: /tmp/frontend-auth-e2e-certs/server.crt
+          CI: "true"
+          PLAYWRIGHT_OUTPUT_DIR: test-results/caixa-obrigatorio-no-pdv
+        run: bash .github/scripts/playwright-na-imagem.sh npm run test:browser:caixa-obrigatorio-no-pdv
+
       # Invocação SEPARADA (1 aceite de convite e 2 logins): calendário
       # individual do funcionário — dois profissionais com reservas no mesmo
       # dia, cada um só com os próprios em Mês, Semana e Dia (eventos,
@@ -1409,6 +1428,7 @@ jobs:
             steps.browser_modelos_de_acesso.outcome == 'failure' ||
             steps.browser_autorizacao.outcome == 'failure' ||
             steps.browser_caixa.outcome == 'failure' ||
+            steps.browser_caixa_obrigatorio_no_pdv.outcome == 'failure' ||
             steps.browser_calendario_funcionario.outcome == 'failure' ||
             steps.browser_whatsapp.outcome == 'failure' ||
             steps.browser_agendamento_publico.outcome == 'failure' ||

@@ -57,8 +57,10 @@ const DIGITADA = 'TypedSale1795305600000';
 const ESPERA_ENUMS = 'SaleDraftEnumValues1795392000000';
 const ESPERA = 'SaleDrafts1795478400000';
 const PDV = 'ProductPdvAvailability1795564800000';
-/** Pedidos de guardar em espera: a última do manifesto; a coleta roda com o schema completo desta versão. */
+/** Pedidos de guardar em espera. */
 const PEDIDOS_DA_ESPERA = 'SaleDraftRequests1795651200000';
+/** Caixa obrigatório no PDV: a última do manifesto; a coleta roda com o schema completo desta versão. */
+const CAIXA_NO_PDV = 'PdvCashRequirement1795737600000';
 const OPCOES = { agora: new Date('2026-11-27T15:00:00.000Z'), de: '2026-11-01', ate: '2026-11-30', dia: '2026-11-28' };
 
 type Opcoes = ConstructorParameters<typeof DataSource>[0];
@@ -332,7 +334,7 @@ describe.skipIf(!url)('migrations das permissões individuais (etapa 2) contra P
       const depois = await estado(banco);
       conferirAplicada(depois, antes);
       expect(depois.modelos).toEqual([{ access_model: 'LEGADO', job_title: null, n: 12 }]);
-      expect(await migrar(banco, PEDIDOS_DA_ESPERA)).toEqual([AUTORIZACAO, CAIXA_ENUMS, CAIXA, CLIENTE_OPCIONAL, DIGITADA_ENUMS, DIGITADA, ESPERA_ENUMS, ESPERA, PDV, PEDIDOS_DA_ESPERA]);
+      expect(await migrar(banco, CAIXA_NO_PDV)).toEqual([AUTORIZACAO, CAIXA_ENUMS, CAIXA, CLIENTE_OPCIONAL, DIGITADA_ENUMS, DIGITADA, ESPERA_ENUMS, ESPERA, PDV, PEDIDOS_DA_ESPERA, CAIXA_NO_PDV]);
       const alcanceDepois = await coletar(banco, tenantId);
       expect(alcanceDepois.vinculos).toHaveLength(12);
       expect(JSON.stringify(alcanceDepois)).not.toContain('QueryFailedError');

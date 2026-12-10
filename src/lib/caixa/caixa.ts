@@ -8,12 +8,31 @@ import type { EscolhaDaAtivacao, MovimentoDoCaixa, NivelDaSangria, PessoaDaAtiva
 import { ROTULO_FORMA, type FormaDePagamento } from "@/lib/api/recebimentos-api";
 import { formatarMoeda } from "@/lib/format";
 import { precoParaCentavos } from "@/lib/servicos/dinheiro";
-import { MENSAGEM_CAIXA_NAO_ABERTO } from "@/lib/vendas/apresentacao";
+import { MENSAGEM_CAIXA_NAO_ABERTO, MENSAGEM_CAIXA_OBRIGATORIO_NO_PDV } from "@/lib/vendas/apresentacao";
 
 /** Recusa de recebimento ou estorno (venda ou atendimento): sem caixa aberto,
  * a explicação do caixa; o resto, a mensagem de sempre. */
 export function mensagemDeRecebimento(r: Exclude<ResultadoAcao<unknown>, { tipo: "ok" }>): string {
-  return r.tipo === "conflito" && r.codigo === "CAIXA_NAO_ABERTO" ? MENSAGEM_CAIXA_NAO_ABERTO : mensagemDoResultado(r);
+  if (r.tipo === "conflito" && r.codigo === "CAIXA_NAO_ABERTO") return MENSAGEM_CAIXA_NAO_ABERTO;
+  if (r.tipo === "conflito" && r.codigo === "CAIXA_OBRIGATORIO_NO_PDV") return MENSAGEM_CAIXA_OBRIGATORIO_NO_PDV;
+  return mensagemDoResultado(r);
+}
+
+/** Estado do controle em Configurações > Caixa. Com o caixa obrigatório no PDV
+ * (`pdvCashRequired`, ausente numa API anterior), desativado quer dizer que
+ * ninguém recebe vendas pelo PDV, e o controle ativo não desliga
+ * (docs/plans/caixa-obrigatorio-no-pdv.md, seções 3.1 e 3.3). */
+export function textoDoControleDesativado(pdvCashRequired: boolean | undefined): string {
+  return pdvCashRequired
+    ? "Desativado. Com o PDV contratado, receber e estornar vendas exigem o controle de caixa ativo e o caixa aberto de quem recebe."
+    : "Desativado. Recebimentos e estornos funcionam como sempre, sem caixa.";
+}
+
+export const TEXTO_CONTROLE_OBRIGATORIO = "Com o PDV contratado, o controle de caixa não pode ser desligado.";
+
+/** O botão de desativar só aparece quando a API aceitaria. */
+export function podeOferecerDesativacao(estado: { enabled: boolean; pdvCashRequired?: boolean }): boolean {
+  return estado.enabled && estado.pdvCashRequired !== true;
 }
 
 /** Valor digitado ("100,00") em centavos. `vazio`: o que o campo vazio vale
@@ -163,6 +182,8 @@ export function mensagemDoCaixa(r: Exclude<ResultadoAcao<unknown>, { tipo: "ok" 
         return "A equipe mudou desde a conferência. A lista foi atualizada: confira de novo antes de ativar.";
       case "CAIXAS_ABERTOS":
         return "Para desativar, todos os caixas precisam estar fechados.";
+      case "CONTROLE_DE_CAIXA_OBRIGATORIO":
+        return TEXTO_CONTROLE_OBRIGATORIO;
       case "ATIVACAO_INDISPONIVEL":
         return "A ativação do controle de caixa ainda não foi liberada.";
       default:

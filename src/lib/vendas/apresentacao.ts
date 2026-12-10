@@ -177,6 +177,7 @@ export function mensagemDaRecusa(r: Exclude<ResultadoAcao<unknown>, { tipo: "ok"
     return "Sua conta não pode alterar o preço. Use o preço sugerido ou peça a quem pode alterar.";
   }
   if (r.tipo === "conflito" && r.codigo === "CAIXA_NAO_ABERTO") return MENSAGEM_CAIXA_NAO_ABERTO;
+  if (r.tipo === "conflito" && r.codigo === "CAIXA_OBRIGATORIO_NO_PDV") return MENSAGEM_CAIXA_OBRIGATORIO_NO_PDV;
   if (r.tipo === "conflito" && r.codigo === "ENTREGUE_MENOR_QUE_O_TOTAL") return "O valor entregue não pode ser menor que o total da venda.";
   if (r.tipo === "nao-encontrado") return "Registro não encontrado, ou fora do que sua conta pode ver.";
   if (r.tipo === "reautenticar") return "A senha não foi confirmada. Nada foi alterado.";
@@ -186,6 +187,11 @@ export function mensagemDaRecusa(r: Exclude<ResultadoAcao<unknown>, { tipo: "ok"
 /** Com o controle de caixa ativo, receber e estornar entram no caixa aberto
  * de quem executa (`CAIXA_NAO_ABERTO` sem ele). */
 export const MENSAGEM_CAIXA_NAO_ABERTO = "Seu caixa não está aberto. Abra o seu caixa em Meu caixa antes de receber ou estornar.";
+
+/** Caixa obrigatório no PDV com o controle desligado (docs/plans/caixa-obrigatorio-no-pdv.md,
+ * seção 3.1): não há caixa possível até o dono ativar o controle. */
+export const MENSAGEM_CAIXA_OBRIGATORIO_NO_PDV =
+  "Para receber ou estornar vendas pelo PDV, o controle de caixa precisa estar ativo. O dono ativa em Configurações > Caixa.";
 
 // ------------------------------------------------------------ datas
 
