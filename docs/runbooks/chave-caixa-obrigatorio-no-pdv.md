@@ -1,6 +1,6 @@
 # Chave do caixa obrigatório no PDV: ligar e desligar
 
-**Situação: escrito e ensaiado em banco descartável em 09/12/2026 (seção 9). A primeira conferência no piloto, em 10/12/2026, parou na checagem de TLS do lado do banco, que não funciona no Neon; o TLS passou a ser exigido e comprovado pelo cliente, com o lançador `chave.mjs`, ensaiado no mesmo dia (seção 10).**
+**Situação: escrito e ensaiado em banco descartável em 09/12/2026 (seção 9). A primeira conferência no piloto, em 10/12/2026, parou na checagem de TLS do lado do banco, que não funciona no Neon; o TLS passou a ser exigido e comprovado pelo cliente, com o lançador `chave.mjs`, ensaiado no mesmo dia (seção 10). Ligada no piloto em 10/12/2026 às 16:10:07 UTC (seção 11).**
 
 Roteiro para quem opera o piloto. Nenhuma credencial nem URL de banco aparece aqui: a URL é digitada sem eco na hora.
 
@@ -288,3 +288,36 @@ Com `ON_ERROR_STOP`, o `psql` para no primeiro erro, sai com código diferente d
   - a queda da conexão durante o `COMMIT`, que continua com a linha da seção 8.
 
   O Neon e o PostgreSQL 17 do piloto ficam verificados pela própria conferência antes de ligar (seção 9).
+
+## 11. Ligada no piloto em 10/12/2026
+
+Horários em UTC. Operação feita pelo assistente, com a autorização do responsável, pelo lançador do commit `caf3339` (PR #196).
+
+- **Autorização do responsável, em 10/12/2026:** ligar a obrigatoriedade global, **sem aviso e sem o prazo de 14 dias**, porque não há clientes em operação. A decisão é dele. Ficou expressamente fora:
+  - definir a data do aviso;
+  - ativar o controle de caixa de algum estabelecimento, converter acessos ou abrir caixas;
+  - deploy;
+  - transações de teste no piloto.
+
+  Registrar venda continua sem caixa, e a Agenda mantém a regra aprovada (plano, seção 3.5). O responsável está ciente de que um estabelecimento com Vendas e o controle desligado não recebe nem estorna venda até o dono ativar o controle e abrir o próprio caixa.
+- **Pré-condições (seção 2), no mesmo dia:**
+  - **código:** API e web `live` em `37467710dfb1d6db02e95141890cbe14e1263b0c` (deploys `dep-dcdaghl9el5s73e70lk0` e `dep-dcdahauq1p3s73e6hge0`), sem deploy em andamento, com Auto-Deploy desligado e sem a variável da data do aviso. Conferido antes da primeira tentativa e de novo antes de ligar;
+  - **backup:** de 15:10, com 75 tabelas e 828 linhas, e a restauração isolada igual ao backup;
+  - **levantamento na cópia:** E1 e E2 de teste, com Vendas e o controle ativo (E2 com um caixa aberto); E3 fora de teste, em avaliação, com Vendas e o controle desligado, sem atendimentos, vendas ou recebimentos. Nada contradisse a informação de que não há clientes em operação;
+  - **aviso:** dispensado na autorização;
+  - **limites não ensaiados:** a primeira conferência, depois do backup, parou na checagem de TLS (seção 10). Depois da correção, a conferência das 16:09 passou no Neon e no PostgreSQL 17 do piloto.
+- **Conferência das 16:09, só leitura:**
+  - saída 0, com TLS 1.3 comprovado pelo cliente na conexão prévia e na do passo;
+  - chave `DESLIGADA`;
+  - E1 a E3 iguais ao levantamento;
+  - totais: com Vendas e controle desligado 1, com Vendas e controle ativo 2, sem Vendas 1.
+- **Impressão antes de ligar:** contagem e md5 das linhas de `tenants`, `tenant_feature_overrides`, `plan_features`, `memberships`, `membership_permission_overrides`, `cash_sessions`, `cash_movements`, `cash_session_totals`, `cash_session_counters`, `sales`, `sale_payments` e `typeorm_migrations`. Ficou idêntica à da cópia do backup de 15:10: nada mudou nessas tabelas desde o levantamento.
+- **Ligar:** `LIGADA_AGORA`, `COMMIT` e `depois_do_commit: LIGADA`, com `ligada_em` às 16:10:07, saída 0 e TLS comprovado nas duas conexões. Nota: `Ligada pelo roteiro; autorizacao do responsavel de 10/12/2026 sem aviso e sem prazo; levantamento do backup de 10/12/2026`.
+- **Verificação depois de ligar (seção 6):**
+  - `conferir.sql`: chave `LIGADA`, com a data e a nota, e a lista e os totais iguais aos de antes;
+  - a impressão depois de ligar ficou idêntica à de antes: a operação mudou só a linha da chave. Nenhum controle, acesso, caixa, venda ou recebimento foi alterado;
+  - API com `/health` 200 e web com 200, Auto-Deploy desligado, mesmos deploys. Nenhum erro no log da API. Ela tinha voltado de inatividade às 16:08, acordada pela própria checagem de saúde, no mesmo deploy;
+  - a conferência com login (seção 6, item 3) fica com o responsável. Nenhuma tela com login foi aberta, e nenhum recebimento foi tentado.
+- **Não feito, como autorizado:** data do aviso, ativação de controles, conversão de acessos, abertura de caixas, deploy e transações de teste.
+- **Efeito agora:** o E3, único fora de teste com Vendas, não recebe nem estorna venda até o dono ativar o controle e abrir o próprio caixa. Registrar venda continua possível. E1 e E2 não podem mais desligar o controle.
+- **Desligar:** só por decisão explícita do responsável, pela seção 7. Nenhuma falha leva a desligar sozinho.
