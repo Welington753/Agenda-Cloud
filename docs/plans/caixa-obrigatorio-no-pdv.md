@@ -257,6 +257,10 @@ Durante as etapas, um estabelecimento que não ativar o controle continua regist
   - ordem de integração mantida. O teste permanente da interação entre modelos de acesso e caixa obrigatório entra na atualização do PR que fizer o merge depois (o #191, na ordem proposta);
   - sem nova frente de preparação. Os limites não ensaiados continuam explícitos e são verificados antes da primeira operação real (roteiro, seções 2 e 9);
   - o responsável vai conferir as duas demonstrações (aviso e modelos de acesso).
+- **10/12/2026, revisão das demonstrações e merge:**
+  - o responsável concluiu a revisão das duas demonstrações: feito;
+  - merge autorizado, na ordem #192, #193, #190 e #191. Publicação, migration 41 no piloto, data do aviso e ligar a chave não estão autorizados;
+  - #192 mesclado como `bc6e2eb` e #193 como `9ed1532`, cada um com o CI verde no head final. Este PR (#190) é só documentação; o #191 entra por último, com o teste permanente da interação entre modelos e caixa obrigatório.
 - **Falha intermitente conhecida, fora destes PRs** (registro principal no plano dos modelos de acesso, `docs/plans/modelos-de-acesso.md`, e no PR #191): `backend/test/caixa-adicional-postgres.db-e2e-spec.ts:246`, só neste computador.
   - **Comprovado na revisão de 09/12/2026:** o código da API publicada (`776aece`) falhou nesse teste em 4 de 4 execuções num banco descartável com a migration 41, e em 2 de 3 num banco só com a migration 40. A falha não depende da migration 41.
   - **Comprovado antes:** nas falhas, a idade da confirmação de senha fica negativa, com o relógio do Node alguns milissegundos atrás do `now()` do PostgreSQL.
@@ -264,9 +268,4 @@ Durante as etapas, um estabelecimento que não ativar o controle continua regist
   - O spec novo do PR #192 grava a confirmação um minuto no passado e não depende disso.
 - **Só neste computador:** o backup usado, em `%USERPROFILE%/AgendaCloud-operacoes/lote-permissoes-pdv-piloto-2026-12-08T19-26-41Z`, e as leituras de estado de 08/12, em `%USERPROFILE%/AgendaCloud-operacoes/publicacao-caixa-pdv-2026-12-08`.
 - **Só neste computador:** o ensaio do roteiro da chave, em `%USERPROFILE%/AgendaCloud-operacoes/teste-chave-caixa` (scripts `testar.ps1` e `testar-funcao.ps1`, resultados e o banco descartável na porta 55487, parado).
-- **Próximo passo:** o responsável:
-  - revisa os PRs #190, #192 e #193;
-  - faz a revisão visual do #193 e do #191;
-  - aprova a data e o prazo (seção 4.2).
-
-  Depois vêm os merges, na ordem acima, e a publicação com a chave desligada. Na data aprovada, ligar a chave exige ainda a autorização para ligar, um backup novo e conferido e o levantamento definitivo, e segue o roteiro.
+- **Próximo passo:** depois do merge do #191, a proposta de publicação (SHA candidato, validações e sequência) vai ao responsável. Publicação, migration 41 no piloto e data do aviso dependem de autorização própria; a chave continua desligada. Na data aprovada, ligar a chave exige ainda a autorização para ligar, um backup novo e conferido e o levantamento definitivo, e segue o roteiro.
