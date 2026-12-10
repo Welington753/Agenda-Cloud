@@ -46,7 +46,7 @@ export function sessao(token) {
 /** Sessão gravada direto no banco: não gasta o limite de login da API. */
 async function novaSessao(c, userId) {
   const token = hex(32);
-  await c.query(`INSERT INTO sessions (id, user_id, token_hash, expires_at, reauthenticated_at) VALUES ($1, $2, $3, now() + interval '1 day', now())`, [
+  await c.query(`INSERT INTO sessions (id, user_id, token_hash, expires_at, reauthenticated_at) VALUES ($1, $2, $3, now() + interval '1 day', now() - interval '1 minute')`, [
     id(),
     userId,
     createHash("sha256").update(token).digest("hex"),
@@ -54,9 +54,10 @@ async function novaSessao(c, userId) {
   return token;
 }
 
-/** As ações sensíveis pedem senha recente: renova a das sessões do ensaio. */
+/** As ações sensíveis pedem senha recente: renova a das sessões do ensaio, um
+ * minuto atrás (o relógio do banco pode estar à frente do processo). */
 export const renovarSenhaRecente = (c, d) =>
-  c.query("UPDATE sessions SET reauthenticated_at = now() WHERE user_id = ANY($1)", [Object.values(d.contas).map((u) => u.id)]);
+  c.query("UPDATE sessions SET reauthenticated_at = now() - interval '1 minute' WHERE user_id = ANY($1)", [Object.values(d.contas).map((u) => u.id)]);
 
 const CONCESSOES = {
   gerente: [

@@ -213,3 +213,7 @@ Localmente nada muda: `npx playwright install chromium` e
   `docs/runbooks/chave-caixa-obrigatorio-no-pdv.md` (`psql`, uma transação
   que confere endpoint, TLS, migrations e gatilhos antes de mudar; repetir
   é seguro). A data do aviso não liga a chave.
+- Publicação da migration 41 (chave desligada) e da API e do web no mesmo
+  SHA: `docs/runbooks/publicacao-caixa-obrigatorio.md`, com os scripts de
+  `backend/scripts/publicacao-caixa-obrigatorio/` (backup, restauração,
+  ensaio na cópia, aplicação só da pendente, conferência do retorno).
