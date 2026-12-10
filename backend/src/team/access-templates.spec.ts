@@ -3,6 +3,7 @@
 // (pelas mesmas políticas das rotas). Os esperados vêm da tabela aprovada em
 // docs/plans/modelos-de-acesso.md, escritos à mão.
 import { describe, expect, it } from 'vitest';
+import { ConflictException } from '@nestjs/common';
 import { FeatureKey } from '../entities/enums/feature-key.enum.js';
 import { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
 import type { PermissionOverrideLike } from '../common/tenant-authorization.js';
@@ -20,10 +21,12 @@ import { ACCESS_TEMPLATES, accessTemplatesView, type AccessTemplateKey } from '.
 import {
   INDIVIDUAL_OFFER,
   NEEDS_PROFESSIONAL,
+  OFFER_REQUIRES,
   individualAvailability,
   isCashOffer,
   storedGrantsFor,
   validarConcessoesIndividuais,
+  type OfferedPermission,
 } from './individual-team-access.js';
 
 const DONO: AccessSubject = { role: EstablishmentRole.DONO, accessModel: 'LEGADO' };
@@ -119,6 +122,79 @@ describe('modelos de acesso: o servidor aceita cada sugestão como está', () =>
     expect(modelo('RECEPCIONISTA', false).omitted).toHaveLength(1);
     expect(modelo('PROFISSIONAL', false).omitted).toEqual([]);
     expect(modelo('GERENTE', true).omitted).toEqual([]);
+  });
+});
+
+// Caixa obrigatório no PDV (docs/plans/caixa-obrigatorio-no-pdv.md, seção 3.4):
+// com a chave ligada e o adicional Vendas, receber e estornar venda ficam
+// bloqueados (`CAIXA_DESATIVADO`) enquanto o controle de caixa estiver
+// desligado. O modelo continua o mesmo; a tela deixa de fora o que o catálogo
+// bloqueia e o que depende disso, e o servidor recusa se chegar mesmo assim.
+describe('modelos de acesso com o caixa obrigatório no PDV', () => {
+  /** O que a tela marca: tira os bloqueados e, em cadeia, quem depende deles. */
+  function semOsBloqueados(granted: readonly OfferedPermission[], disponibilidade: ReadonlyMap<OfferedPermission, unknown>) {
+    let restam = granted.filter((p) => disponibilidade.get(p) === null);
+    for (;;) {
+      const proximas = restam.filter((p) => OFFER_REQUIRES[p].every((r) => restam.includes(r)));
+      if (proximas.length === restam.length) return restam;
+      restam = proximas;
+    }
+  }
+
+  const saem: Record<AccessTemplateKey, string[]> = {
+    GERENTE: ['VENDAS_RECEBER', 'VENDAS_RECEBER_OUTRAS', 'VENDAS_ESTORNAR_RECEBIMENTO', 'VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR'],
+    PROFISSIONAL: [],
+    RECEPCIONISTA: ['VENDAS_RECEBER', 'VENDAS_RECEBER_OUTRAS'],
+  };
+
+  it('controle desligado: receber e estornar venda ficam de fora, com quem depende deles, e o resto é aceito', () => {
+    const disponibilidade = individualAvailability(DONO, [], TODOS, false, true);
+    for (const m of accessTemplatesView(false)) {
+      const marcadas = semOsBloqueados(m.granted, disponibilidade);
+      expect(m.granted.filter((p) => !marcadas.includes(p)).sort()).toEqual([...saem[m.key]].sort());
+      expect(m.granted.filter((p) => disponibilidade.get(p) === 'CAIXA_DESATIVADO').sort()).toEqual(
+        saem[m.key].filter((p) => !p.endsWith('_AUTORIZAR')).sort(),
+      );
+      expect(m.approval.filter((a) => disponibilidade.get(a) !== null)).toEqual([]);
+      expect(() =>
+        validarConcessoesIndividuais(disponibilidade, { withProfessional: true, cashControl: false }, marcadas, marcadas, {
+          lista: m.approval,
+          entram: m.approval,
+        }),
+      ).not.toThrow();
+    }
+  });
+
+  it('controle desligado: a sugestão inteira, sem o filtro da tela, é recusada com CAIXA_EXIGE_CONTROLE', () => {
+    const disponibilidade = individualAvailability(DONO, [], TODOS, false, true);
+    for (const key of ['GERENTE', 'RECEPCIONISTA'] as const) {
+      const m = modelo(key, false);
+      let code: string | undefined;
+      try {
+        validarConcessoesIndividuais(disponibilidade, { withProfessional: true, cashControl: false }, m.granted, m.granted, {
+          lista: m.approval,
+          entram: m.approval,
+        });
+      } catch (e) {
+        if (!(e instanceof ConflictException)) throw e;
+        code = (e.getResponse() as { code: string }).code;
+      }
+      expect(code).toBe('CAIXA_EXIGE_CONTROLE');
+    }
+  });
+
+  it('controle ativo: nada fica bloqueado e cada sugestão é aceita como está, com o caixa junto', () => {
+    const disponibilidade = individualAvailability(DONO, [], TODOS, true, true);
+    for (const m of accessTemplatesView(true)) {
+      expect([...m.granted, ...m.approval].filter((p) => disponibilidade.get(p) !== null)).toEqual([]);
+      if (m.granted.includes('VENDAS_RECEBER')) expect(m.granted).toContain('CAIXA_ABRIR');
+      expect(() =>
+        validarConcessoesIndividuais(disponibilidade, { withProfessional: true, cashControl: true }, m.granted, m.granted, {
+          lista: m.approval,
+          entram: m.approval,
+        }),
+      ).not.toThrow();
+    }
   });
 });
 

@@ -192,3 +192,63 @@ describe("matriz: bloqueio por dependência e destaque de autorizar", () => {
     expect(autorizacoesConcedidas(CATALOGO, ["VENDAS_CANCELAR"])).toEqual([]);
   });
 });
+
+// Caixa obrigatório no PDV (docs/plans/caixa-obrigatorio-no-pdv.md, seção 3.4):
+// com a chave ligada, o adicional Vendas e o controle de caixa desligado, o
+// servidor manda receber e estornar venda bloqueados (CAIXA_DESATIVADO). O
+// modelo não muda; aplicar não marca o que está bloqueado nem o que depende
+// disso, e diz o motivo.
+describe("modelo com o caixa obrigatório no PDV", () => {
+  const bloqueado = { grantable: false, unavailableReason: "CAIXA_DESATIVADO" as const };
+  const COM_CAIXA_OBRIGATORIO: ItemDoCatalogoIndividual[] = [
+    item("VENDAS_REGISTRAR", "VENDAS"),
+    item("VENDAS_RECEBER", "VENDAS", bloqueado),
+    item("VENDAS_RECEBER_OUTRAS", "VENDAS", { requires: ["VENDAS_RECEBER", "VENDAS_VISUALIZAR"], ...bloqueado }),
+    item("VENDAS_VISUALIZAR", "VENDAS"),
+    item("VENDAS_ESTORNAR_RECEBIMENTO", "VENDAS", { requires: ["VENDAS_VISUALIZAR"], approvable: true, ...bloqueado }),
+    item("VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR", "VENDAS", { requires: ["VENDAS_ESTORNAR_RECEBIMENTO", "VENDAS_VISUALIZAR"] }),
+  ];
+  const MOTIVO = "Exige o controle de caixa ativo. O dono ativa em Configurações > Caixa.";
+  const GERENTE_VENDAS = modelo({
+    key: "GERENTE",
+    label: "Gerente",
+    granted: [
+      "VENDAS_REGISTRAR",
+      "VENDAS_RECEBER",
+      "VENDAS_RECEBER_OUTRAS",
+      "VENDAS_VISUALIZAR",
+      "VENDAS_ESTORNAR_RECEBIMENTO",
+      "VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR",
+    ],
+  });
+
+  it("receber e estornar venda não são marcados e voltam com o motivo; o que depende deles também sai", () => {
+    const r = aplicarModelo(COM_CAIXA_OBRIGATORIO, GERENTE_VENDAS, true);
+    expect(r.marcadas).toEqual(["VENDAS_REGISTRAR", "VENDAS_VISUALIZAR"]);
+    expect(r.comAutorizacao).toEqual([]);
+    expect(r.naoAplicadas).toEqual([
+      { rotulo: "Rótulo VENDAS_RECEBER", motivo: MOTIVO, comAutorizacao: false },
+      { rotulo: "Rótulo VENDAS_RECEBER_OUTRAS", motivo: MOTIVO, comAutorizacao: false },
+      { rotulo: "Rótulo VENDAS_ESTORNAR_RECEBIMENTO", motivo: MOTIVO, comAutorizacao: false },
+      {
+        rotulo: "Rótulo VENDAS_ESTORNAR_RECEBIMENTO_AUTORIZAR",
+        motivo: "Depende de “rótulo vendas_estornar_recebimento”, que não pode ser liberada agora.",
+        comAutorizacao: false,
+      },
+    ]);
+  });
+
+  it("sugerido somente com autorização, o estorno também fica de fora e nunca vira permitido", () => {
+    const r = aplicarModelo(COM_CAIXA_OBRIGATORIO, modelo({ granted: ["VENDAS_VISUALIZAR"], approval: ["VENDAS_ESTORNAR_RECEBIMENTO"] }), true);
+    expect(r.marcadas).toEqual(["VENDAS_VISUALIZAR"]);
+    expect(r.comAutorizacao).toEqual([]);
+    expect(r.naoAplicadas).toEqual([{ rotulo: "Rótulo VENDAS_ESTORNAR_RECEBIMENTO", motivo: MOTIVO, comAutorizacao: true }]);
+  });
+
+  it("com o controle de caixa ativo, nada vem bloqueado e o mesmo modelo entra inteiro", () => {
+    const liberado = COM_CAIXA_OBRIGATORIO.map((c) => ({ ...c, grantable: true, unavailableReason: null }));
+    const r = aplicarModelo(liberado, GERENTE_VENDAS, true);
+    expect(r.marcadas).toEqual(GERENTE_VENDAS.granted);
+    expect(r.naoAplicadas).toEqual([]);
+  });
+});
