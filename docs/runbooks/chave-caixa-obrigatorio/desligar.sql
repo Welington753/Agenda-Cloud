@@ -9,8 +9,8 @@
 -- (docs/plans/caixa-obrigatorio-no-pdv.md, seção 4.4).
 -- Nunca rode o down da migration 41 no piloto.
 --
--- Uso: psql -X -v ON_ERROR_STOP=1 -v endpoint=... -v proibido=... -v migracoes=41 \
---        -v nota='...' -d "$URL" -f desligar.sql
+-- Uso: node docs/runbooks/chave-caixa-obrigatorio/chave.mjs desligar.sql "<nota>",
+-- com as variáveis da seção 3 do roteiro. Só pelo lançador, como o ligar.sql.
 --
 -- Mesma transação, travas e repetição segura do ligar.sql: com a chave já
 -- desligada, nada muda e o resultado diz JA_ESTAVA_DESLIGADA.
