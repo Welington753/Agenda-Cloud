@@ -95,8 +95,8 @@ Decisões do responsável (09/12/2026):
 
 ## 5. Testes
 
-- `backend/src/team/access-templates.spec.ts`: forma dos modelos, as decisões da tabela, aceitação pelo servidor com e sem caixa e com e sem profissional, e o acesso efetivo depois de salvo pelas mesmas políticas das rotas (níveis, autorizar, Visão geral, estoque, recebimentos). O papel interno não muda nada.
-- `src/lib/equipe/modelos-de-acesso.test.ts`: aplicar (adicional, restrição do dono, dependência, profissional, fora do catálogo), confirmação, diferenças com níveis, bloqueio por dependência e destaque de autorizar.
+- `backend/src/team/access-templates.spec.ts`: forma dos modelos, as decisões da tabela, aceitação pelo servidor com e sem caixa e com e sem profissional, e o acesso efetivo depois de salvo pelas mesmas políticas das rotas (níveis, autorizar, Visão geral, estoque, recebimentos). O papel interno não muda nada. Com o caixa obrigatório no PDV (chave ligada e Vendas): controle desligado, receber e estornar venda ficam de fora com quem depende deles, o resto é aceito, e a sugestão inteira é recusada com `CAIXA_EXIGE_CONTROLE`; controle ativo, cada modelo é aceito como está.
+- `src/lib/equipe/modelos-de-acesso.test.ts`: aplicar (adicional, restrição do dono, dependência, profissional, fora do catálogo), confirmação, diferenças com níveis, bloqueio por dependência e destaque de autorizar. Com o caixa obrigatório no PDV, receber e estornar venda bloqueados (`CAIXA_DESATIVADO`) não são marcados e voltam com o motivo, também quando sugeridos somente com autorização.
 - `backend/test/modelos-de-acesso-postgres.db-e2e-spec.ts`, pelos serviços reais:
   - os modelos na visão, com e sem caixa;
   - linhas exatas gravadas para cada modelo;
@@ -136,4 +136,8 @@ Decisões do responsável (09/12/2026):
 
     Sem correção.
 - **Só neste computador:** os `node_modules` da worktree vieram de `C:/wt/caixa-liberacao`. Demonstração em `%USERPROFILE%/AgendaCloud-operacoes/teste-modelos-de-acesso`.
-- **Próximo passo:** revisão do responsável na demonstração e no PR. Sem merge e sem deploy antes dela.
+- **10/12/2026:**
+  - o responsável concluiu a revisão da demonstração: feito;
+  - merge autorizado, na ordem #192, #193, #190 e #191. Publicação não autorizada;
+  - branch atualizada com a integração, que já tem o caixa obrigatório no PDV (#192), e com o teste permanente da interação entre os modelos e o caixa obrigatório (seção 5).
+- **Próximo passo:** merge depois do CI verde no head final. Sem deploy.
