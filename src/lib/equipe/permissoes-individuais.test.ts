@@ -96,6 +96,8 @@ describe("profissional ligado", () => {
     expect(motivoDoBloqueio(ver, true)).toBeNull();
     expect(motivoDoBloqueio(CATALOGO[4], true)).toMatch(/você mesmo não pode fazer/);
     expect(motivoDoBloqueio(CATALOGO[7], true)).toMatch(/adicional/);
+    const semCaixa = { ...CATALOGO[7], unavailableReason: "CAIXA_DESATIVADO" as const };
+    expect(motivoDoBloqueio(semCaixa, true)).toMatch(/controle de caixa ativo/);
   });
 });
 

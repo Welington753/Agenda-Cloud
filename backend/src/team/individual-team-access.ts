@@ -312,6 +312,14 @@ export const CASH_CONTROL_REQUIRES: Readonly<Partial<Record<OfferedPermission, r
   RECEBIMENTOS_ESTORNAR: ['CAIXA_ABRIR'],
 };
 
+/** Caixa obrigatório no PDV (docs/plans/caixa-obrigatorio-no-pdv.md, seção 3.4):
+ * com a chave ligada e o adicional Vendas, receber e estornar venda exigem
+ * caixa aberto sempre. Com o controle desligado não há caixa possível, então
+ * estes itens ficam bloqueados (`CAIXA_DESATIVADO`), sem sumir do catálogo;
+ * o que já estava gravado fica como está. Com o controle ativo, valem as
+ * dependências de `CASH_CONTROL_REQUIRES`, como antes. */
+export const PDV_CASH_REQUIRED_OFFERS: readonly OfferedPermission[] = ['VENDAS_RECEBER', 'VENDAS_RECEBER_OUTRAS', 'VENDAS_ESTORNAR_RECEBIMENTO'];
+
 /** Itens que só valem com um profissional da Agenda ligado ao acesso. */
 export const NEEDS_PROFESSIONAL: readonly OfferedPermission[] = [OWN_AGENDA_PERMISSION, ...STAFF_PERMISSIONS];
 
@@ -352,7 +360,8 @@ function politicaDoDono(p: OfferedPermission): PoliticaDoDono {
 
 /** Por que um item não pode ser concedido agora por este dono. */
 /** `CAIXA_DESATIVADO`: item do caixa num estabelecimento sem o controle de
- * caixa ativo (a tela nem o mostra). */
+ * caixa ativo (a tela nem o mostra); com o caixa obrigatório no PDV, também
+ * receber e estornar venda (a tela mostra bloqueado, com o motivo). */
 export type UnavailableReason = 'ADICIONAL' | 'DONO_SEM_PERMISSAO' | 'CAIXA_DESATIVADO';
 
 /** O que ESTE dono pode conceder: `null` quando pode; senão o motivo. Sem a
@@ -363,6 +372,7 @@ export function individualAvailability(
   overrides: readonly PermissionOverrideLike[],
   contratados: ReadonlySet<FeatureKey>,
   caixaAtivo = false,
+  pdvCaixaObrigatorio = false,
 ): ReadonlyMap<OfferedPermission, UnavailableReason | null> {
   const gerencia = canManageTeam(subject, overrides);
   return new Map(
@@ -371,6 +381,7 @@ export function individualAvailability(
       if (recurso && !contratados.has(recurso)) return [p, 'ADICIONAL'];
       if (!gerencia || !politicaDoDono(p)(subject, overrides)) return [p, 'DONO_SEM_PERMISSAO'];
       if (isCashOffer(p) && !caixaAtivo) return [p, 'CAIXA_DESATIVADO'];
+      if (pdvCaixaObrigatorio && !caixaAtivo && PDV_CASH_REQUIRED_OFFERS.includes(p)) return [p, 'CAIXA_DESATIVADO'];
       return [p, null];
     }),
   );
@@ -422,6 +433,13 @@ export function faltamNoConjunto(
 
 const conflito = (code: string, message: string) => new ConflictException({ code, message });
 
+/** Receber ou estornar venda bloqueado só pelo caixa obrigatório no PDV. */
+const bloqueadoPeloCaixaNoPdv = (disponibilidade: ReadonlyMap<OfferedPermission, UnavailableReason | null>, p: OfferedPermission) =>
+  PDV_CASH_REQUIRED_OFFERS.includes(p) && disponibilidade.get(p) === 'CAIXA_DESATIVADO';
+
+const caixaExigeControle = () =>
+  conflito('CAIXA_EXIGE_CONTROLE', 'Esta permissão exige o controle de caixa ativo. O dono ativa o controle em Configurações > Caixa.');
+
 /** Ações em "somente com autorização" que o dono quer deixar no acesso.
  * `entram`: as que não estavam nem em autorização nem permitidas antes. */
 export interface ApprovalChoice {
@@ -456,6 +474,7 @@ export function validarConcessoesIndividuais(
       'Esta permissão depende de um adicional ou recurso que o estabelecimento não contratou (ex.: Estoque, Vendas ou Comissões).',
     );
   }
+  if (entram.some((p) => bloqueadoPeloCaixaNoPdv(disponibilidade, p))) throw caixaExigeControle();
   if (entram.some((p) => disponibilidade.get(p) !== null)) {
     throw conflito('PERMISSAO_NAO_DISPONIVEL', 'Você só pode liberar o que você mesmo pode fazer neste estabelecimento.');
   }
@@ -488,6 +507,7 @@ function validarAutorizacoes(
       'Esta permissão depende de um adicional ou recurso que o estabelecimento não contratou (ex.: Estoque, Vendas ou Comissões).',
     );
   }
+  if (entram.some((a) => bloqueadoPeloCaixaNoPdv(disponibilidade, a))) throw caixaExigeControle();
   if (entram.some((a) => disponibilidade.get(a) !== null)) {
     throw conflito('PERMISSAO_NAO_DISPONIVEL', 'Você só pode liberar o que você mesmo pode fazer neste estabelecimento.');
   }

@@ -27,6 +27,14 @@
 // muda: as colunas de caixa ficam NULL, como antes. O valor entregue em
 // dinheiro é gravado, e o troco nunca entra no caixa: o movimento é o valor
 // do recebimento.
+//
+// CAIXA OBRIGATÓRIO NO PDV (docs/plans/caixa-obrigatorio-no-pdv.md, seções 3.1
+// e 3.2): com a chave da transição ligada e o adicional Vendas, receber e
+// estornar exigem o caixa aberto de quem executa também com o controle
+// desligado; aí não há caixa possível, e a recusa é 409
+// `CAIXA_OBRIGATORIO_NO_PDV`. A repetição de um recebimento ou estorno já
+// gravado devolve o registro como está, sem escrever. O gatilho
+// `sale_payments_pdv_cash_guard` é a garantia final.
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { EntityManager } from 'typeorm';
@@ -61,7 +69,14 @@ import {
   canViewAllSales,
 } from './sales-access.js';
 import { autorizarVendas, periodoDaConsulta, restricaoDoErro } from './sales.service.js';
-import { caixaAbertoDe, controleDeCaixa, lancarMovimentoDoRecebimento } from '../cash/cash-control.js';
+import {
+  caixaAbertoDe,
+  caixaObrigatorioNoPdv,
+  caixaObrigatorioNoPdvSemControle,
+  controleDeCaixa,
+  lancarMovimentoDoRecebimento,
+} from '../cash/cash-control.js';
+import { PDV_CASH_CONSTRAINT } from '../migrations/1795737600000-PdvCashRequirement.js';
 import { mesmoMotivo, mesmoRecebimento } from './sale-request-fingerprint.js';
 import type { RecordSalePaymentDto, RefundSalePaymentDto, SalePaymentListQueryDto } from './sales.dto.js';
 import {
@@ -118,6 +133,7 @@ export class SalePaymentsService {
         const t = aa.tenantId;
         // Primeira trava: o controle de caixa do estabelecimento (seção 4.5).
         const caixaAtivo = await controleDeCaixa(tx, t);
+        const obrigatorio = await caixaObrigatorioNoPdv(tx, t);
         const [venda] = linhasDe<{ status: string; total_cents: string; recorded_by_user_id: string; recorded_at: Date; timezone: string }>(
           await tx.query(
             `SELECT s.status, s.total_cents::text AS total_cents, s.recorded_by_user_id, s.recorded_at, t.timezone
@@ -158,6 +174,7 @@ export class SalePaymentsService {
         if (entregue !== null && entregue < valor) {
           throw conflito('ENTREGUE_MENOR_QUE_O_TOTAL', 'O valor entregue não pode ser menor que o total da venda.');
         }
+        if (obrigatorio && !caixaAtivo) throw caixaObrigatorioNoPdvSemControle();
         const caixa = caixaAtivo ? await caixaAbertoDe(tx, t, aa.membershipId) : null;
         await tx.query(
           `INSERT INTO sale_payments (id, tenant_id, sale_id, amount_cents, method, received_on, recorded_at, recorded_by_user_id,
@@ -209,6 +226,7 @@ export class SalePaymentsService {
         throw CHAVE_EM_USO();
       }
       if (restricaoDoErro(error) === SALE_PAYMENT_CONSTRAINT) throw conflito('VENDA_CANCELADA', 'Venda cancelada não recebe pagamento.');
+      if (restricaoDoErro(error) === PDV_CASH_CONSTRAINT) throw caixaObrigatorioNoPdvSemControle();
       throw error;
     }
   }
@@ -262,6 +280,7 @@ export class SalePaymentsService {
       const modo = actionMode(a.subject, a.overrides ?? [], 'VENDAS_ESTORNAR_RECEBIMENTO', canRefundSalePayments);
       // Primeira trava: o controle de caixa do estabelecimento (seção 4.5).
       const caixaAtivo = await controleDeCaixa(tx, t);
+      const obrigatorio = await caixaObrigatorioNoPdv(tx, t);
       // A venda antes do recebimento, a mesma ordem do registro e do
       // cancelamento.
       await tx.query(
@@ -285,6 +304,7 @@ export class SalePaymentsService {
       }
       // O estorno sai do caixa aberto de quem executa (escolha 3), travado
       // depois do recebimento e antes de quem autoriza.
+      if (obrigatorio && !caixaAtivo) throw caixaObrigatorioNoPdvSemControle();
       const caixa = caixaAtivo ? await caixaAbertoDe(tx, t, a.membershipId) : null;
       if (comAutorizacao) {
         if (modo !== 'COM_AUTORIZACAO') throw autorizacaoNaoSeAplica();
@@ -330,6 +350,9 @@ export class SalePaymentsService {
         now,
       );
       return { t, created: true };
+    }).catch((error: unknown) => {
+      if (restricaoDoErro(error) === PDV_CASH_CONSTRAINT) throw caixaObrigatorioNoPdvSemControle();
+      throw error;
     });
     return { created: r.created, payment: await pagamentoPorId(this.dataSource.manager, r.t, paymentId) };
   }
