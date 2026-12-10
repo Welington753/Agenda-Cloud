@@ -139,5 +139,5 @@ Decisões do responsável (09/12/2026):
 - **10/12/2026:**
   - o responsável concluiu a revisão da demonstração: feito;
   - merge autorizado, na ordem #192, #193, #190 e #191. Publicação não autorizada;
-  - branch atualizada com a integração, que já tem o caixa obrigatório no PDV (#192), e com o teste permanente da interação entre os modelos e o caixa obrigatório (seção 5).
+  - branch atualizada com a integração, que já tem o caixa obrigatório no PDV (#192, `bc6e2eb`), o aviso (#193, `9ed1532`) e o plano com o roteiro da chave (#190, `27a0891`), e com o teste permanente da interação entre os modelos e o caixa obrigatório (seção 5).
 - **Próximo passo:** merge depois do CI verde no head final. Sem deploy.
