@@ -1,6 +1,6 @@
 # Publicação do caixa obrigatório no PDV com a chave desligada (migration 41, API e web)
 
-**Situação em 10/12/2026: publicado com a chave desligada. Migration 41 aplicada no piloto e API e web em `3746771` (seção 10), depois das etapas 1 a 4 (seção 9). A conferência com login está pendente. A chave continua desligada e o aviso sem data.**
+**Situação em 10/12/2026: publicado com a chave desligada. Migration 41 aplicada no piloto e API e web em `3746771` (seção 10), depois das etapas 1 a 4 (seção 9). O responsável registrou a conferência com login como "feito". A chave continua desligada e o aviso sem data.**
 
 Roteiro para quem opera o piloto. Nenhuma credencial nem URL de banco aparece aqui: a URL é digitada sem eco ou lida em memória na hora.
 
@@ -282,11 +282,11 @@ O banco continua na 41. Para publicar de novo a mesma candidata, não há migrat
 - **Nada além da migration foi escrito no piloto:** nenhuma venda, recebimento ou movimento, e nenhuma mudança de permissão, ativação ou caixa.
 - **Depois:** não havia cópia restaurada para apagar (a da seção 9 já tinha sido descartada). O backup, a conferência da restauração e o `ensaio.json` ficam na pasta do backup, e os backups anteriores também.
 
-**Limites das verificações.** Ninguém entrou com login depois da publicação. A conferência foi pela saúde da API, pelas respostas das páginas públicas, pelos logs e pela leitura do banco. Por isso continuam pendentes:
+**Limites das verificações.** Durante a publicação, ninguém entrou com login. A conferência foi pela saúde da API, pelas respostas das páginas públicas, pelos logs e pela leitura do banco. Por isso ficaram para a conferência com login:
 
 - a agenda e o Balcão abertos logo depois da migration, ainda na versão anterior (fim da etapa 5);
 - Balcão, A receber e Configurações > Caixa sem o aviso, com o dono;
 - um recebimento real comum onde o controle não está ativo;
 - os modelos de acesso em Equipe e acessos, ao criar um acesso individual. Eles chegam na resposta da Equipe, que exige login.
 
-A conferência com login fica com o responsável. O roteiro de retorno (seções 5 e 6) continua válido enquanto `retorno` mostrar `PERMITIDO agora`, e cada passo dele precisa de autorização.
+A conferência com login ficou com o responsável, que a registrou como "feito" em 10/12/2026. O roteiro de retorno (seções 5 e 6) continua válido enquanto `retorno` mostrar `PERMITIDO agora`, e cada passo dele precisa de autorização.

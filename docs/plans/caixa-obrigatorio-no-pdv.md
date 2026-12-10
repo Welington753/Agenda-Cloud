@@ -2,7 +2,7 @@
 
 Plano separado dos modelos de acesso (`docs/plans/modelos-de-acesso.md`). Registra a decisão do responsável de 09/12/2026, as diretrizes D1 a D5 aprovadas no mesmo dia e o que elas mudam.
 
-**Estado:** a implementação fica em PR próprio, com a obrigatoriedade desligada por uma chave no banco (seção 5). Aplicar a obrigatoriedade em produção depende de o responsável aprovar a transição (seção 4). Nenhum controle de caixa é ativado e nenhum acesso é convertido automaticamente. O conteúdo do aviso está aprovado; a data, não. Em 10/12/2026, migration 41, API e web foram publicados no piloto com a chave desligada; a conferência com login está pendente (seção 7).
+**Estado:** a implementação fica em PR próprio, com a obrigatoriedade desligada por uma chave no banco (seção 5). Aplicar a obrigatoriedade em produção depende de o responsável aprovar a transição (seção 4). Nenhum controle de caixa é ativado e nenhum acesso é convertido automaticamente. O conteúdo do aviso está aprovado; a data, não. Em 10/12/2026, migration 41, API e web foram publicados no piloto com a chave desligada. O responsável registrou a conferência com login como "feito" (seção 7).
 
 ## 1. Decisões
 
@@ -285,11 +285,12 @@ Durante as etapas, um estabelecimento que não ativar o controle continua regist
   - **API** em `37467710dfb1d6db02e95141890cbe14e1263b0c` (deploy `dep-dcdaghl9el5s73e70lk0`, `live` às 13:26:37), com as 41 migrations confirmadas no log e `/health` com 200;
   - **web** no mesmo SHA (deploy `dep-dcdahauq1p3s73e6hge0`, `live` às 13:29:26), sem `NEXT_PUBLIC_DATA_CAIXA_OBRIGATORIO_NO_PDV`: o aviso não tem data e não aparece;
   - **conferência sem login:** 41 migrations, chave desligada, contagens iguais às de antes, logs sem erro, Auto-Deploy desligado e `RETORNO: PERMITIDO agora` para API `776aece` e web `268056b` com o banco na 41. Nada além da migration foi escrito no piloto. Detalhes na seção 10 do roteiro;
-  - **pendente:** a conferência com login, com o responsável. Inclui a agenda e o Balcão logo depois da migration, a ausência do aviso nas telas, um recebimento real comum e os modelos de acesso em Equipe e acessos. Nenhuma dessas telas foi aberta na publicação;
+  - **conferência com login:** ficou com o responsável. Nenhuma tela com login foi aberta na publicação;
   - não autorizados: data do aviso e ligar a chave.
+- **10/12/2026, conferência com login:** o responsável registrou "feito".
 - **Par de retorno:** web `268056b` e depois API `776aece`, com o banco na 41, só com `retorno` mostrando `PERMITIDO agora` e com autorização para cada passo. O `down` da 41 nunca é usado.
 - **Só neste computador:** o backup do piloto de 10/12/2026, em `%USERPROFILE%/AgendaCloud-operacoes/publicacao-caixa-obrigatorio-piloto-2026-12-10T13-03-24Z` (dump, manifesto, conferência da restauração e `ensaio.json`; sem cópia restaurada).
 - **Só neste computador:** a pasta do ensaio fictício, em `%USERPROFILE%/AgendaCloud-operacoes/publicacao-caixa-obrigatorio-simulado-2026-12-10T12-18-24Z`, e a worktree compilada do par anterior, em `C:/wt/par-268056b`.
 - **Só neste computador:** o backup usado, em `%USERPROFILE%/AgendaCloud-operacoes/lote-permissoes-pdv-piloto-2026-12-08T19-26-41Z`, e as leituras de estado de 08/12, em `%USERPROFILE%/AgendaCloud-operacoes/publicacao-caixa-pdv-2026-12-08`.
 - **Só neste computador:** o ensaio do roteiro da chave, em `%USERPROFILE%/AgendaCloud-operacoes/teste-chave-caixa` (scripts `testar.ps1` e `testar-funcao.ps1`, resultados e o banco descartável na porta 55487, parado).
-- **Próximo passo:** a conferência com login do responsável (roteiro, seção 10). Se algo falhar, a chave fica desligada e o retorno segue o roteiro (seções 5 e 6), com autorização para cada passo. A data do aviso depende de autorização própria; a chave continua desligada. Na data aprovada, ligar a chave exige ainda a autorização para ligar, um backup novo e conferido e o levantamento definitivo, e segue o roteiro.
+- **Pendência separada:** a definição da data e do prazo da transição do caixa obrigatório, pelo responsável. A data do aviso depende de autorização própria; a chave continua desligada. Na data aprovada, ligar a chave exige ainda a autorização para ligar, um backup novo e conferido e o levantamento definitivo, e segue o roteiro.
