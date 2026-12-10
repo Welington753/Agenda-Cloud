@@ -1,7 +1,7 @@
 // Executor das notificações programadas. Roda FORA de qualquer requisição de
-// usuário, chamado por um agendador externo (ver o plano, "Execução apesar
-// da hibernação") — nunca por `setInterval`/timer em memória: o que garante
-// que nada se perde é a tabela, não o processo.
+// usuário, chamado pelo comando avulso da fila (`executar-fila.ts`), que um
+// agendador externo dispara — nunca por `setInterval`/timer em memória: o que
+// garante que nada se perde é a tabela, não o processo.
 //
 // Ciclo de UMA tarefa:
 //
@@ -13,13 +13,16 @@
 //     atendimento ainda no futuro, dentro do prazo, cliente com autorização
 //     de contato e telefone utilizável. Falhou: `SKIPPED` com o motivo.
 //     Passou: `SENDING`, gravado e COMMITADO antes de qualquer chamada
-//     externa. Quem cancela a reserva trava a mesma linha `FOR UPDATE`, então
-//     ou a conferência vê o cancelamento, ou o cancelamento acontece depois
-//     da decisão de enviar (janela residual documentada no plano).
+//     externa — e só se a concessão da tarefa ainda comporta a chamada
+//     inteira (tempo máximo do envio + margem para gravar o resultado). Quem
+//     cancela a reserva trava a mesma linha `FOR UPDATE`, então ou a
+//     conferência vê o cancelamento, ou o cancelamento acontece depois da
+//     decisão de enviar (janela residual documentada no plano).
 //  3. ENVIO, fora de transação.
-//  4. RESULTADO: `SENT` (aceita pelo provedor — não é entrega), `FAILED`,
-//     de volta à fila com espera crescente (recusa temporária), ou
-//     `UNCERTAIN` (sem resposta conclusiva de provedor não idempotente).
+//  4. RESULTADO: `SENT` (aceita pelo provedor — NÃO é entrega), `FAILED`,
+//     de volta à fila com espera crescente (recusa temporária), `UNCERTAIN`
+//     (sem resposta conclusiva de provedor não idempotente) ou de volta à
+//     fila SEM gastar tentativa (recusa que não é da tarefa: o lote para).
 //
 // A reserva NUNCA é alterada aqui: falha do provedor não muda status, horário
 // nem nada do agendamento.
@@ -34,6 +37,7 @@ import { AppointmentStatus } from '../entities/enums/appointment-status.enum.js'
 import { montarMensagem, telefoneInternacional } from './notification-messages.js';
 import { linhasDe } from '../common/linhas-de.js';
 import {
+  devolverReservasNaoProcessadas,
   reservarTarefasVencidas,
   resolverEnviosAbandonados,
   transicionar,
@@ -44,6 +48,16 @@ import type { MensagemParaEnviar, ProvedorWhatsapp, ResultadoDoEnvio } from './w
 /** Espera antes da nova tentativa, por número de tentativas já feitas. */
 const ESPERA_POR_TENTATIVA_MIN = [1, 5, 30, 120];
 const MINUTO_MS = 60_000;
+/** Concessão padrão de uma reserva (`locked_until`). */
+export const CONCESSAO_PADRAO_MS = 5 * MINUTO_MS;
+/** Folga, além do tempo máximo do envio, para gravar o resultado antes de a
+ * concessão vencer. */
+export const MARGEM_DE_FINALIZACAO_PADRAO_MS = 30_000;
+
+/** Erro gravado quando o provedor lança em vez de devolver um resultado: a
+ * mensagem da exceção nunca vai para o banco nem para log (poderia conter
+ * dado do pedido). */
+export const ERRO_DE_EXCECAO_DO_PROVEDOR = 'EXCECAO_DO_PROVEDOR';
 
 export interface OpcoesDoExecutor {
   /** Desligado por padrão: sem isto, `processarLote` não toca em nada. */
@@ -55,6 +69,16 @@ export interface OpcoesDoExecutor {
   limite?: number;
   concessaoMs?: number;
   maximoDeTentativas?: number;
+  /** Nenhum envio começa se não couber inteiro antes disto (fim do tempo do
+   * comando). */
+  prazoFinal?: Date | null;
+  /** Pedido de parada (sinal do sistema): termina a tarefa em andamento e
+   * devolve o resto. */
+  deveParar?: () => boolean;
+  /** Tempo máximo de UMA chamada ao provedor. */
+  timeoutDoEnvioMs?: number;
+  /** Folga para gravar o resultado (padrão: 30 s). */
+  margemDeFinalizacaoMs?: number;
 }
 
 export interface ResumoDoLote {
@@ -66,8 +90,43 @@ export interface ResumoDoLote {
   incertas: number;
   reprogramadas: number;
   perdidas: number;
+  /** Voltaram à fila sem gastar tentativa porque o lote foi interrompido. */
+  interrompidas: number;
+  /** Reservadas e devolvidas sem começar (tempo, parada, lote interrompido). */
+  devolvidas: number;
   abandonadasResolvidas: number;
+  /** Recusa explícita que não é da tarefa (conta, token, template, código
+   * novo): nada mais foi enviado neste lote. */
+  interrompido: boolean;
+  /** Limite de taxa da conta: nada mais foi enviado neste lote. */
+  pausadoPorLimite: boolean;
+  /** Nem reservou: sem tempo para um envio inteiro, ou pedido de parada. */
+  semTempoOuParado: boolean;
+  /** Códigos de erro e de ressalva, com quantidade. Nunca dado pessoal. */
+  ocorrencias: Record<string, number>;
 }
+
+export function resumoVazio(): ResumoDoLote {
+  return {
+    desativado: false,
+    reservadas: 0,
+    aceitas: 0,
+    puladas: 0,
+    falhas: 0,
+    incertas: 0,
+    reprogramadas: 0,
+    perdidas: 0,
+    interrompidas: 0,
+    devolvidas: 0,
+    abandonadasResolvidas: 0,
+    interrompido: false,
+    pausadoPorLimite: false,
+    semTempoOuParado: false,
+    ocorrencias: {},
+  };
+}
+
+type Desfecho = 'aceitas' | 'puladas' | 'falhas' | 'incertas' | 'reprogramadas' | 'perdidas' | 'interrompidas';
 
 interface SituacaoDaReserva {
   status: AppointmentStatus;
@@ -106,11 +165,17 @@ export function motivoParaNaoEnviar(
   return null;
 }
 
+function anotar(resumo: ResumoDoLote, codigo: string | undefined): void {
+  if (!codigo) return;
+  resumo.ocorrencias[codigo] = (resumo.ocorrencias[codigo] ?? 0) + 1;
+}
+
 export class ExecutorDeNotificacoes {
   private readonly agora: () => Date;
   private readonly limite: number;
   private readonly concessaoMs: number;
   private readonly maximoDeTentativas: number;
+  private readonly folgaDoEnvioMs: number;
 
   constructor(
     private readonly dataSource: DataSource,
@@ -118,22 +183,14 @@ export class ExecutorDeNotificacoes {
   ) {
     this.agora = opcoes.agora ?? (() => new Date());
     this.limite = opcoes.limite ?? 20;
-    this.concessaoMs = opcoes.concessaoMs ?? 5 * MINUTO_MS;
+    this.concessaoMs = opcoes.concessaoMs ?? CONCESSAO_PADRAO_MS;
     this.maximoDeTentativas = opcoes.maximoDeTentativas ?? 5;
+    this.folgaDoEnvioMs =
+      (opcoes.timeoutDoEnvioMs ?? 0) + (opcoes.margemDeFinalizacaoMs ?? MARGEM_DE_FINALIZACAO_PADRAO_MS);
   }
 
   async processarLote(): Promise<ResumoDoLote> {
-    const resumo: ResumoDoLote = {
-      desativado: false,
-      reservadas: 0,
-      aceitas: 0,
-      puladas: 0,
-      falhas: 0,
-      incertas: 0,
-      reprogramadas: 0,
-      perdidas: 0,
-      abandonadasResolvidas: 0,
-    };
+    const resumo = resumoVazio();
     const provedor = this.opcoes.provedor;
     if (!this.opcoes.envioHabilitado || !provedor) return { ...resumo, desativado: true };
 
@@ -144,6 +201,8 @@ export class ExecutorDeNotificacoes {
       provedor.idempotente,
       this.maximoDeTentativas,
     );
+    // Sem tempo para um envio inteiro: nem reserva.
+    if (this.devePararAntesDaProxima(resumo)) return { ...resumo, semTempoOuParado: true };
 
     const tarefas = await reservarTarefasVencidas(
       this.dataSource.manager,
@@ -154,18 +213,63 @@ export class ExecutorDeNotificacoes {
     );
     resumo.reservadas = tarefas.length;
 
-    for (const tarefa of tarefas) {
-      const desfecho = await this.processar(tarefa, provedor);
-      resumo[desfecho] += 1;
+    try {
+      for (const tarefa of tarefas) {
+        if (this.devePararAntesDaProxima(resumo)) break;
+        const desfecho = await this.processar(tarefa, provedor, resumo);
+        if (desfecho) resumo[desfecho] += 1;
+      }
+    } catch (erro) {
+      // O lote caiu (ex.: banco). Tenta devolver o que não começou; se nem
+      // isso der, a concessão vence e a linha é retomada. O erro original
+      // segue.
+      try {
+        await devolverReservasNaoProcessadas(this.dataSource.manager, this.opcoes.executor, this.agora());
+      } catch {
+        // Sem esconder o erro original.
+      }
+      throw erro;
     }
+    // O que foi reservado e não começou volta para a fila, sem gastar
+    // tentativa.
+    resumo.devolvidas = await devolverReservasNaoProcessadas(
+      this.dataSource.manager,
+      this.opcoes.executor,
+      this.agora(),
+    );
     return resumo;
   }
 
+  /** Instante mínimo até o qual a concessão precisa valer para um envio
+   * começar agora: o envio inteiro e a gravação do resultado cabem nela. */
+  private concessaoMinima(agora: Date): Date {
+    return new Date(agora.getTime() + this.folgaDoEnvioMs);
+  }
+
+  private devePararAntesDaProxima(resumo: ResumoDoLote): boolean {
+    if (resumo.interrompido || resumo.pausadoPorLimite) return true;
+    if (this.opcoes.deveParar?.()) return true;
+    const prazoFinal = this.opcoes.prazoFinal;
+    return !!prazoFinal && this.concessaoMinima(this.agora()).getTime() > prazoFinal.getTime();
+  }
+
+  /** `null`: a tarefa não começou (fica para a devolução no fim do lote). */
   private async processar(
     tarefa: TarefaDeNotificacao,
     provedor: ProvedorWhatsapp,
-  ): Promise<'aceitas' | 'puladas' | 'falhas' | 'incertas' | 'reprogramadas' | 'perdidas'> {
+    resumo: ResumoDoLote,
+  ): Promise<Desfecho | null> {
     const executor = this.opcoes.executor;
+
+    // Concessão DESTA tarefa: o lote pode ter andado devagar (provedor
+    // lento) e a reserva, feita no início, estar perto de vencer. Enviar
+    // agora arriscaria outro executor retomar a linha no meio da chamada.
+    if (
+      tarefa.locked_until &&
+      new Date(tarefa.locked_until).getTime() < this.concessaoMinima(this.agora()).getTime()
+    ) {
+      return null;
+    }
 
     // 2. Conferência + decisão, numa transação curta.
     const decisao = await this.dataSource.transaction(async (tx) => {
@@ -201,7 +305,7 @@ export class ExecutorDeNotificacoes {
       }
 
       const inicio = new Date(situacao!.start_at);
-      const { parametros, texto } = montarMensagem(tarefa.kind, {
+      const { parametros, parametrosNomeados, texto } = montarMensagem(tarefa.kind, {
         nomeDoCliente: situacao!.consumer_name,
         estabelecimento: situacao!.unit_name,
         inicio,
@@ -211,14 +315,22 @@ export class ExecutorDeNotificacoes {
         para: telefoneInternacional(situacao!.whatsapp_normalized)!,
         modelo: tarefa.kind,
         parametros,
+        parametrosNomeados,
         texto,
         chaveDeIdempotencia: tarefa.dedupe_key,
+        referencia: tarefa.id,
       };
-      // Decisão de enviar gravada ANTES da chamada externa.
+      // Decisão de enviar gravada ANTES da chamada externa — e só se a
+      // concessão atual ainda comporta o envio inteiro.
       const ok = await transicionar(
         tx,
         { id: tarefa.id, executor, de: 'PROCESSING' },
-        { status: 'SENDING', agora, concessaoAte: new Date(agora.getTime() + this.concessaoMs) },
+        {
+          status: 'SENDING',
+          agora,
+          concessaoAte: new Date(agora.getTime() + this.concessaoMs),
+          concessaoMinima: this.concessaoMinima(agora),
+        },
       );
       return ok ? mensagem : ('perdidas' as const);
     });
@@ -229,8 +341,8 @@ export class ExecutorDeNotificacoes {
     let resultado: ResultadoDoEnvio;
     try {
       resultado = await provedor.enviar(decisao);
-    } catch (erro) {
-      resultado = { tipo: 'incerta', erro: erro instanceof Error ? erro.message : String(erro) };
+    } catch {
+      resultado = { tipo: 'incerta', erro: ERRO_DE_EXCECAO_DO_PROVEDOR };
     }
 
     // 4. Resultado.
@@ -239,13 +351,32 @@ export class ExecutorDeNotificacoes {
     const manager = this.dataSource.manager;
 
     if (resultado.tipo === 'aceita') {
+      // Aceita pela API — não é entrega. Retida ou pausada pela Meta também
+      // é aceita: o motivo fica gravado e a tarefa nunca volta à fila.
       await transicionar(manager, daLinha, {
         status: 'SENT',
         agora,
         idDaMensagem: resultado.idDaMensagem,
+        motivo: resultado.motivo ?? null,
       });
+      anotar(resumo, resultado.motivo);
       return 'aceitas';
     }
+
+    anotar(resumo, resultado.erro);
+
+    if (resultado.tipo === 'interromper') {
+      await transicionar(manager, daLinha, {
+        status: 'SCHEDULED',
+        agora,
+        erro: resultado.erro,
+        devolverTentativa: true,
+      });
+      resumo.interrompido = true;
+      return 'interrompidas';
+    }
+
+    if (resultado.tipo === 'recusada' && resultado.pausarLote) resumo.pausadoPorLimite = true;
 
     const espera = ESPERA_POR_TENTATIVA_MIN[Math.min(tarefa.attempts - 1, ESPERA_POR_TENTATIVA_MIN.length - 1)];
     const novaTentativa = new Date(agora.getTime() + espera * MINUTO_MS);

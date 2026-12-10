@@ -193,6 +193,13 @@ export async function resolverEnviosAbandonados(
  * Transição condicionada a AINDA ser deste executor e estar no estado
  * esperado. Devolve `false` quando outra coisa mudou a linha no meio (ex.: a
  * reserva foi cancelada e invalidou a tarefa) — quem chama desiste.
+ *
+ * - `devolverTentativa`: a tentativa não conta (envio interrompido por
+ *   problema que não é da tarefa, como token vencido).
+ * - `concessaoMinima`: só transiciona se a concessão ATUAL da linha ainda
+ *   vale pelo menos até esse instante (decisão de enviar com tempo para a
+ *   chamada e a gravação do resultado antes de outro executor poder retomar
+ *   a linha).
  */
 export async function transicionar(
   manager: EntityManager,
@@ -205,6 +212,8 @@ export async function transicionar(
     idDaMensagem?: string | null;
     reprogramarPara?: Date | null;
     concessaoAte?: Date | null;
+    devolverTentativa?: boolean;
+    concessaoMinima?: Date | null;
   },
 ): Promise<boolean> {
   const final = !['SCHEDULED', 'PROCESSING', 'SENDING'].includes(para.status);
@@ -219,8 +228,10 @@ export async function transicionar(
             finished_at = CASE WHEN $9::boolean THEN $3::timestamptz ELSE NULL END,
             locked_by = CASE WHEN $4::varchar IN ('PROCESSING', 'SENDING') THEN locked_by ELSE NULL END,
             locked_until = CASE WHEN $4::varchar IN ('PROCESSING', 'SENDING') THEN COALESCE($10::timestamptz, locked_until) ELSE NULL END,
+            attempts = CASE WHEN $12::boolean THEN GREATEST(attempts - 1, 0) ELSE attempts END,
             updated_at = $3::timestamptz
       WHERE id = $1 AND locked_by = $2 AND status = $11::varchar
+        AND ($13::timestamptz IS NULL OR locked_until >= $13::timestamptz)
       RETURNING id`,
     [
       tarefa.id,
@@ -234,9 +245,34 @@ export async function transicionar(
       final,
       para.concessaoAte ?? null,
       tarefa.de,
+      para.devolverTentativa ?? false,
+      para.concessaoMinima ?? null,
     ],
   );
   return linhasDe(resultado).length === 1;
+}
+
+/**
+ * Devolve à fila o que ESTE executor reservou e ainda não decidiu enviar
+ * (`PROCESSING`): fim do tempo do comando, lote interrompido ou pausado,
+ * sinal de parada. A tentativa não conta. Seguro porque `PROCESSING` nunca
+ * chamou o provedor. Nunca toca em linha de outro executor nem em `SENDING`
+ * (decisão já gravada: o resultado é de quem decidiu).
+ */
+export async function devolverReservasNaoProcessadas(
+  manager: EntityManager,
+  executor: string,
+  agora: Date,
+): Promise<number> {
+  const resultado = await manager.query(
+    `UPDATE notification_jobs
+        SET status = 'SCHEDULED', attempts = GREATEST(attempts - 1, 0),
+            locked_by = NULL, locked_until = NULL, updated_at = $2
+      WHERE status = 'PROCESSING' AND locked_by = $1
+      RETURNING id`,
+    [executor, agora],
+  );
+  return linhasDe(resultado).length;
 }
 
 /** Retorno do provedor (webhook futuro): entrega confirmada. */
