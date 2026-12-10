@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    "outDir": "./dist-fila-e2e",
+    "incremental": false,
+    "declaration": false,
+    "sourceMap": false
+  },
+  "include": [],
+  "files": ["src/notifications/executar-fila.ts"]
+}
