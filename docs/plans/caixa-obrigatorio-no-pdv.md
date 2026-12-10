@@ -2,7 +2,7 @@
 
 Plano separado dos modelos de acesso (`docs/plans/modelos-de-acesso.md`). Registra a decisão do responsável de 09/12/2026, as diretrizes D1 a D5 aprovadas no mesmo dia e o que elas mudam.
 
-**Estado:** a implementação fica em PR próprio, com a obrigatoriedade desligada por uma chave no banco (seção 5). Aplicar a obrigatoriedade em produção depende de o responsável aprovar a transição (seção 4). Nenhum controle de caixa é ativado e nenhum acesso é convertido automaticamente. O conteúdo do aviso está aprovado; a data, não.
+**Estado:** a implementação fica em PR próprio, com a obrigatoriedade desligada por uma chave no banco (seção 5). Aplicar a obrigatoriedade em produção depende de o responsável aprovar a transição (seção 4). Nenhum controle de caixa é ativado e nenhum acesso é convertido automaticamente. O conteúdo do aviso está aprovado; a data, não. Em 10/12/2026, migration 41, API e web foram publicados no piloto com a chave desligada. O responsável registrou a conferência com login como "feito" (seção 7).
 
 ## 1. Decisões
 
@@ -272,7 +272,25 @@ Durante as etapas, um estabelecimento que não ativar o controle continua regist
   - **SHA candidato, API e web:** `37467710dfb1d6db02e95141890cbe14e1263b0c`. Entre a API publicada (`776aece`) e ele, a única migration nova é a 41;
   - roteiro específico escrito: `docs/runbooks/publicacao-caixa-obrigatorio.md`, com os scripts em `backend/scripts/publicacao-caixa-obrigatorio/`, na branch `ops/publicacao-caixa-obrigatorio` (worktree `C:/wt/pub-caixa-obrigatorio`). Ensaiado só com dados fictícios e aprovado (roteiro, seção 8);
   - não autorizados: backup novo, acesso ao banco real, migration no piloto, deploy, data do aviso e ligar a chave.
+- **10/12/2026, kit mesclado e etapas 1 a 4 sobre o piloto:**
+  - PR #194 (roteiro e kit) revisado e mesclado como `e22eff3`, com o CI verde no head final `e596ad6` e a branch preservada. A candidata continua `3746771`;
+  - etapas 1 a 4 do roteiro feitas e aprovadas, com o piloto só lido. Resultado na seção 9 do roteiro;
+  - **Render:** API em `776aece` e web em `268056b`, Auto-Deploy desligado nos dois, sem a variável da data;
+  - **Backup:** de 13:03 UTC, com 40 migrations e restauração igual ao backup;
+  - **Ensaio na cópia:** aprovado, incluindo o retorno ao par atual sobre a 41. A cópia restaurada foi apagada; o backup ficou;
+  - não autorizados: migration no piloto, deploy, data do aviso e ligar a chave.
+- **10/12/2026, publicação no piloto com a chave desligada** (autorizada pelo responsável; horários em UTC):
+  - backup de 13:03 ainda válido (uns 20 minutos), sem refazer backup, restauração nem ensaio;
+  - **migration 41** aplicada pelo kit às 13:23, em 5,4 s: só mudou o que ela declara, 41 de 41 e chave desligada. A API anterior respondeu `/health` com 200 sobre a 41;
+  - **API** em `37467710dfb1d6db02e95141890cbe14e1263b0c` (deploy `dep-dcdaghl9el5s73e70lk0`, `live` às 13:26:37), com as 41 migrations confirmadas no log e `/health` com 200;
+  - **web** no mesmo SHA (deploy `dep-dcdahauq1p3s73e6hge0`, `live` às 13:29:26), sem `NEXT_PUBLIC_DATA_CAIXA_OBRIGATORIO_NO_PDV`: o aviso não tem data e não aparece;
+  - **conferência sem login:** 41 migrations, chave desligada, contagens iguais às de antes, logs sem erro, Auto-Deploy desligado e `RETORNO: PERMITIDO agora` para API `776aece` e web `268056b` com o banco na 41. Nada além da migration foi escrito no piloto. Detalhes na seção 10 do roteiro;
+  - **conferência com login:** ficou com o responsável. Nenhuma tela com login foi aberta na publicação;
+  - não autorizados: data do aviso e ligar a chave.
+- **10/12/2026, conferência com login:** o responsável registrou "feito".
+- **Par de retorno:** web `268056b` e depois API `776aece`, com o banco na 41, só com `retorno` mostrando `PERMITIDO agora` e com autorização para cada passo. O `down` da 41 nunca é usado.
+- **Só neste computador:** o backup do piloto de 10/12/2026, em `%USERPROFILE%/AgendaCloud-operacoes/publicacao-caixa-obrigatorio-piloto-2026-12-10T13-03-24Z` (dump, manifesto, conferência da restauração e `ensaio.json`; sem cópia restaurada).
 - **Só neste computador:** a pasta do ensaio fictício, em `%USERPROFILE%/AgendaCloud-operacoes/publicacao-caixa-obrigatorio-simulado-2026-12-10T12-18-24Z`, e a worktree compilada do par anterior, em `C:/wt/par-268056b`.
 - **Só neste computador:** o backup usado, em `%USERPROFILE%/AgendaCloud-operacoes/lote-permissoes-pdv-piloto-2026-12-08T19-26-41Z`, e as leituras de estado de 08/12, em `%USERPROFILE%/AgendaCloud-operacoes/publicacao-caixa-pdv-2026-12-08`.
 - **Só neste computador:** o ensaio do roteiro da chave, em `%USERPROFILE%/AgendaCloud-operacoes/teste-chave-caixa` (scripts `testar.ps1` e `testar-funcao.ps1`, resultados e o banco descartável na porta 55487, parado).
-- **Próximo passo:** a proposta de publicação, com o SHA candidato `3746771`, as validações e a sequência do roteiro, está com o responsável. Publicação, migration 41 no piloto e data do aviso dependem de autorização própria; a chave continua desligada. Na data aprovada, ligar a chave exige ainda a autorização para ligar, um backup novo e conferido e o levantamento definitivo, e segue o roteiro.
+- **Pendência separada:** a definição da data e do prazo da transição do caixa obrigatório, pelo responsável. A data do aviso depende de autorização própria; a chave continua desligada. Na data aprovada, ligar a chave exige ainda a autorização para ligar, um backup novo e conferido e o levantamento definitivo, e segue o roteiro.
