@@ -115,6 +115,8 @@ export interface EstadoDoControle {
   enabledBy: { name: string } | null;
   activationReleased: boolean;
   addonContracted: boolean;
+  /** Caixa obrigatório no PDV (chave ligada e adicional Vendas). Ausente numa API anterior. */
+  pdvCashRequired?: boolean;
   openSessions: { id: string; number: number; operator: { name: string } }[];
 }
 
@@ -235,7 +237,13 @@ export function ehDetalheDoCaixa(v: unknown): v is { session: Caixa } {
 }
 
 export function ehEstadoDoControle(v: unknown): v is EstadoDoControle {
-  return objeto(v) && typeof v.enabled === "boolean" && typeof v.activationReleased === "boolean" && Array.isArray(v.openSessions);
+  return (
+    objeto(v) &&
+    typeof v.enabled === "boolean" &&
+    typeof v.activationReleased === "boolean" &&
+    Array.isArray(v.openSessions) &&
+    (v.pdvCashRequired === undefined || typeof v.pdvCashRequired === "boolean")
+  );
 }
 
 export function ehPreviaDaAtivacao(v: unknown): v is PreviaDaAtivacao {

@@ -118,3 +118,31 @@ describe('corpo das rotas de equipe com o perfil Recepcionista', () => {
     ).toBe(false);
   });
 });
+
+// Caixa obrigatório no PDV (docs/plans/caixa-obrigatorio-no-pdv.md, seção 3.4):
+// o modelo anterior nunca abre caixa, então não concede receber nem estornar venda.
+describe('modelo anterior com o caixa obrigatório no PDV', () => {
+  const gerente = { role: 'GERENTE' as const, withProfessional: false };
+
+  it('chave ligada: receber e estornar venda recusados mesmo com o controle desligado', () => {
+    const gestor = { ...DONO_COMPLETO, cashControl: false, pdvCashRequired: true };
+    expect(codigo(() => validarConcessoes(gestor, recepcionista, ['VENDAS_REGISTRAR', 'VENDAS_RECEBER']))).toBe('CAIXA_EXIGE_ACESSO_INDIVIDUAL');
+    expect(
+      codigo(() =>
+        validarConcessoes(gestor, gerente, ['VENDAS_VISUALIZAR', 'VENDAS_REGISTRAR', 'VENDAS_RECEBER', 'VENDAS_ESTORNAR_RECEBIMENTO'] as TeamPermission[]),
+      ),
+    ).toBe('CAIXA_EXIGE_ACESSO_INDIVIDUAL');
+  });
+
+  it('chave ligada: registrar continua; o já gravado não é conferido de novo; a Agenda segue o controle', () => {
+    const gestor = { ...DONO_COMPLETO, cashControl: false, pdvCashRequired: true };
+    expect(codigo(() => validarConcessoes(gestor, recepcionista, ['VENDAS_REGISTRAR']))).toBeNull();
+    expect(codigo(() => validarConcessoes(gestor, recepcionista, ['VENDAS_REGISTRAR', 'VENDAS_RECEBER'], []))).toBeNull();
+    expect(codigo(() => validarConcessoes(gestor, gerente, ['AGENDA_VISUALIZAR', 'PROFISSIONAIS_VISUALIZAR', 'RECEBIMENTOS_VISUALIZAR', 'RECEBIMENTOS_REGISTRAR'] as TeamPermission[]))).toBeNull();
+  });
+
+  it('chave desligada: como antes', () => {
+    const gestor = { ...DONO_COMPLETO, cashControl: false, pdvCashRequired: false };
+    expect(codigo(() => validarConcessoes(gestor, recepcionista, ['VENDAS_REGISTRAR', 'VENDAS_RECEBER']))).toBeNull();
+  });
+});

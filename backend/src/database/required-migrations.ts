@@ -54,6 +54,7 @@ import { SaleDraftEnumValues1795392000000 } from '../migrations/1795392000000-Sa
 import { SaleDrafts1795478400000 } from '../migrations/1795478400000-SaleDrafts.js';
 import { ProductPdvAvailability1795564800000 } from '../migrations/1795564800000-ProductPdvAvailability.js';
 import { SaleDraftRequests1795651200000 } from '../migrations/1795651200000-SaleDraftRequests.js';
+import { PdvCashRequirement1795737600000 } from '../migrations/1795737600000-PdvCashRequirement.js';
 
 const MIGRATION_CLASSES = [
   InitialSchema1788782400000,
@@ -96,6 +97,7 @@ const MIGRATION_CLASSES = [
   SaleDrafts1795478400000,
   ProductPdvAvailability1795564800000,
   SaleDraftRequests1795651200000,
+  PdvCashRequirement1795737600000,
 ] as const;
 
 /** Nomes exigidos, na ordem de aplicação. Mesma regra do TypeORM para o nome
