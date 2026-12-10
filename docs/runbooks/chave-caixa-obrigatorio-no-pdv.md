@@ -317,7 +317,7 @@ Horários em UTC. Operação feita pelo assistente, com a autorização do respo
   - `conferir.sql`: chave `LIGADA`, com a data e a nota, e a lista e os totais iguais aos de antes;
   - a impressão depois de ligar ficou idêntica à de antes: a operação mudou só a linha da chave. Nenhum controle, acesso, caixa, venda ou recebimento foi alterado;
   - API com `/health` 200 e web com 200, Auto-Deploy desligado, mesmos deploys. Nenhum erro no log da API. Ela tinha voltado de inatividade às 16:08, acordada pela própria checagem de saúde, no mesmo deploy;
-  - a conferência com login (seção 6, item 3) está **pendente**, com o responsável, até ele informar o resultado. Nenhuma tela com login foi aberta, e nenhum recebimento foi tentado.
+  - a conferência com login (seção 6, item 3) foi feita pelo responsável, que informou em 10/12/2026 que está tudo certo. Na operação, nenhuma tela com login foi aberta, e nenhum recebimento foi tentado.
 - **Não feito, como autorizado:** data do aviso, ativação de controles, conversão de acessos, abertura de caixas, deploy e transações de teste.
 - **Efeito agora:** o E3, único fora de teste com Vendas, não recebe nem estorna venda até o dono ativar o controle e abrir o próprio caixa. Registrar venda continua possível. E1 e E2 não podem mais desligar o controle.
 - **Desligar:** só por decisão explícita do responsável, pela seção 7. Nenhuma falha leva a desligar sozinho.

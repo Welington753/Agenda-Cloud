@@ -295,7 +295,7 @@ Durante as etapas, um estabelecimento que não ativar o controle continua regist
   - **correção:** TLS exigido e comprovado pelo cliente, com o lançador `chave.mjs`, ensaiado num banco descartável e mesclado no PR #196 (`caf3339`);
   - **ligada às 16:10:07**, com `LIGADA_AGORA`. A conferência posterior mostrou a chave `LIGADA`, o mesmo levantamento e a impressão de controles, acessos, caixas, vendas e recebimentos idêntica à de antes. API e web com 200, mesmos deploys;
   - **efeito:** o E3, único fora de teste com Vendas, não recebe nem estorna venda até o dono ativar o controle e abrir o caixa. E1 e E2 não podem mais desligar o controle;
-  - **conferência com login:** pendente, com o responsável, até ele informar o resultado.
+  - **conferência com login:** feita pelo responsável, que informou em 10/12/2026 que está tudo certo.
 - **Par de retorno:** web `268056b` e depois API `776aece`, com o banco na 41, só com `retorno` mostrando `PERMITIDO agora` e com autorização para cada passo. O `down` da 41 nunca é usado. Com a chave ligada, desligar vem antes (seção 4.4 e roteiro da chave, seção 7), e só por decisão do responsável.
 - **Só neste computador:** o backup do piloto de 10/12/2026, em `%USERPROFILE%/AgendaCloud-operacoes/publicacao-caixa-obrigatorio-piloto-2026-12-10T13-03-24Z` (dump, manifesto, conferência da restauração e `ensaio.json`; sem cópia restaurada).
 - **Só neste computador:** a pasta do ensaio fictício, em `%USERPROFILE%/AgendaCloud-operacoes/publicacao-caixa-obrigatorio-simulado-2026-12-10T12-18-24Z`, e a worktree compilada do par anterior, em `C:/wt/par-268056b`.
