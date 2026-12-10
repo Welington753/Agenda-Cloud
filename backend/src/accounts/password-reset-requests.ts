@@ -6,10 +6,21 @@
 // requisição é o mesmo exista a conta ou não. O limite por IP (429) fica na
 // rota e não depende da conta.
 //
-// EXECUTOR, fora da requisição. Disparado logo depois de cada pedido, na
-// subida da API e a cada minuto enquanto ela está acordada. O que garante
-// que nada se perde é a tabela, não o processo: um pedido ou envio
-// interrompido por uma reinicialização é retomado na próxima rodada.
+// EXECUTOR, fora da requisição. Disparado logo depois de cada pedido e na
+// subida da API. Depois de cada rodada ele lê o PRÓXIMO VENCIMENTO na tabela
+// (pedido aberto, envio devido ou concessão vencendo, limpeza dos 30 dias) e
+// arma um único temporizador para esse instante. Sem nada pendente, nenhum
+// temporizador fica armado e o banco não é consultado: em repouso o Neon pode
+// suspender. A nova tentativa depois de uma recusa sai pelo temporizador do
+// próprio processo, sem depender de outra requisição.
+//
+// O que garante que nada se perde é a tabela, não o processo. Se o processo
+// parar antes do vencimento (reinício, deploy ou a hibernação do Render
+// gratuito, 15 min depois da última requisição recebida), o temporizador some
+// e o trabalho é retomado na próxima subida da API. Os ~8 min do ciclo normal
+// de recusa (1 + 5 min mais a concessão de 2) cabem nesses 15 min, mas falha de
+// banco com espera crescente e acúmulo podem passar disso. Envio cujo link já
+// venceu é descartado (`EXPIRED`), nunca entregue atrasado.
 //
 //  1. PEDIDO (uma transação, linha travada com SKIP LOCKED): procura a conta
 //     pelo e-mail OU pelo login, trava a linha da conta (`FOR UPDATE`) e
@@ -27,7 +38,7 @@
 //
 // Nunca vai para log: identificador, e-mail, nome, token, link ou mensagem de
 // erro do banco (que pode ecoar valores). Só contagens e códigos.
-import { Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
+import { Injectable, Logger, Optional, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { EntityManager } from 'typeorm';
 import { generateId } from '../entities/common/generate-id.js';
@@ -51,8 +62,17 @@ const ESPERA_POR_TENTATIVA_MS = [60 * 1000, 5 * 60 * 1000];
 
 /** Pedidos já resolvidos (sem o identificador) ficam 30 dias. */
 export const PROCESSED_REQUEST_RETENTION_MS = 30 * 24 * HORA_MS;
-export const SWEEP_INTERVAL_MS = 60 * 1000;
 const LOTE = 25;
+
+/** Menor espera do temporizador: trabalho já vencido (lote maior que uma
+ * rodada) roda logo, sem laço quente. */
+export const MIN_TIMER_DELAY_MS = 1000;
+/** Maior espera aceita pelo `setTimeout` (2^31 − 1 ms ≈ 24,8 dias) com folga:
+ * um vencimento mais distante acorda aqui, relê a tabela e arma de novo. */
+export const MAX_TIMER_DELAY_MS = 24 * 24 * HORA_MS;
+/** Espera depois de uma rodada interrompida (banco fora, por exemplo), pelo
+ * número de falhas seguidas. A última se repete enquanto o processo existir. */
+const ESPERA_APOS_FALHA_MS = [60 * 1000, 2 * 60 * 1000, 4 * 60 * 1000, 8 * 60 * 1000, 15 * 60 * 1000];
 
 export type RequestOutcome = 'ISSUED' | 'NO_MATCH' | 'NOT_ELIGIBLE' | 'ACTIVE_LINK_KEPT' | 'ACCOUNT_LIMIT';
 
@@ -97,6 +117,39 @@ export function proximoEnvio(
   return proximo.getTime() < expiraEm.getTime() ? proximo : null;
 }
 
+/** Espera até o próximo vencimento, ou `null` (nada pendente: nenhum
+ * temporizador). Vencido vira o mínimo; distante demais, o máximo. */
+export function atrasoAteProximo(proximo: Date | null, agora: Date): number | null {
+  if (proximo === null) return null;
+  return Math.min(Math.max(proximo.getTime() - agora.getTime(), MIN_TIMER_DELAY_MS), MAX_TIMER_DELAY_MS);
+}
+
+/** Espera antes de repetir uma rodada interrompida. `falhasSeguidas` ≥ 1. */
+export function esperaAposFalha(falhasSeguidas: number): number {
+  return ESPERA_APOS_FALHA_MS[Math.min(Math.max(falhasSeguidas, 1), ESPERA_APOS_FALHA_MS.length) - 1];
+}
+
+/** O temporizador do processo, trocável nos testes. */
+export interface TemporizadorDaFila {
+  definir(acao: () => void, ms: number): unknown;
+  limpar(alca: unknown): void;
+}
+
+export interface OpcoesDaFila {
+  agora?: () => Date;
+  temporizador?: TemporizadorDaFila;
+}
+
+const temporizadorReal: TemporizadorDaFila = {
+  definir: (acao, ms) => {
+    const alca = setTimeout(acao, ms);
+    // Não segura o processo vivo só por causa da fila.
+    alca.unref();
+    return alca;
+  },
+  limpar: (alca) => clearTimeout(alca as ReturnType<typeof setTimeout>),
+};
+
 interface ContaEncontrada extends ContaDoPedido {
   id: string;
 }
@@ -116,23 +169,36 @@ export class PasswordResetRequests implements OnApplicationBootstrap, OnApplicat
   private readonly logger = new Logger('PasswordResetRequests');
   private rodada: Promise<void> | null = null;
   private outraRodada = false;
-  private timer: ReturnType<typeof setInterval> | null = null;
+  private falhasSeguidas = 0;
+  private encerrando = false;
+  /** O temporizador armado e o instante para o qual ele foi armado. */
+  private armado: { alca: unknown; prazo: number } | null = null;
+  private readonly agora: () => Date;
+  private readonly temporizador: TemporizadorDaFila;
 
   constructor(
     private readonly dataSource: DataSource,
     private readonly delivery: AccountDelivery,
-  ) {}
+    @Optional() opcoes?: OpcoesDaFila,
+  ) {
+    this.agora = opcoes?.agora ?? (() => new Date());
+    this.temporizador = opcoes?.temporizador ?? temporizadorReal;
+  }
 
   onApplicationBootstrap(): void {
-    // Retoma o que uma reinicialização interrompeu e segue a cada minuto.
-    this.timer = setInterval(() => this.kick(), SWEEP_INTERVAL_MS);
-    this.timer.unref();
+    // Retoma o que uma reinicialização interrompeu; o vencimento seguinte
+    // arma o temporizador.
     this.kick();
   }
 
   onApplicationShutdown(): void {
-    if (this.timer) clearInterval(this.timer);
-    this.timer = null;
+    this.encerrando = true;
+    this.desarmar();
+  }
+
+  /** Instante do temporizador armado (testes e diagnóstico). */
+  get proximoDisparo(): Date | null {
+    return this.armado ? new Date(this.armado.prazo) : null;
   }
 
   /** Grava o pedido e devolve; nada mais acontece dentro da requisição. */
@@ -146,23 +212,74 @@ export class PasswordResetRequests implements OnApplicationBootstrap, OnApplicat
 
   /** Dispara uma rodada; se uma já estiver em curso, outra vem logo depois. */
   kick(): void {
+    if (this.encerrando) return;
     if (this.rodada) {
       this.outraRodada = true;
       return;
     }
     this.rodada = (async () => {
+      let proximo: Date | null;
       do {
         this.outraRodada = false;
-        await this.runOnce();
+        await this.runOnce(this.agora);
+        proximo = await this.proximoVencimento();
       } while (this.outraRodada);
+      this.falhasSeguidas = 0;
+      this.armar(atrasoAteProximo(proximo, this.agora()));
     })()
       .catch((erro: unknown) => {
         const codigo = (erro as { code?: unknown })?.code;
         this.logger.warn(`Rodada da recuperação de senha interrompida${typeof codigo === 'string' ? ` (${codigo})` : ''}.`);
+        // Não se sabe o que ficou pendente: tenta de novo, com espera crescente.
+        this.falhasSeguidas += 1;
+        this.armar(esperaAposFalha(this.falhasSeguidas));
       })
       .finally(() => {
         this.rodada = null;
+        // Um chute que chegou depois da última conferência do laço não se
+        // perde: vira mais uma rodada.
+        if (this.outraRodada) {
+          this.outraRodada = false;
+          this.kick();
+        }
       });
+  }
+
+  /** Arma o temporizador para daqui a `ms`; `null` não arma nada. Um prazo
+   * mais tardio nunca adia um temporizador já armado para mais cedo. */
+  private armar(ms: number | null): void {
+    if (this.encerrando || ms === null) return;
+    const prazo = this.agora().getTime() + ms;
+    if (this.armado && this.armado.prazo <= prazo) return;
+    this.desarmar();
+    const alca = this.temporizador.definir(() => {
+      // Consumido: a rodada que ele dispara arma o próximo.
+      if (this.armado?.alca === alca) this.armado = null;
+      this.kick();
+    }, ms);
+    this.armado = { alca, prazo };
+  }
+
+  private desarmar(): void {
+    if (this.armado) this.temporizador.limpar(this.armado.alca);
+    this.armado = null;
+  }
+
+  /** O instante mais cedo em que há trabalho, ou `null` (nada pendente):
+   * pedido aberto, envio devido (inclusive concessão vencendo) e limpeza dos
+   * pedidos resolvidos há 30 dias. Usa só índices parciais. */
+  async proximoVencimento(): Promise<Date | null> {
+    if (!this.dataSource.isInitialized) return null;
+    const [linha] = await this.dataSource.query<{ proximo: Date | null }[]>(
+      `SELECT LEAST(
+          (SELECT min(requested_at) FROM password_reset_requests WHERE processed_at IS NULL),
+          (SELECT min(delivery_due_at) FROM password_resets WHERE delivery_due_at IS NOT NULL),
+          (SELECT min(processed_at) FROM password_reset_requests WHERE processed_at IS NOT NULL)
+            + $1::double precision * interval '1 millisecond'
+        ) AS proximo`,
+      [PROCESSED_REQUEST_RETENTION_MS],
+    );
+    return linha?.proximo ? new Date(linha.proximo) : null;
   }
 
   /** Espera a rodada disparada por `enqueue` e as seguintes (testes). */
