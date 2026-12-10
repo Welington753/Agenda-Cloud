@@ -23,7 +23,7 @@
 // espera com a versão retomada. A autorização pontual nunca vem da espera:
 // é pedida de novo. `?espera=<id>` retoma ao abrir; `?esperas=1` abre a lista
 // (atalho do Meu caixa).
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import clsx from "clsx";
 import type { EscolhaDeAutorizacao } from "@/components/conta/autorizacao-pontual";
 import { acaoAdministrativa, novaChaveDeFormulario } from "@/lib/administracao/api-contas";
@@ -57,6 +57,7 @@ export function Balcao({
   executor,
   podeReceber,
   podeCadastrarCliente,
+  faixa,
 }: {
   tenantId: string;
   podeAlterarPreco: boolean;
@@ -65,6 +66,8 @@ export function Balcao({
   podeReceber: boolean;
   /** Área CLIENTES_GERENCIAR: cadastro rápido na escolha de cliente. */
   podeCadastrarCliente: boolean;
+  /** Aviso opcional entre o título e o conteúdo (ex.: transição do caixa obrigatório). */
+  faixa?: ReactNode;
 }) {
   const [linhas, setLinhas] = useState<LinhaDoCarrinho[]>([]);
   const [lugares, setLugares] = useState<Record<string, LugarNoCarrinho>>({});
@@ -230,6 +233,7 @@ export function Balcao({
         <h1 className="text-2xl font-bold text-ink">Balcão</h1>
         <SeletorDeVista vista={vista} itens={n} aoTrocar={trocarVista} />
       </div>
+      {faixa}
 
       <div className="lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_clamp(360px,32vw,460px)] lg:gap-5">
         <div className={clsx("lg:block lg:min-h-0", vista === "catalogo" ? "block" : "hidden")}>
