@@ -287,10 +287,15 @@ Cada item precisa de aprovação própria.
     ignorado antes), inclusive o de notificações e o novo do WhatsApp;
   - lint e os dois typechecks.
 
+- PR #201 para `integration/nestjs-typeorm-frontend`. CI verde em
+  `1320875` (frontend auth, Lote 6B.2 e backup agendado); o head final,
+  só com esta atualização de documentação, repete o CI.
+
 **Não feito (fora do escopo):** número, templates, agendador, envio real,
 merge e publicação.
 
-**Próximo passo:** revisão do PR e CI verde no head final. Depois, decidir
+**Próximo passo:** revisão do PR #201 e decisão do merge, com o CI verde
+no head final. Depois, decidir
 a ordem das pendências da seção 8.
 
 **Só neste computador:** o cluster PostgreSQL descartável do scratchpad. É
