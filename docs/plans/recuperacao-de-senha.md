@@ -173,8 +173,38 @@ A recuperação assistida continua igual:
 - O e-mail chegou na pasta de **spam** do Gmail. O remetente aparece reescrito pela Brevo para um endereço `brevosend.com`, porque o remetente configurado é um endereço gratuito.
 - Com o link, o responsável redefiniu a senha e entrou com a senha nova.
 
+**Fim da consulta a cada minuto (10/12/2026, PC do trabalho, UTC), autorizado pelo responsável**
+
+- **O que mudou:** o executor deixou de consultar o banco a cada 60 s. Ele passou a armar um único temporizador para o próximo vencimento (seção "Como funciona", item 2). Mesclado no #199 como `ef4d23c`. CI `test-frontend-auth` verde no head `4848cde`. Nenhuma migration nova.
+- **Conferido antes do deploy, só em leitura:**
+  - API e web em `3746771`.
+  - Auto-Deploy `off` nos dois serviços.
+  - Health check da API em `/`, que não consulta o banco. O do web, em `/login`.
+  - Plano free e uma instância.
+- **O que entrou:** de `3746771` para `ef4d23c`, o único arquivo que o build da API compila e que mudou é `backend/src/accounts/password-reset-requests.ts`. Migrations, dependências, configuração do build e do Nest, `render.yaml` e variáveis não mudaram, e nenhum arquivo do web mudou.
+- **Só a API:** deploy `dep-dcdf78bncjis73ftklm0`, live às 18:48:06.
+  - Log: `Migrations exigidas por este código: 41 de 41 registradas no banco.` e `Nest application successfully started`.
+  - Nenhum aviso ou erro, inclusive da rodada de subida do executor, que só registra no log quando falha.
+  - `/` e `/health` responderam 200, uma requisição de cada.
+- **Depois do deploy:**
+  - Auto-Deploy continua `off` e o health check da API continua em `/`.
+  - O web segue em `3746771` (`dep-dcdahauq1p3s73e6hge0`). Ele não muda: nenhum arquivo do web mudou de `3746771` para `ef4d23c`.
+- **Não foi feito no piloto:** nenhum pedido de recuperação, nenhum e-mail de teste e nenhuma alteração em web, plano, variáveis, migrations ou na chave do caixa obrigatório.
+- **Retorno preparado, não usado:** só a API, em `37467710dfb1d6db02e95141890cbe14e1263b0c`. O schema é o mesmo. O único efeito é a volta da consulta a cada minuto.
+- **Economia do Neon: ainda estimada.** As métricas do Neon e o consumo de horas do Render não podem ser lidos daqui. Nenhuma consulta periódica foi criada para medir, porque ela manteria o banco acordado. O responsável compara os números do painel antes e depois de 10/12 18:48 UTC, em 24 h e em 7 dias:
+  - **Neon:**
+    - CU-h do mês e o gráfico diário;
+    - tempo ativo do compute por dia e as suspensões;
+    - tamanho mínimo do compute e a suspensão por inatividade (5 min).
+  - **Render:**
+    - horas grátis usadas no mês (Billing; o limite é de toda a conta);
+    - quando a API hibernou e quando acordou;
+    - requisições recebidas.
+  - **Esperado:** o tempo ativo do Neon fica bem abaixo do tempo em que a API está acordada, perto do uso real mais 5 min por uso. Antes, os dois eram iguais.
+
 **Não feito**
 
+- Medição da economia do Neon com os números do painel (seção acima).
 - Teste com teclado real no celular, ainda não confirmado pelo responsável.
 - Remetente de domínio próprio autenticado (seção E do runbook), para o e-mail não cair no spam. Decisão futura do responsável.
 
