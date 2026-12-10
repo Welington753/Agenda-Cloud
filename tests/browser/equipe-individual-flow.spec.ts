@@ -145,9 +145,11 @@ test("dono cria acesso individual com cargo livre; funcionária no celular faz s
     await main.getByRole("button", { name: "Criar acesso", exact: true }).click();
     const form = page.getByTestId("criar-acesso-individual");
     await expect(form.getByRole("heading", { name: "Criar acesso" })).toBeVisible();
-    // Sem perfil pronto e sem o papel interno: o cargo é livre e opcional.
-    await expect(form.getByRole("radio", { name: /Gerente|Recepcionista|Profissional/ })).toHaveCount(0);
-    await expect(form.getByText(/Gerente|Recepcionista/)).toHaveCount(0);
+    // Sem o papel interno: o cargo é livre e opcional. Os modelos de acesso
+    // só sugerem (tests/browser/modelos-de-acesso-flow.spec.ts): começa em
+    // Personalizado, sem nada marcado.
+    await expect(form.getByTestId("modelo-PERSONALIZADO").getByRole("radio")).toBeChecked();
+    await expect(form.getByTestId("resumo-individual")).toContainText("Nenhuma permissão");
     await expect(form.getByTestId("cargo-individual")).not.toHaveAttribute("required", "");
     await form.getByLabel("Nome da pessoa").fill("Carla Souza");
     await form.getByTestId("cargo-individual").fill("Caixa");

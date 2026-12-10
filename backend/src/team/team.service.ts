@@ -98,6 +98,7 @@ import {
   individualMeta,
   legacyAccessAsIndividual,
 } from './individual-team-access.js';
+import { accessTemplatesView } from './access-templates.js';
 
 const conflito = (code: string, message: string) => new ConflictException({ code, message });
 const ROLE_LABEL: Readonly<Record<TeamRole, string>> = {
@@ -363,6 +364,9 @@ export class TeamService {
             unavailableReason: motivo,
           };
         }),
+        /** Modelos de acesso (Gerente, Profissional, Recepcionista): só
+         * sugestões que a tela aplica ao formulário; nada disso é gravado. */
+        accessTemplates: accessTemplatesView(gestor.cashControl),
         /** O que esta tela ainda não concede, com o motivo. */
         notYetAvailable: notYetAvailable(gestor.cashControl),
         /** Caixa obrigatório no PDV: receber e estornar venda exigem caixa

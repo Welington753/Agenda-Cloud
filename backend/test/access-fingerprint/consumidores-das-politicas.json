@@ -313,6 +313,11 @@
  "stock/stock-products.service.ts": [
   "stock/stock-access.ts#StockOperation"
  ],
+ "team/access-templates.ts": [
+  "team/individual-team-access.ts#isCashOffer",
+  "team/individual-team-access.ts#ordenarAutorizacoes",
+  "team/individual-team-access.ts#ordenarOferta"
+ ],
  "team/individual-access.service.ts": [
   "common/access-evaluation.ts#accessSubject",
   "common/approval-access.ts#ApprovableAction",

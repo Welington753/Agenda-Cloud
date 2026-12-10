@@ -10,7 +10,11 @@
 //   não sai sozinho (a tela diz qual o exige).
 // - "Costuma vir junto" é só sugestão: nunca é marcada sozinha.
 // - "Liberar todas as disponíveis" marca o que este dono pode conceder agora.
-// - O resumo lista, por área, o que será concedido. O cargo não concede nada.
+// - O resumo lista, por área, o que será concedido, com as permissões de
+//   autorizar destacadas no topo. O cargo não concede nada.
+// - Um item cuja dependência não pode ser liberada fica bloqueado, com o
+//   motivo; o que ainda não se libera por esta tela aparece no fim da matriz,
+//   bloqueado e explicado.
 // - Três níveis (etapa 4): cancelar, estornar e alterar preço ficam
 //   bloqueados, "somente com autorização" ou permitidos diretamente. A
 //   conversão de um acesso antigo não oferece o nível do meio.
@@ -22,6 +26,7 @@ import {
   ROTULO_DO_NIVEL,
   alternarIndividual,
   ajustarAutorizacoes,
+  autorizacoesConcedidas,
   definirNivel,
   exigidaPorIndividual,
   filtrarCatalogo,
@@ -61,6 +66,7 @@ export function EditorIndividual({
   const grupos = gruposDoCatalogo(visiveis);
   const resumo = resumoIndividual(catalogo, marcadas, comAutorizacao);
   const sugestoes = sugestoesPendentes(catalogo, marcadas);
+  const autorizar = autorizacoesConcedidas(catalogo, marcadas);
   /** Muda as permitidas e acerta as autorizações que dependiam delas. */
   const mudarMarcadas = (novas: PermissaoIndividual[]) => aoMudar(novas, ajustarAutorizacoes(catalogo, novas, comAutorizacao));
 
@@ -117,7 +123,7 @@ export function EditorIndividual({
             const marcada = marcadas.includes(item.permission);
             const nivel = nivelDaAcao(item.permission, marcadas, comAutorizacao);
             const quemExige = marcada ? exigidaPorIndividual(catalogo, marcadas, item.permission, comAutorizacao) : [];
-            const bloqueio = nivel !== "BLOQUEADA" ? null : motivoDoBloqueio(item, comProfissional);
+            const bloqueio = nivel !== "BLOQUEADA" ? null : motivoDoBloqueio(item, comProfissional, catalogo);
             const idDetalhe = `${prefixo}-${item.permission}-detalhe`;
             const inclui = item.requires.map((r) => catalogo.find((c) => c.permission === r)?.label.toLowerCase()).filter(Boolean);
             const tresNiveis = permiteNiveis && item.approvable === true;
@@ -174,6 +180,32 @@ export function EditorIndividual({
         </fieldset>
       ))}
 
+      {/* O que ainda não se libera por esta tela fica à vista na própria
+          matriz, bloqueado e explicado (some durante a busca). */}
+      {indisponiveis.length > 0 && !busca.trim() && (
+        <fieldset className="space-y-1" data-testid="individual-indisponiveis">
+          <legend className="text-sm font-semibold text-ink">Ainda não disponível</legend>
+          {indisponiveis.map((n) => (
+            <div key={n.key} className="py-1" data-testid={`indisponivel-${n.key}`}>
+              <label className="flex min-h-11 items-center gap-3 text-sm text-ink-soft">
+                <input
+                  type="checkbox"
+                  className="size-5 shrink-0"
+                  checked={false}
+                  disabled
+                  readOnly
+                  aria-describedby={`${prefixo}-indisponivel-${n.key}`}
+                />
+                <span className="min-w-0">{n.label}</span>
+              </label>
+              <p id={`${prefixo}-indisponivel-${n.key}`} className="-mt-2 pl-8 text-xs text-ink-soft">
+                {n.reason}
+              </p>
+            </div>
+          ))}
+        </fieldset>
+      )}
+
       {sugestoes.length > 0 && (
         <div className="space-y-1 rounded-lg border border-border p-3 text-sm" data-testid="sugestoes-individuais">
           <p className="font-semibold text-ink">Costuma vir junto</p>
@@ -190,6 +222,16 @@ export function EditorIndividual({
 
       <div className="rounded-lg border border-border bg-paper-muted p-3 text-sm" data-testid="resumo-individual" aria-live="polite">
         <p className="font-semibold text-ink">O que será concedido</p>
+        {autorizar.length > 0 && (
+          <div className="mt-2 rounded-md border border-border-strong bg-card p-2" data-testid="resumo-autorizar">
+            <p className="font-semibold text-ink">Pode autorizar operações de outras pessoas, com a própria senha:</p>
+            <ul className="mt-1 list-disc space-y-1 pl-5 text-ink">
+              {autorizar.map((c) => (
+                <li key={c.permission}>{c.label}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         {resumo.length === 0 ? (
           <p className="mt-1 text-ink-soft">Nenhuma permissão: só Perfil e segurança e Aparência.</p>
         ) : (
@@ -201,18 +243,6 @@ export function EditorIndividual({
         )}
       </div>
 
-      {indisponiveis.length > 0 && (
-        <details className="text-sm">
-          <summary className="min-h-11 cursor-pointer py-2 font-medium text-ink">O que ainda não pode ser liberado</summary>
-          <ul className="list-disc space-y-1 pl-5 text-ink-soft">
-            {indisponiveis.map((n) => (
-              <li key={n.key}>
-                {n.label}: {n.reason}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
     </div>
   );
 }

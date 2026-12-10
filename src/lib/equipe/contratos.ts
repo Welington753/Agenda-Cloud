@@ -48,6 +48,7 @@ export type {
   AcaoComAutorizacao,
   ItemDoCatalogoIndividual,
   ItemIndisponivelNaVersao,
+  ModeloDeAcesso,
   MotivoIndisponivel,
   PermissaoIndividual,
 } from "./contratos-individuais";

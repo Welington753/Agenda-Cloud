@@ -543,6 +543,25 @@ jobs:
           PLAYWRIGHT_OUTPUT_DIR: test-results/equipe-individual
         run: bash .github/scripts/playwright-na-imagem.sh npm run test:browser:equipe-individual
 
+      # Invocação SEPARADA (1 login): modelos de acesso no formulário da Equipe
+      # (Gerente, Profissional, Recepcionista, Personalizado). A sugestão
+      # preenche a matriz sem limitar nada, a troca pede confirmação com as
+      # diferenças, nada é gravado antes de salvar e a edição abre exatamente o
+      # que está salvo.
+      - name: Run real access template flows (owner team screen)
+        id: browser_modelos_de_acesso
+        env:
+          NODE_ENV: development
+          IGNORE_DOTENV_FILE: "true"
+          DATABASE_URL: "postgresql://disposable_user:disposable_pass@127.0.0.1:55433/disposable_db"
+          DIRECT_URL: "postgresql://disposable_user:disposable_pass@127.0.0.1:55433/disposable_db"
+          FRONTEND_URL: "http://localhost:3000"
+          NEXT_PUBLIC_API_URL: "http://localhost:3001"
+          NODE_EXTRA_CA_CERTS: /tmp/frontend-auth-e2e-certs/server.crt
+          CI: "true"
+          PLAYWRIGHT_OUTPUT_DIR: test-results/modelos-de-acesso
+        run: bash .github/scripts/playwright-na-imagem.sh npm run test:browser:modelos-de-acesso
+
       # Invocação SEPARADA (2 aceites de convite e 1 login): autorização pontual
       # (etapa 4). O dono deixa cancelar, estornar e alterar preço "somente com
       # autorização" para uma funcionária; ela executa no celular com a senha de
@@ -1406,6 +1425,7 @@ jobs:
             steps.browser_acesso_usuario.outcome == 'failure' ||
             steps.browser_gerente.outcome == 'failure' ||
             steps.browser_equipe_individual.outcome == 'failure' ||
+            steps.browser_modelos_de_acesso.outcome == 'failure' ||
             steps.browser_autorizacao.outcome == 'failure' ||
             steps.browser_caixa.outcome == 'failure' ||
             steps.browser_caixa_obrigatorio_no_pdv.outcome == 'failure' ||

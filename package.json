@@ -34,6 +34,7 @@
     "test:browser:acesso-usuario": "playwright test tests/browser/acesso-por-usuario-flow.spec.ts",
     "test:browser:gerente": "playwright test tests/browser/gerente-acessos-flow.spec.ts",
     "test:browser:equipe-individual": "playwright test tests/browser/equipe-individual-flow.spec.ts",
+    "test:browser:modelos-de-acesso": "playwright test tests/browser/modelos-de-acesso-flow.spec.ts",
     "test:browser:autorizacao": "playwright test tests/browser/autorizacao-pontual-flow.spec.ts",
     "test:browser:balcao": "playwright test tests/browser/balcao-flow.spec.ts",
     "test:browser:venda-digitada": "playwright test tests/browser/venda-digitada-flow.spec.ts",

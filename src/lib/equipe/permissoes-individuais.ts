@@ -45,7 +45,7 @@ export function ajustarAoProfissional(
 }
 
 /** Remove, em cadeia, o que perdeu alguma dependência. */
-function fecharRemovendo(catalogo: readonly ItemDoCatalogoIndividual[], lista: readonly PermissaoIndividual[]): PermissaoIndividual[] {
+export function fecharRemovendo(catalogo: readonly ItemDoCatalogoIndividual[], lista: readonly PermissaoIndividual[]): PermissaoIndividual[] {
   const conjunto = new Set(lista);
   let mudou = true;
   while (mudou) {
@@ -251,12 +251,35 @@ const TEXTO_DO_MOTIVO: Record<MotivoIndisponivel, string> = {
   CAIXA_DESATIVADO: "Exige o controle de caixa ativo. O dono ativa em Configurações > Caixa.",
 };
 
-/** Por que o item está bloqueado para marcar agora (`null`: pode marcar). */
-export function motivoDoBloqueio(item: ItemDoCatalogoIndividual, comProfissional: boolean): string | null {
+/** Por que o item está bloqueado para marcar agora (`null`: pode marcar).
+ * Com o catálogo, também um item disponível cuja dependência técnica não pode
+ * ser liberada agora (marcá-lo traria junto algo que o servidor recusaria). */
+export function motivoDoBloqueio(
+  item: ItemDoCatalogoIndividual,
+  comProfissional: boolean,
+  catalogo: readonly ItemDoCatalogoIndividual[] = [],
+): string | null {
   if (item.needsProfessional && !comProfissional) return "Exige um profissional da Agenda ligado a este acesso.";
   if (!item.grantable && item.unavailableReason) return TEXTO_DO_MOTIVO[item.unavailableReason];
   if (!item.grantable) return TEXTO_DO_MOTIVO.DONO_SEM_PERMISSAO;
+  if (!catalogo.length) return null;
+  for (const r of item.requires) {
+    const dependencia = catalogo.find((c) => c.permission === r);
+    if (!dependencia) return "Depende de uma permissão que não pode ser liberada agora.";
+    if (!dependencia.grantable || (dependencia.needsProfessional && !comProfissional)) {
+      return `Depende de “${dependencia.label.toLowerCase()}”, que não pode ser liberada agora.`;
+    }
+  }
   return null;
+}
+
+/** As permissões de autorizar pedidos de OUTRA pessoa que estão marcadas (o
+ * resumo as destaca antes de salvar). */
+export function autorizacoesConcedidas(
+  catalogo: readonly ItemDoCatalogoIndividual[],
+  marcadas: readonly PermissaoIndividual[],
+): ItemDoCatalogoIndividual[] {
+  return catalogo.filter((c) => c.permission.endsWith("_AUTORIZAR") && marcadas.includes(c.permission));
 }
 
 /** Cargo sugerido para um acesso do modelo anterior: o nome do perfil antigo.

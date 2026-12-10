@@ -261,11 +261,11 @@ Durante as etapas, um estabelecimento que não ativar o controle continua regist
   - o responsável concluiu a revisão das duas demonstrações: feito;
   - merge autorizado, na ordem #192, #193, #190 e #191. Publicação, migration 41 no piloto, data do aviso e ligar a chave não estão autorizados;
   - #192 mesclado como `bc6e2eb` e #193 como `9ed1532`, cada um com o CI verde no head final. Este PR (#190) é só documentação; o #191 entra por último, com o teste permanente da interação entre modelos e caixa obrigatório.
-- **Falha intermitente conhecida, fora destes PRs** (registro principal no plano dos modelos de acesso, `docs/plans/modelos-de-acesso.md`, e no PR #191): `backend/test/caixa-adicional-postgres.db-e2e-spec.ts:246`, só neste computador.
+- **Falha intermitente conhecida, fora destes PRs** (registro principal no plano dos modelos de acesso, `docs/plans/modelos-de-acesso.md`, e no PR #191): `backend/test/caixa-adicional-postgres.db-e2e-spec.ts:246`, neste computador e também no CI.
   - **Comprovado na revisão de 09/12/2026:** o código da API publicada (`776aece`) falhou nesse teste em 4 de 4 execuções num banco descartável com a migration 41, e em 2 de 3 num banco só com a migration 40. A falha não depende da migration 41.
   - **Comprovado antes:** nas falhas, a idade da confirmação de senha fica negativa, com o relógio do Node alguns milissegundos atrás do `now()` do PostgreSQL.
-  - **Hipótese, não comprovada:** diferença de resolução entre os relógios no Windows.
-  - O spec novo do PR #192 grava a confirmação um minuto no passado e não depende disso.
+  - **Comprovado em 10/12/2026:** falhou também no CI (Linux), no PR #191, head `25cf1bb` (run 48535667811). A hipótese de diferença de relógios só no Windows está descartada.
+  - **Corrigido só no teste, no PR #191:** a confirmação é gravada um minuto no passado, dentro da janela de 10 minutos, como no spec novo do PR #192. A validação da API não mudou.
 - **Só neste computador:** o backup usado, em `%USERPROFILE%/AgendaCloud-operacoes/lote-permissoes-pdv-piloto-2026-12-08T19-26-41Z`, e as leituras de estado de 08/12, em `%USERPROFILE%/AgendaCloud-operacoes/publicacao-caixa-pdv-2026-12-08`.
 - **Só neste computador:** o ensaio do roteiro da chave, em `%USERPROFILE%/AgendaCloud-operacoes/teste-chave-caixa` (scripts `testar.ps1` e `testar-funcao.ps1`, resultados e o banco descartável na porta 55487, parado).
 - **Próximo passo:** depois do merge do #191, a proposta de publicação (SHA candidato, validações e sequência) vai ao responsável. Publicação, migration 41 no piloto e data do aviso dependem de autorização própria; a chave continua desligada. Na data aprovada, ligar a chave exige ainda a autorização para ligar, um backup novo e conferido e o levantamento definitivo, e segue o roteiro.
