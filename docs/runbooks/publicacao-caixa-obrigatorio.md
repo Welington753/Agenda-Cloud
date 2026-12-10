@@ -1,6 +1,6 @@
 # Publicação do caixa obrigatório no PDV com a chave desligada (migration 41, API e web)
 
-**Situação em 10/12/2026: etapas 1 a 4 feitas e aprovadas (seção 9), com o banco do piloto só lido. Migration 41 no piloto e deploy não estão autorizados. A chave continua desligada e o aviso sem data.**
+**Situação em 10/12/2026: publicado com a chave desligada. Migration 41 aplicada no piloto e API e web em `3746771` (seção 10), depois das etapas 1 a 4 (seção 9). A conferência com login está pendente. A chave continua desligada e o aviso sem data.**
 
 Roteiro para quem opera o piloto. Nenhuma credencial nem URL de banco aparece aqui: a URL é digitada sem eco ou lida em memória na hora.
 
@@ -235,7 +235,7 @@ O banco continua na 41. Para publicar de novo a mesma candidata, não há migrat
   - `migrar` repetido: nada a fazer;
   - `retorno` na 41: PERMITIDO para `776aece`/`268056b`.
 
-**Não ensaiado aqui:** a frase de confirmação e o backup real do piloto (`--alvo=piloto`), porque os dois exigem acesso ao banco real. O backup real foi feito na seção 9; a frase fica para a etapa 5.
+**Não ensaiado aqui:** a frase de confirmação e o backup real do piloto (`--alvo=piloto`), porque os dois exigem acesso ao banco real. O backup real foi feito na seção 9, e a frase foi usada na etapa 5 (seção 10).
 
 ## 9. Etapas 1 a 4 sobre o piloto
 
@@ -256,3 +256,37 @@ O banco continua na 41. Para publicar de novo a mesma candidata, não há migrat
   5. A chave estava desligada no fim, e o retorno ficou bloqueado com a chave ligada numa transação desfeita.
 - **Depois:** a cópia restaurada, com os logs do ensaio, foi apagada (`descartar`). O dump, o manifesto, a conferência da restauração e o `ensaio.json` ficam na pasta do backup.
 - **Limite para a etapa 5:** `migrar` aceita só um backup com no máximo 120 minutos. Este, de 13:03 UTC, vence às 15:03 UTC de 10/12/2026. Depois disso, a etapa 5 exige refazer as etapas 2 a 4 (backup, restauração e ensaio, uns 15 minutos) e só então migrar.
+
+## 10. Etapas 5 a 7 sobre o piloto
+
+**10/12/2026, candidata `37467710dfb1d6db02e95141890cbe14e1263b0c`, publicada com a chave desligada.** Autorização do responsável para a migration 41 e para API e web nesse SHA. Data do aviso e ligar a chave continuam fora dela. Horários em UTC.
+
+- **Antes de migrar:**
+  - API `live` em `776aece` e web `live` em `268056b`, Auto-Deploy `no` nos dois e nenhum serviço suspenso;
+  - `NEXT_PUBLIC_DATA_CAIXA_OBRIGATORIO_NO_PDV` ausente no web e na API (só os nomes foram lidos);
+  - `estado`: 40 migrations na ordem da candidata;
+  - backup da seção 9 (13:03) com uns 20 minutos, dentro do limite de 120. Backup, restauração e ensaio não foram refeitos; valeu o `ENSAIO: APROVADO` da seção 9.
+- **Etapa 5, migration 41** (13:22:51 a 13:23:30):
+  - `migrar` com a frase em `--confirmo=`; o código da candidata conferido como `3746771`;
+  - `MIGRATION 41: PdvCashRequirement1795737600000 aplicada em 5443 ms`;
+  - `DADOS: só mudou o que a migration 41 declara`, `MIGRATIONS: 41 de 41` e `CHAVE: DESLIGADA`;
+  - a API anterior, ainda no ar, respondeu `/health` com 200 sobre a 41, e a página inicial do web respondeu 200.
+- **Etapa 6, API:** deploy `dep-dcdaghl9el5s73e70lk0`, `live` às 13:26:37. O log das 13:26:33 traz `Migrations exigidas por este código: 41 de 41 registradas no banco.`; `/health` com 200.
+- **Etapa 6, web:** deploy `dep-dcdahauq1p3s73e6hge0`, `live` às 13:29:26, com `Ready` no log. A variável da data não foi definida.
+- **Etapa 7, conferência sem login:**
+  - `render deploys list`: os dois serviços no mesmo commit, os deploys anteriores desativados e o Auto-Deploy desligado;
+  - `estado`: 41 migrations, a última `PdvCashRequirement1795737600000`, e `CHAVE: DESLIGADA`. As contagens de estabelecimentos, controles de caixa ativos, caixas abertos e recebimentos de venda ficaram iguais às de antes da migration;
+  - `retorno`: `RETORNO: PERMITIDO agora, para API 776aece e web 268056b, com o banco na 41`;
+  - logs da API e do web sem erro nem alerta depois dos deploys; a página inicial e `/login` com 200;
+  - sem a variável da data, o aviso não tem data e não aparece.
+- **Nada além da migration foi escrito no piloto:** nenhuma venda, recebimento ou movimento, e nenhuma mudança de permissão, ativação ou caixa.
+- **Depois:** não havia cópia restaurada para apagar (a da seção 9 já tinha sido descartada). O backup, a conferência da restauração e o `ensaio.json` ficam na pasta do backup, e os backups anteriores também.
+
+**Limites das verificações.** Ninguém entrou com login depois da publicação. A conferência foi pela saúde da API, pelas respostas das páginas públicas, pelos logs e pela leitura do banco. Por isso continuam pendentes:
+
+- a agenda e o Balcão abertos logo depois da migration, ainda na versão anterior (fim da etapa 5);
+- Balcão, A receber e Configurações > Caixa sem o aviso, com o dono;
+- um recebimento real comum onde o controle não está ativo;
+- os modelos de acesso em Equipe e acessos, ao criar um acesso individual. Eles chegam na resposta da Equipe, que exige login.
+
+A conferência com login fica com o responsável. O roteiro de retorno (seções 5 e 6) continua válido enquanto `retorno` mostrar `PERMITIDO agora`, e cada passo dele precisa de autorização.
