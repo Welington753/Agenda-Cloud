@@ -423,6 +423,12 @@ Nenhuma está decidida, e nada aqui afirma conformidade.
 
 **Não feito:** implementação.
 
+**Pausa em 11/12/2026:**
+- etapa 1 mesclada em `bc7103f`, sem publicação, com o envio desligado;
+- etapa 2 apenas planejada, neste PR #202 (sem merge);
+- D4, D6, D7 e D8 aguardam a decisão do usuário;
+- **nenhuma implementação começa antes dessas respostas.**
+
 **Próximo passo:**
 1. respostas a D4, D6, D7 e D8;
 2. fechar o plano;
