@@ -1,0 +1,438 @@
+# WhatsApp oficial — etapa 2: consentimento e retirada
+
+**Situação:** plano em revisão. Nada implementado.
+- D1, D2, D3, D5 e D9 foram respondidas pelo usuário em 11/12/2026.
+- D4, D6, D7 e D8 aguardam resposta (seção 12).
+
+O envio continua **desligado** (etapa 1, PR #201, mesclado em `bc7103f`).
+Ele permanece bloqueado até existirem a retirada pelo webhook e a
+habilitação por estabelecimento. Esta etapa não liga o envio, não conecta
+número e não muda horários nem quantidade de mensagens.
+
+Base:
+- etapa 1: [whatsapp-oficial-etapa-1.md](whatsapp-oficial-etapa-1.md),
+  seção 8, itens 2 e 3;
+- Lote E: [agendamento-publico-e-notificacoes.md](agendamento-publico-e-notificacoes.md).
+
+**Nenhuma aprovação jurídica foi registrada.** Nada aqui afirma conformidade
+com a LGPD ou com as regras da Meta. Os textos da seção 9 são propostas a
+revisar.
+
+## 1. O que já existe e será reaproveitado
+
+| Peça | Onde | Uso |
+|---|---|---|
+| `whatsapp_consent_events` (só INSERT; gatilho recusa UPDATE) | migration `1794268800000-ConsumerIdentity` | Única gravação de aceite e retirada por estabelecimento. |
+| `whatsapp_consent_current(tenant, telefone)` | mesma migration | **Não muda.** A API anterior continua usando. A API nova passa a comparar números equivalentes (seção 3). |
+| `consumer_phone_match_key(telefone)` | mesma migration | Chave que iguala as formas de 8 e 9 dígitos do mesmo celular. Base da equivalência de número. |
+| Conferência no envio | `notification-dispatcher.ts` (`motivoParaNaoEnviar` e a consulta da decisão) | Já decide na hora do envio, para o telefone ATUAL do cadastro. |
+| Trava do telefone | `travarTelefoneDoCliente` (`consumer-rules.ts`) | Já usada pelo cadastro, pela edição e pelo público. Serializa as gravações de preferência. |
+| Chave do pedido público e `payloadHash` | `public-booking.service.ts` | Idempotência do aceite dado no formulário. |
+| `consumers.whatsapp_opt_in_at`, `_source`, `whatsapp_opt_out_at` | `consumers` | **Congeladas.** Não são lidas nem escritas. |
+
+**Etapa 2 sem migration.** Os valores novos de `source` cabem em
+`varchar(40)`, que não tem CHECK. O bloqueio do "SAIR" exige migration, mas
+na etapa do webhook (seção 8).
+
+## 2. Regras da Meta (página oficial "Get opt-in", lida em 11/12/2026)
+
+- O aceite é obrigatório antes de mandar mensagem.
+- O texto precisa dizer claramente que a pessoa aceita receber comunicação
+  da empresa, **com o nome da empresa**.
+- Canais aceitos: site, telefone, pessoalmente ou em papel, entre outros.
+- O aceite é dado a uma empresa determinada. A página recomenda separar o
+  aceite por categoria de mensagem.
+- É preciso explicar como parar de receber e atender o pedido.
+- A página não trata caixa pré-marcada, guarda de registros nem aceite dado
+  a plataforma que atende várias empresas.
+
+## 3. Escopo e equivalência de número
+
+**Por estabelecimento.**
+- O aceite no estabelecimento A não autoriza o B.
+- A retirada registrada em A não muda o B.
+- A exceção é o "SAIR", que bloqueia todos (seção 8).
+- Nenhuma tela de um estabelecimento mostra a preferência dada a outro.
+
+**Mensagens cobertas:** só as três atuais:
+- confirmação;
+- lembrete da véspera;
+- lembrete de 2 h.
+
+Valem para este e para os próximos agendamentos no estabelecimento.
+**O aceite não confirma a reserva e não autoriza publicidade** (D1).
+Marketing exigiria outro aceite, com outro texto.
+
+**Equivalência de número** (achado desta revisão):
+- `normalizePhone` não unifica as formas de 8 e 9 dígitos do mesmo celular.
+  `+55 11 9 6xxx-xxxx` e `+55 11 6xxx-xxxx` viram textos diferentes, e
+  `whatsapp_consent_current` compara o texto exato.
+- Sem tratar isso, uma retirada registrada numa forma seria contornada por
+  um cadastro ou pedido com a outra.
+- **Regra:** dentro do estabelecimento, eventos de números com a mesma
+  `consumer_phone_match_key` contam como do mesmo número. Número sem chave
+  (formato inválido) usa só o texto exato.
+- Vale para:
+  - a decisão de envio do executor;
+  - a situação mostrada na ficha;
+  - todas as conferências antes de gravar (seções 4 e 5).
+- **Escopo:** a consulta do executor muda na API nova, sem mudar a função
+  do banco. `consumer_phone_match_key` já existe e é imutável, então não há
+  migration. O volume atual dispensa índice; se precisar, um índice de
+  expressão será uma migration própria, decidida à parte.
+
+**Mesmo número em vários cadastros do estabelecimento** (`outraPessoa`):
+- a preferência é do número, então vale para todos os cadastros com ele;
+- a ficha avisa: "Vale para os N cadastros com este número".
+
+## 4. Aceite no agendamento público (D1, D2)
+
+**Tela (`/agendar/[slug]`):**
+- caixa **desmarcada**, opcional, com o texto T1 (seção 9);
+- o pedido funciona igual sem marcar.
+
+**Contrato:**
+- Campo opcional `aceitaWhatsapp: boolean`.
+- O corpo continua estrito.
+- O web novo só pode ser publicado depois da API, porque a API antiga recusa
+  o campo.
+
+**Gravação**, na transação do pedido e sob a trava do telefone que ele já
+toma:
+- Só com `aceitaWhatsapp: true`. Grava `OPT_IN` com:
+  - `source = 'AGENDAMENTO_PUBLICO'`;
+  - `occurred_at` = instante do servidor;
+  - `consumer_id` do cliente encontrado ou criado;
+  - `recorded_by_user_id` nulo.
+- Desmarcado não grava nada. O formulário anônimo **nunca grava `OPT_OUT`**.
+- **Não grava** quando:
+  - o evento atual do número equivalente já é `OPT_IN`;
+  - o evento atual é `OPT_OUT` (D2: o público não desfaz retirada);
+  - o número está bloqueado pelo "SAIR", depois da etapa do webhook.
+- O aceite não muda o estado da reserva: o pedido continua `PENDING` até o
+  estabelecimento confirmar.
+- A resposta é **igual** em todos os casos e nunca revela a preferência
+  existente.
+
+**Idempotência:**
+- O pedido repetido com a mesma chave devolve o mesmo pedido sem gravar de
+  novo.
+- `aceitaWhatsapp` entra no `payloadHash` **só quando é `true`**. Assim, as
+  chaves enviadas antes da publicação continuam valendo, e chave igual com
+  escolha diferente dá o 409 atual.
+
+**Risco aceito** (telefone não verificado). Alguém pode marcar a caixa com o
+número de outra pessoa. Limites:
+- só reserva confirmada pelo estabelecimento gera mensagem;
+- limites atuais: 3 pedidos por telefone em 24 h e 2 pendentes;
+- retirada e "SAIR" sempre vencem o formulário.
+
+## 5. Registro pelo responsável (D3)
+
+**Rotas** (serviço novo `consumers/consumer-whatsapp-consent.service.ts`,
+DTO zod estrito):
+- `GET /tenants/:tenantId/consumers/:consumerId/whatsapp-consent`
+- `POST /tenants/:tenantId/consumers/:consumerId/whatsapp-consent`
+
+**GET devolve:**
+- `situacao`: `AUTORIZADO`, `RETIRADO`, `SEM_REGISTRO` e, depois da etapa
+  do webhook, `BLOQUEADO_PELO_NUMERO`;
+- `desde`, `origem` e quem registrou;
+- `idDoEventoAtual`;
+- `cadastrosComOMesmoNumero`;
+- `updatedAt` do cadastro.
+
+Nunca devolve o telefone de novo, nem dado de outro estabelecimento.
+
+**POST, três operações:**
+
+| Operação | Corpo | Grava |
+|---|---|---|
+| Aceite | `tipo: 'OPT_IN'`, `canal`, `declaracao: true`, `expectedUpdatedAt` | `OPT_IN`, `source = ESTABELECIMENTO_<CANAL>` |
+| Nova autorização depois de retirada | aceite + `retomada: { idDaRetirada, declaracao: true }` | `OPT_IN`, `source = ESTABELECIMENTO_RETOMADA_<CANAL>` |
+| Retirada | `tipo: 'OPT_OUT'`, `expectedUpdatedAt` | `OPT_OUT`, `source = ESTABELECIMENTO_RETIRADA` |
+
+`<CANAL>`: `PRESENCIAL`, `TELEFONE` ou `MENSAGEM` (D4). O maior valor
+(`ESTABELECIMENTO_RETOMADA_PRESENCIAL`) tem 35 caracteres.
+
+**Regras comuns:**
+- `resolveAuthorizedTenant` (sem vínculo, 404). A permissão está em D6.
+- Uma transação:
+  1. trava o telefone (`travarTelefoneDoCliente`);
+  2. trava o cadastro `FOR UPDATE`;
+  3. confere a lápide (409 `CLIENTE_UNIFICADO`);
+  4. confere a versão (409 `CLIENTE_ALTERADO`), para o aceite nunca ir para
+     um número que o responsável não viu;
+  5. confere se há telefone (409 `CLIENTE_SEM_TELEFONE`).
+- **Idempotente pelo estado:** se o evento atual do número equivalente já é
+  o pedido, devolve a situação sem gravar.
+- Gravação:
+  - `occurred_at` = instante do servidor, sem data retroativa;
+  - `recorded_by_user_id` = usuário da sessão;
+  - `consumer_id` = o cadastro.
+- Auditoria `CONSUMER_WHATSAPP_CONSENT`:
+  - `consumerId`, operação e canal;
+  - na nova autorização, o id da retirada substituída;
+  - nunca o telefone.
+- Toda recusa que a tela distingue leva `code`.
+
+**Nova autorização depois de uma retirada (D3).** Um clique não basta:
+- Com o evento atual `OPT_OUT`, o aceite simples é recusado com 409
+  `RETIRADA_ANTERIOR`. A resposta traz a data e a origem da retirada.
+- A tela abre um passo próprio:
+  - mostra a retirada (data e origem);
+  - exige escolher o canal pelo qual o cliente pediu para voltar;
+  - exige marcar a declaração T4 (seção 9);
+  - o responsável envia de novo.
+- `retomada.idDaRetirada` precisa ser o id do `OPT_OUT` **atual**. Se outra
+  retirada foi gravada depois que a tela abriu, a resposta é 409
+  `RETIRADA_ALTERADA` e o passo recomeça.
+- Origem, autor, canal e a retirada substituída ficam no evento e na
+  auditoria.
+- Com o número bloqueado pelo "SAIR", a nova autorização é gravada, mas
+  **não libera envio**: o bloqueio só sai pelo próprio número (seção 8).
+
+**Tela** (`src/app/conta/clientes/[id]`; regra em `src/lib/clientes/ficha.ts`):
+- bloco "Mensagens automáticas pelo WhatsApp" com a situação e os botões;
+- textos T2 a T6 (seção 9);
+- nada diz que uma mensagem "foi enviada" ou "chega".
+
+## 6. Troca de telefone
+
+Já é a regra de `consumers.service.ts` (`update`): a preferência fica com o
+número a que foi dada.
+
+- O número novo começa `SEM_REGISTRO`, a menos que seja equivalente a um
+  número com eventos no estabelecimento (seção 3). A ficha oferece o
+  registro.
+- O número antigo guarda os eventos dele.
+- **Tarefas pendentes:** o executor manda para o telefone ATUAL e confere a
+  preferência DESSE número na hora. Sem autorização do número novo, a
+  tarefa termina `SKIPPED` (`SEM_AUTORIZACAO`). Nenhuma tarefa é alterada na
+  troca.
+- Trocar para um número bloqueado pelo "SAIR" não contorna o bloqueio: ele é
+  do número, não do cadastro.
+
+## 7. Efeito da retirada sobre tarefas pendentes
+
+- **Nenhuma tarefa é alterada na retirada.** A decisão continua na hora do
+  envio: a tarefa termina `SKIPPED` no horário dela.
+- Nova autorização válida antes desse horário faz a tarefa sair
+  normalmente.
+- Motivo de `SKIPPED` (D7):
+  - `AUTORIZACAO_RETIRADA` quando há retirada no estabelecimento;
+  - `SEM_AUTORIZACAO` quando não há registro;
+  - `BLOQUEADO_PELO_NUMERO` quando há "SAIR", depois da etapa do webhook.
+- **Janela residual:** tarefa já em `SENDING` quando a retirada é gravada
+  ainda sai. É a mesma janela de milissegundos já aceita para o
+  cancelamento da reserva (Lote E, "Gravação e envio", item 4).
+- **Horários e quantidade de mensagens não mudam.**
+
+## 8. "SAIR": bloqueio do número único da plataforma (D5)
+
+**Decisão:** "SAIR" interrompe **todas** as mensagens automáticas enviadas
+pelo número único da plataforma, de qualquer estabelecimento.
+
+Isso entra na etapa do webhook, **com migration**. Nada disso é implementado
+na etapa 2; ela só deixa a decisão do envio numa consulta única, que o
+webhook estende.
+
+**Onde fica o bloqueio.** `whatsapp_consent_events` tem `tenant_id`
+obrigatório, então não serve para um bloqueio da plataforma. A migration da
+etapa do webhook cria:
+- **Tabela `whatsapp_platform_blocks`**, só INSERT, sem `tenant_id`:
+  - `phone_match_key` (ou o número exato quando não há chave);
+  - `kind`: `BLOQUEIO` ou `DESBLOQUEIO`;
+  - `inbound_message_id` UNIQUE, que deduplica as repetições da Meta por até
+    7 dias;
+  - `occurred_at` (horário da mensagem recebida) e `recorded_at`.
+- É uma tabela da plataforma, não de um estabelecimento: guarda só a chave
+  do número e o id da mensagem recebida, nunca o texto.
+- **Função nova `whatsapp_send_allowed(tenant, telefone)`**, que devolve o
+  motivo da recusa ou nulo. `whatsapp_consent_current` fica como está, para a
+  API anterior.
+
+**Como ninguém contorna o bloqueio:**
+
+| Tentativa | Por que não funciona |
+|---|---|
+| Outro estabelecimento autoriza o número | O bloqueio não tem estabelecimento. O executor confere antes da preferência de qualquer estabelecimento. |
+| Novo agendamento, público ou interno | Só cria tarefas. Na hora do envio, a tarefa termina `SKIPPED` (`BLOQUEADO_PELO_NUMERO`). O formulário público nem grava aceite enquanto houver bloqueio. |
+| Cadastro novo, troca de telefone ou outra forma do número (8 ou 9 dígitos) | O bloqueio é pela chave do número (seção 3), não pelo cadastro nem pelo texto exato. |
+| Responsável registra nova autorização | Grava (D3), mas não libera envio enquanto o bloqueio vale. Nenhuma rota de estabelecimento escreve em `whatsapp_platform_blocks`. |
+| Suporte ou portal da plataforma | Nenhuma rota escreve a tabela. Só o webhook, com assinatura conferida, a partir de mensagem do próprio número. |
+
+**Autorização posterior.** São duas condições, as duas obrigatórias:
+1. **O próprio número desfaz o bloqueio.** Ele manda ao número da plataforma
+   a palavra de retorno (ex.: "VOLTAR"; palavra a decidir na etapa do
+   webhook), o que grava `DESBLOQUEIO`. Mensagem vinda do número é a única
+   prova de que é o dono dele. Nem estabelecimento nem formulário anônimo
+   têm essa prova.
+2. **Cada estabelecimento precisa de autorização nova**, com `occurred_at`
+   posterior ao último `BLOQUEIO`. A palavra de retorno não cita
+   estabelecimento, então não serve de aceite (a Meta exige o nome da
+   empresa). Pode ser:
+   - registrada pelo responsável (seção 5, inclusive durante o bloqueio);
+   - dada no formulário público depois do desbloqueio.
+
+   Autorizações anteriores ao "SAIR" **não voltam sozinhas**.
+
+**Regra de envio completa**, depois da etapa do webhook:
+- o último evento de plataforma do número não é `BLOQUEIO`;
+- o último evento do número equivalente no estabelecimento é `OPT_IN`;
+- esse `OPT_IN` é posterior ao último `BLOQUEIO`, se houver.
+
+**Decisões que ficam para a etapa do webhook:**
+- palavras aceitas: "SAIR" e variações, palavra de retorno;
+- se haverá resposta automática confirmando o bloqueio. Seria uma mensagem
+  a mais, dentro da janela de 24 h, e precisa de aprovação própria;
+- botão de resposta rápida no template;
+- link de saída.
+
+**Envio bloqueado** até existirem o webhook com "SAIR" e a habilitação por
+estabelecimento (etapa 1, seção 8, item 4).
+
+## 9. Textos propostos (D9)
+
+São propostas, sem revisão jurídica. `{estabelecimento}` é o nome exibido
+da unidade.
+
+- **T1, caixa do agendamento público** (desmarcada):
+  > Quero receber pelo WhatsApp a confirmação e os lembretes dos meus
+  > agendamentos no {estabelecimento}. Não é publicidade, e posso pedir para
+  > parar quando quiser.
+
+  Abaixo, em letra menor:
+  > O envio é feito pelo número do TimVix em nome do {estabelecimento}.
+  > Marcar esta opção não confirma o horário: o estabelecimento ainda vai
+  > responder ao seu pedido.
+
+  Com a política de privacidade pronta, entra também: "Saiba como usamos
+  seus dados na Política de privacidade" (decisão P3).
+- **T2, situação na ficha:**
+  - `AUTORIZADO`: "Autorizou receber confirmação e lembretes pelo WhatsApp
+    em {data} ({origem}{, registrado por nome})."
+  - `RETIRADO`: "Pediu para parar em {data} ({origem}). Mensagens automáticas
+    não são enviadas."
+  - `SEM_REGISTRO`: "Sem autorização registrada. Mensagens automáticas não
+    são enviadas."
+  - `BLOQUEADO_PELO_NUMERO` (etapa do webhook): "Este número pediu ao TimVix
+    para não receber mensagens automáticas. Só o próprio número pode voltar
+    a liberar." O texto depende da decisão P5.
+  - Número compartilhado: "Vale para os {N} cadastros com este número."
+- **T3, declaração do aceite pelo responsável:**
+  > Confirmo que o cliente aceitou, por {canal}, receber pelo WhatsApp a
+  > confirmação e os lembretes de agendamentos do {estabelecimento}.
+- **T4, declaração da nova autorização depois de retirada:**
+  > O cliente pediu para parar em {data da retirada}. Confirmo que, depois
+  > disso, ele pediu por {canal} para voltar a receber a confirmação e os
+  > lembretes do {estabelecimento}.
+- **T5, retirada pelo responsável:**
+  > Registrar que o cliente pediu para não receber mais mensagens automáticas
+  > do {estabelecimento}?
+- **T6, número novo após edição:**
+  > Número novo sem autorização. Registre o aceite se o cliente concordar.
+
+## 10. Decisões de privacidade ainda necessárias (D9)
+
+Nenhuma está decidida, e nada aqui afirma conformidade.
+
+| # | Decisão | Por que importa |
+|---|---|---|
+| P1 | Papéis: o estabelecimento como controlador dos dados do cliente e o TimVix como operador? E no bloqueio "SAIR", que vale para todos, quem responde? | O bloqueio da plataforma é uma decisão do TimVix, não de um estabelecimento. |
+| P2 | Base legal das mensagens de agendamento: consentimento ou execução do contrato do atendimento? | A Meta exige o aceite de qualquer forma. A base legal define o que a retirada significa fora do WhatsApp. |
+| P3 | Política de privacidade: conteúdo, responsável e link | Não existe página na área real. T1 cita a política só depois que ela existir. |
+| P4 | Guarda dos eventos de preferência: por quanto tempo, e o que fazer num pedido de exclusão | As tabelas são só de inserção e a FK do cadastro é RESTRICT. Hoje não há exclusão. |
+| P5 | Mostrar ao estabelecimento que o número fez "SAIR" | É informação vinda da relação do número com a plataforma. Sem isso, o responsável não entende por que nada sai. Alternativa: texto genérico, sem data. |
+| P6 | Transferência para a Meta (processamento fora do país) | Telefone, nome e dados do horário vão para a Meta em cada envio. |
+| P7 | Termos de uso do estabelecimento | Ele declara que os aceites registrados foram de fato recebidos. |
+| P8 | Menor de idade ou cadastro de outra pessoa com o telefone do responsável legal | Quem aceita é o dono do número, que pode não ser o cliente atendido. |
+
+## 11. Testes
+
+- **Unitários do backend:**
+  - DTOs (campo opcional do público, corpo estrito, as três operações);
+  - regra de acesso;
+  - `payloadHash` (sem o campo, igual ao de hoje);
+  - `motivoParaNaoEnviar` com os motivos novos.
+- **db-e2e** (`test/whatsapp-consent-postgres.db-e2e-spec.ts`, banco
+  descartável com TLS):
+  - público com e sem a caixa;
+  - mesma chave (um evento só);
+  - chave igual com escolha diferente (409);
+  - público não desfaz retirada, inclusive na outra forma do número;
+  - resposta pública idêntica em todos os casos;
+  - aceite idempotente;
+  - `RETIRADA_ANTERIOR` e `RETIRADA_ALTERADA`;
+  - nova autorização com origem, autor e retirada substituída;
+  - `CLIENTE_ALTERADO`, lápide e cliente sem telefone;
+  - permissões (403 sem permissão; 404 de outro estabelecimento);
+  - corrida entre aceite e retirada;
+  - isolamento entre estabelecimentos;
+  - número compartilhado;
+  - equivalência 8/9 dígitos no executor e na ficha;
+  - troca de telefone;
+  - `SKIPPED` com `AUTORIZACAO_RETIRADA`, e saída normal depois de nova
+    autorização;
+  - auditoria sem telefone.
+- **e2e HTTP:** rotas novas e o campo do público.
+- **Web:**
+  - `ficha.ts` e `fluxo-publico.ts`;
+  - suítes de navegador de clientes e do agendamento público;
+  - guarda da demonstração.
+
+## 12. Decisões
+
+**Respondidas em 11/12/2026:**
+
+| # | Escolha do usuário |
+|---|---|
+| D1 | Aceite gravado no envio do pedido, só com a caixa marcada. Não confirma a reserva nem autoriza publicidade. |
+| D2 | O formulário público não desfaz retirada. |
+| D3 | Nova autorização só se efetivamente recebida, com origem, autor e confirmação explícita. Não basta um clique para ignorar a retirada. |
+| D5 | "SAIR" interrompe todas as mensagens automáticas do número único da plataforma (seção 8). |
+| D9 | Textos propostos (seção 9) e decisões de privacidade em aberto (seção 10). Sem aprovação jurídica registrada. |
+
+**Aguardando resposta:**
+
+| # | Pergunta | Recomendação |
+|---|---|---|
+| D4 | Registrar o canal do aceite dado ao estabelecimento? | Sim: `PRESENCIAL`, `TELEFONE` ou `MENSAGEM`, obrigatório no aceite e na nova autorização. |
+| D6 | Quem registra? | Aceite e nova autorização: quem pode editar o cliente (`canManageConsumers`). Retirada: quem pode ver o cliente (`canViewConsumers`), porque só restringe e deve ser atendida logo. |
+| D7 | Motivos separados de `SKIPPED`? | Sim: `AUTORIZACAO_RETIRADA` nesta etapa, `BLOQUEADO_PELO_NUMERO` na do webhook. Só texto de `outcome_reason`, sem migration. |
+| D8 | O texto atual da confirmação diz "Se precisar mudar, responda esta mensagem", e ninguém lê as respostas ao número | Antes da ativação, trocar por "Para mudar, fale com o {estabelecimento}. Para não receber mais, responda SAIR." Muda o texto e o template, não horários nem quantidade. Precisa de aprovação própria; nada muda nesta etapa. |
+
+## 13. Escopo e migrations
+
+- **Etapa 2:** sem migration.
+- **Acréscimo em relação à versão anterior deste plano:** a equivalência de
+  número (seção 3) muda a consulta de decisão do executor na API nova. A
+  função do banco não muda.
+- **D5** exige migration (`whatsapp_platform_blocks` e
+  `whatsapp_send_allowed`) e amplia a etapa do webhook:
+  - palavra de retorno;
+  - bloqueio por chave do número;
+  - nova regra de envio.
+- **D9/P3** (política de privacidade) é uma página nova, fora desta etapa,
+  cujo conteúdo depende do responsável.
+
+## Estado e retomada
+
+**Feito (11/12/2026):** plano, na branch `docs/whatsapp-consentimento-plano`
+(PR #202), a partir de `bc7103f`. D1, D2, D3, D5 e D9 incorporadas.
+
+**Não feito:** implementação.
+
+**Pausa em 11/12/2026:**
+- etapa 1 mesclada em `bc7103f`, sem publicação, com o envio desligado;
+- etapa 2 apenas planejada, neste PR #202 (sem merge);
+- D4, D6, D7 e D8 aguardam a decisão do usuário;
+- **nenhuma implementação começa antes dessas respostas.**
+
+**Próximo passo:**
+1. respostas a D4, D6, D7 e D8;
+2. fechar o plano;
+3. branch do PR 1 (API) a partir de `integration/nestjs-typeorm-frontend`;
+4. PR 2 (web).
+
+**Só neste computador:** nada.

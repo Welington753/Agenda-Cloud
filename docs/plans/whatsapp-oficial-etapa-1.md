@@ -237,7 +237,8 @@ Cada item precisa de aprovação própria.
      nomeados da seção 3 e **`message_send_ttl_seconds` curto**: o padrão de
      30 dias permitiria entrega depois do atendimento;
    - preço em BRL a confirmar na tabela oficial.
-2. **Consentimento:**
+2. **Consentimento** (plano em
+   [whatsapp-oficial-etapa-2-consentimento.md](whatsapp-oficial-etapa-2-consentimento.md)):
    - agendamento público: caixa explícita;
    - balcão: o responsável registra o aceite, com origem e autor, em
      `whatsapp_consent_events`;
@@ -291,12 +292,33 @@ Cada item precisa de aprovação própria.
   `1320875` (frontend auth, Lote 6B.2 e backup agendado); o head final,
   só com esta atualização de documentação, repete o CI.
 
-**Não feito (fora do escopo):** número, templates, agendador, envio real,
-merge e publicação.
+- CI verde também no head final `bc2598d`.
+- **Revisão final e merge (11/12/2026):** revisão contra este plano sem
+  defeito. Mesclado com autorização do usuário em
+  `integration/nestjs-typeorm-frontend` como `bc7103f`. Árvore idêntica a
+  `bc2598d`; branch preservada. **Não publicado.**
+  - Observações sem bloqueio, para as próximas etapas:
+    - o comando importa `database/runtime-data-source.ts`, que lê
+      `DATABASE_URL` ao carregar e constrói um `DataSource` sem conectar.
+      Com o envio desligado, `lerConfiguracaoDoWhatsapp` não lê a variável,
+      e o teste do processo compilado comprova que não há conexão nem
+      alteração da fila;
+    - `NODE_ENV` ausente vale `development`, como na API. O serviço do
+      agendador precisa de `NODE_ENV=production` para recusar
+      `WHATSAPP_API_BASE_URL`, que já só aceita `127.0.0.1` ou `localhost`;
+    - o resumo conta `aceitas` mesmo quando a gravação de `SENT` não
+      encontra mais a linha. Isso só acontece com a concessão vencida,
+      impossível dentro dos limites do comando, e afeta só a contagem;
+    - pelo plano aprovado (seção 5), limite da conta (4, 80007, 130429) e
+      falha antes de conectar gastam a tentativa da tarefa atingida. As
+      demais tarefas voltam sem gastar.
 
-**Próximo passo:** revisão do PR #201 e decisão do merge, com o CI verde
-no head final. Depois, decidir
-a ordem das pendências da seção 8.
+**Não feito (fora do escopo):** número, templates, agendador, envio real e
+publicação.
+
+**Próximo passo:** decidir a ordem das pendências da seção 8. O plano do
+consentimento está em
+[whatsapp-oficial-etapa-2-consentimento.md](whatsapp-oficial-etapa-2-consentimento.md).
 
 **Só neste computador:** o cluster PostgreSQL descartável do scratchpad. É
 apagável; recriar conforme `CLAUDE.md` (seção Bancos).
