@@ -37,7 +37,7 @@ import {
   registrarEntrega,
 } from '../src/notifications/notification-jobs.repository.js';
 import { AgendadorDeNotificacoes } from '../src/notifications/notification-scheduler.js';
-import { ProvedorWhatsappSimulado } from '../src/notifications/whatsapp-provider.js';
+import { ProvedorWhatsappSimulado } from '../src/notifications/testing/whatsapp-provider-simulado.js';
 import { ProfessionalsService } from '../src/professionals/professionals.service.js';
 import { ProfessionalWorkingHoursService } from '../src/professionals/working-hours.service.js';
 import { ServicesService } from '../src/services/services.service.js';

@@ -138,10 +138,13 @@ esses continuam nos Lotes A e C.
 
 ### Lote E — Notificações automáticas pelo WhatsApp
 
-**Estado:** a BASE está implementada e testada (ver seção 4); o envio real
-**não**. Falta: provedor real, número remetente verificado, templates
-aprovados, tela/rota para registrar a autorização de contato, retorno de
-entrega (webhook) e um executor agendado em produção.
+**Estado:** a BASE está implementada e testada (ver seção 4). A etapa 1 do
+envio oficial ([whatsapp-oficial-etapa-1.md](whatsapp-oficial-etapa-1.md))
+acrescentou o provedor da Cloud API da Meta e o comando avulso da fila, com
+envio **desligado** por padrão. O envio real **não** existe. Falta: número
+remetente verificado, templates aprovados, tela/rota para registrar a
+autorização de contato, retorno de entrega (webhook), habilitação por
+estabelecimento e o agendador do comando em produção.
 
 **Regras de confirmação e lembretes (implementadas):**
 
@@ -247,8 +250,9 @@ entrega (webhook) e um executor agendado em produção.
    o resultado ser gravado o processo pode morrer; a linha fica `UNCERTAIN`
    para revisão em vez de arriscar mensagem duplicada ao cliente.
 8. Envio **desligado por padrão**: sem `envioHabilitado` e um provedor
-   explícito, `processarLote` não toca em nenhuma linha. Não há provedor real
-   nem executor agendado neste lote.
+   explícito, `processarLote` não toca em nenhuma linha. O provedor real e o
+   comando da fila vieram na etapa 1 do envio oficial, também desligados por
+   padrão; nenhum agendador chama o comando.
 
 **Painel aberto × aplicativo fechado:** aviso no painel (Lote C) só aparece
 para quem abrir a tela; **com o aplicativo fechado**, só o WhatsApp (ou, no
@@ -288,9 +292,15 @@ responsável.
   `notification-scheduler.ts` (grava na transação da reserva),
   `notification-jobs.repository.ts` (SQL), `notification-dispatcher.ts`
   (executor), `notification-messages.ts` (textos) e `whatsapp-provider.ts`
-  (contrato + provedor SIMULADO para testes), em `backend/src/notifications/`.
+  (contrato), em `backend/src/notifications/`; o provedor SIMULADO dos testes
+  fica em `notifications/testing/`, fora do build.
   Provado em `notification-policy.spec.ts` e
   `backend/test/notifications-postgres.db-e2e-spec.ts`.
+- **Etapa 1 do envio oficial:** provedor da Cloud API
+  (`whatsapp-meta-provider.ts`), configuração validada (`whatsapp-config.ts`)
+  e comando avulso (`executar-fila.ts`), desligados por padrão; o provedor
+  simulado passou para `notifications/testing/`, fora do build. Detalhes e
+  pendências em [whatsapp-oficial-etapa-1.md](whatsapp-oficial-etapa-1.md).
 - **Ainda exige configuração externa para mensagem real:** conta WhatsApp
   Business verificada, número remetente, templates aprovados, credenciais,
   implementação de `ProvedorWhatsapp` para a Cloud API, webhook de entrega e

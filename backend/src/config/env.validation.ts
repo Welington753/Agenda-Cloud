@@ -38,7 +38,9 @@ export function keepsTlsVerification(value: string): boolean {
   return true;
 }
 
-const postgresUrl = z
+/** URL do PostgreSQL que mantém a verificação TLS. Também usada pelo comando
+ * avulso da fila de notificações (notifications/whatsapp-config.ts). */
+export const postgresUrl = z
   .string()
   .min(1)
   .refine((value) => POSTGRES_URL_PATTERN.test(value))

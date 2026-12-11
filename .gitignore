@@ -50,3 +50,4 @@ backend/node_modules
 backend/dist
 backend/dist-scripts
 backend/dist-migrations
+backend/dist-fila-e2e
