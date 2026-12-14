@@ -513,14 +513,28 @@ condições dele:
 - **GET e POST da ficha** devolvem `envioAutomaticoAtivo: false` (sempre, nesta
   etapa). A tela usa isso para não prometer envio.
 
+**PRs abertos (14/12/2026), sem merge:**
+- **#203 (API)**, `feat/whatsapp-consentimento-api`. O primeiro CI achou um problema: a auditoria usava o relógio do serviço (2027 nos testes) e passava à frente no histórico do portal. Corrigido em `da478fa`: a auditoria usa a hora real e o evento continua com o relógio do serviço.
+- **#204 (web)**, `feat/whatsapp-consentimento-web`, empilhado no #203:
+  - cartão na ficha e caixa opcional no público;
+  - testes unitários e as suítes `clients-flow` e `agendamento-publico-flow`, que passaram localmente;
+  - CI disparado por `workflow_dispatch`.
+
+**Demonstração local:** `C:\Users\User\AgendaCloud-operacoes\teste-whatsapp-consentimento`.
+- PostgreSQL próprio na porta 55460, migration 42.
+- Web em http://127.0.0.6:3700, API na 3701.
+- Dados fictícios de `semear.mjs`; roteiro no `LEIA-ME.txt`.
+- Envio desligado.
+
 **Próximo passo:**
-1. CI do PR 1;
-2. PR 2 (web), empilhado no PR 1;
-3. demonstração local;
-4. validação visual do usuário (sem merge antes);
-5. diagnóstico separado das alternativas gratuitas, sem implementação.
+1. Validação visual do usuário na demonstração.
+2. Com o OK e o CI verde no head final: merge do #203. Depois, o #204 passa a apontar para a integração e é mesclado.
+3. Publicação só por pedido explícito, nesta ordem: migration 42 pelo runbook, API, web.
+4. Diagnóstico das alternativas gratuitas: entregue na conversa de 14/12/2026, sem implementação.
 
 Fora desta etapa, para a do webhook: "SAIR" global, palavra de retorno,
 `whatsapp_platform_blocks` e o texto D8. O envio continua desligado.
 
-**Só neste computador:** nada.
+**Só neste computador:**
+- a demonstração (pasta acima), com contas e senhas fictícias em `contas-teste.txt`;
+- a worktree `C:/wt/whatsapp-consentimento`.
