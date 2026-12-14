@@ -25,6 +25,7 @@ const VISTA = {
   totalNoHistorico: 0,
   updatedAt: '2026-12-14T12:00:00.000Z',
   envioAutomaticoAtivo: false,
+  fusoHorario: 'America/Sao_Paulo',
 };
 
 const ROTA = '/tenants/tenant_1/consumers/consumer_1/whatsapp-consent';

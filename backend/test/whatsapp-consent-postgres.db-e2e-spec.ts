@@ -336,6 +336,9 @@ describe.skipIf(!DIRECT_URL)('consentimento do WhatsApp contra PostgreSQL descar
       cadastrosComOMesmoNumero: 1,
       envioAutomaticoAtivo: false,
     });
+    // Fuso do próprio estabelecimento, para a tela mostrar data e hora nele.
+    const [{ timezone }] = (await ds.query(`SELECT timezone FROM tenants WHERE id = $1`, [c.tenantId])) as { timezone: string }[];
+    expect((await consent.get(c.ownerUserId, c.tenantId, cadastro.id)).fusoHorario).toBe(timezone);
 
     const aceite = await registrar(c, cadastro.id, { tipo: 'OPT_IN', canal: 'TELEFONE' });
     expect(aceite).toMatchObject({ situacao: 'AUTORIZADO', gravado: true, atual: { tipo: 'OPT_IN', origem: 'ESTABELECIMENTO_TELEFONE' } });
