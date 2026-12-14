@@ -10,7 +10,11 @@
 // navegação em computador e celular, a lista agrupada por telefone, "Cadastrar
 // outra pessoa" no mesmo WhatsApp, a ficha com o aviso de histórico
 // compartilhado, a edição do WhatsApp, a unificação (prévia, Cancelar,
-// prévia desatualizada e confirmação) e o gerente sem "Unificar".
+// prévia desatualizada e confirmação) e o gerente sem "Unificar". Na ficha, a
+// preferência de mensagens do WhatsApp: autorizar com canal e declaração,
+// pedir para parar, nova autorização depois da retirada, histórico, número
+// compartilhado, aviso de envio desligado (sem promessa de envio), número
+// novo depois da edição, celular e quem só consulta clientes (só "parar").
 //
 // Prova pela API (botão escondido não é controle de acesso): o dono de outro
 // estabelecimento não lê nem grava clientes deste.
@@ -19,7 +23,7 @@
 // o ROMPIMENTO de conexão (`route.abort`) é simulado, porque não há outro
 // jeito de perder uma resposta de propósito.
 //
-// Orçamento de POST /invites/accept (fixture de contas): 6 de 10 (rate limit real por IP). Roda em
+// Orçamento de POST /invites/accept (fixture de contas): 7 de 10 (rate limit real por IP). Roda em
 // invocação própria do Playwright (`npm run test:browser:clients`).
 import { criarContaDeTeste as contaPorConvite } from "./support/contas-de-teste";
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
@@ -820,5 +824,126 @@ test.describe("clientes do estabelecimento", () => {
     await expect(page.getByTestId("outros-cadastros")).toBeVisible();
     await expect(page.getByTestId("ficha-editar")).toBeVisible();
     await expect(page.getByTestId("unificar-com")).toHaveCount(0);
+  });
+
+  test("preferência de mensagens do WhatsApp na ficha", async ({ page, request }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(COMPUTADOR);
+    const w = await cadastrar(request, "Whats");
+    const sufixo = Date.now().toString().slice(-4);
+    const post = (corpo: Record<string, unknown>) => chamar<{ consumer: { id: string } }>(request, "POST", `/tenants/${w.tenantId}/consumers`, corpo);
+    const telefone = `(11) 97${sufixo.slice(0, 3)}-1212`;
+    const lia = await post({ name: `Lia ${sufixo}`, whatsapp: telefone });
+    expect(lia.status).toBe(201);
+    const chave = `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+    const teo = await post({ name: `Téo ${sufixo}`, whatsapp: telefone, requestKey: chave, outraPessoa: true });
+    expect(teo.status).toBe(201);
+
+    // Sessão da própria API do cadastro: o limite real de logins por IP já
+    // foi gasto pelos testes anteriores desta invocação.
+    await page.context().addCookies((await request.storageState()).cookies);
+    await page.goto(`/conta/clientes/${lia.corpo.consumer.id}`);
+    const cartao = page.getByTestId("ficha-whatsapp");
+    await expect(cartao.getByTestId("whatsapp-situacao")).toHaveText("Sem autorização");
+    await expect(cartao.getByTestId("whatsapp-envio-desligado")).toContainText("ainda não está ativo");
+    await expect(cartao.getByTestId("whatsapp-compartilhado")).toHaveText("Vale para os 2 cadastros com este número.");
+    await expect(cartao.getByTestId("whatsapp-historico")).toHaveCount(0);
+
+    // ------------------------------------------------ autorizar: canal e declaração obrigatórios
+    await cartao.getByTestId("whatsapp-registrar-aceite").click();
+    const confirmar = page.getByTestId("whatsapp-confirmar");
+    await expect(page.getByTestId("whatsapp-passo-aceite")).toBeVisible();
+    await expect(confirmar).toBeDisabled();
+    await page.getByTestId("whatsapp-canal-TELEFONE").click();
+    await expect(page.getByTestId("whatsapp-canal-TELEFONE")).toHaveAttribute("aria-checked", "true");
+    await expect(confirmar).toBeDisabled();
+    await page.getByTestId("whatsapp-declaracao").check();
+    await expect(page.getByTestId("whatsapp-passo-aceite")).toContainText("aceitou, por telefone, receber");
+    await confirmar.click();
+    await expect(cartao.getByTestId("whatsapp-aviso")).toHaveText("Autorização registrada.");
+    await expect(cartao.getByTestId("whatsapp-situacao")).toHaveText("Autorizado");
+    await expect(cartao.getByTestId("whatsapp-frase")).toContainText("(por telefone, registrado por");
+
+    // ------------------------------------------------ pedido para parar
+    await cartao.getByTestId("whatsapp-registrar-retirada").click();
+    await expect(page.getByTestId("whatsapp-passo-retirada")).toContainText("não receber mais mensagens automáticas");
+    await expect(confirmar).toBeDisabled();
+    await page.getByTestId("whatsapp-declaracao").check();
+    await confirmar.click();
+    await expect(cartao.getByTestId("whatsapp-situacao")).toHaveText("Pediu para parar");
+    await expect(cartao.getByTestId("whatsapp-registrar-retirada")).toHaveCount(0);
+
+    // ------------------------------------------------ nova autorização depois da retirada
+    await expect(cartao.getByTestId("whatsapp-registrar-aceite")).toHaveText("Registrar nova autorização");
+    await cartao.getByTestId("whatsapp-registrar-aceite").click();
+    await expect(page.getByTestId("whatsapp-retirada-anterior")).toContainText("O cliente pediu para parar em");
+    await page.getByTestId("whatsapp-canal-MENSAGEM").click();
+    await page.getByTestId("whatsapp-declaracao").check();
+    await expect(page.getByTestId("whatsapp-passo-retomada")).toContainText("depois disso, ele pediu por mensagem");
+    await confirmar.click();
+    await expect(cartao.getByTestId("whatsapp-situacao")).toHaveText("Autorizado");
+    await expect(cartao.getByTestId("whatsapp-frase")).toContainText("nova autorização, por mensagem");
+
+    // ------------------------------------------------ histórico e nenhuma promessa de envio
+    await cartao.getByTestId("whatsapp-historico").locator("summary").click();
+    await expect(cartao.getByTestId("whatsapp-evento")).toHaveCount(3);
+    await expect(cartao.getByTestId("whatsapp-evento").first()).toContainText("Autorizou");
+    await expect(cartao).not.toContainText(/foi enviad|será enviad|vai receber|vai chegar/);
+    await page.screenshot({ path: test.info().outputPath("ficha-whatsapp-computador.png"), fullPage: true });
+
+    // A outra pessoa do mesmo número vê a mesma preferência.
+    await page.goto(`/conta/clientes/${teo.corpo.consumer.id}`);
+    await expect(cartao.getByTestId("whatsapp-situacao")).toHaveText("Autorizado");
+    await page.goto(`/conta/clientes/${lia.corpo.consumer.id}`);
+    await expect(cartao.getByTestId("whatsapp-situacao")).toHaveText("Autorizado");
+
+    // ------------------------------------------------ celular: cartão e passo cabem na tela
+    for (const viewport of [CELULAR, CELULAR_ESTREITO]) {
+      await page.setViewportSize(viewport);
+      await expect(cartao.getByTestId("whatsapp-situacao")).toBeVisible();
+      await semRolagemHorizontal(page);
+      await page.screenshot({ path: test.info().outputPath(`ficha-whatsapp-${viewport.width}.png`), fullPage: true });
+    }
+    await cartao.getByTestId("whatsapp-registrar-retirada").click();
+    await expect(page.getByTestId("whatsapp-passo-retirada")).toBeVisible();
+    await semRolagemHorizontal(page);
+    await page.screenshot({ path: test.info().outputPath("ficha-whatsapp-passo-celular.png") });
+    await page.getByRole("button", { name: "Cancelar" }).click();
+    await expect(page.getByTestId("whatsapp-passo-retirada")).toHaveCount(0);
+    await expect(cartao.getByTestId("whatsapp-situacao")).toHaveText("Autorizado");
+    await page.setViewportSize(COMPUTADOR);
+
+    // ------------------------------------------------ número novo depois da edição
+    await page.getByTestId("ficha-editar").click();
+    await page.getByLabel("WhatsApp").fill(`(11) 96${sufixo.slice(0, 3)}-3434`);
+    await page.getByRole("button", { name: "Salvar" }).click();
+    await expect(page.getByTestId("ficha-aviso")).toContainText("Cadastro atualizado");
+    await expect(cartao.getByTestId("whatsapp-situacao")).toHaveText("Sem autorização");
+    await expect(cartao.getByTestId("whatsapp-numero-novo")).toContainText("Número novo sem autorização");
+    await expect(cartao.getByTestId("whatsapp-compartilhado")).toHaveCount(0);
+
+    // ------------------------------------------------ só consulta clientes: só "parar" (o dono com a gestão negada)
+    await noBancoDescartavel(
+      `INSERT INTO membership_permission_overrides (id, tenant_id, membership_id, permission, mode)
+       SELECT $1, $2::varchar, m.id, 'CONSUMIDORES_GERENCIAR'::permission, 'DENIED' FROM memberships m WHERE m.tenant_id = $2::varchar AND m.user_id = $3`,
+      [`e2ew${Date.now().toString(36)}`.slice(0, 30), w.tenantId, w.userId],
+    );
+    await page.reload();
+    await expect(cartao.getByTestId("whatsapp-situacao")).toHaveText("Sem autorização");
+    await expect(cartao.getByTestId("whatsapp-registrar-aceite")).toHaveCount(0);
+    await cartao.getByTestId("whatsapp-registrar-retirada").click();
+    await page.getByTestId("whatsapp-declaracao").check();
+    await confirmar.click();
+    await expect(cartao.getByTestId("whatsapp-situacao")).toHaveText("Pediu para parar");
+    await expect(cartao.getByTestId("whatsapp-registrar-aceite")).toHaveCount(0);
+    // A API recusa o aceite mesmo sem o botão.
+    const versao = await chamar<{ updatedAt: string }>(request, "GET", `/tenants/${w.tenantId}/consumers/${lia.corpo.consumer.id}/whatsapp-consent`);
+    const recusa = await chamar(request, "POST", `/tenants/${w.tenantId}/consumers/${lia.corpo.consumer.id}/whatsapp-consent`, {
+      tipo: "OPT_IN",
+      canal: "PRESENCIAL",
+      declaracao: true,
+      expectedUpdatedAt: versao.corpo.updatedAt,
+    });
+    expect(recusa.status).toBe(403);
   });
 });

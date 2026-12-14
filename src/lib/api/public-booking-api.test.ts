@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { consultarHorariosPublicos, enviarPedidoPublico, obterPaginaPublica } from "./public-booking-api";
+import { consultarHorariosPublicos, corpoDoPedidoPublico, enviarPedidoPublico, obterPaginaPublica } from "./public-booking-api";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -57,5 +57,22 @@ describe("envio do pedido", () => {
     const fetchMock = responder(502, ...BORDA);
     expect(await enviarPedidoPublico("studio", PEDIDO)).toEqual({ ok: false, falha: { tipo: "incerto" } });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("autorização do WhatsApp no pedido", () => {
+  it("o campo só vai no corpo quando a caixa foi marcada", async () => {
+    expect(corpoDoPedidoPublico({ ...PEDIDO, aceitaWhatsapp: false })).toEqual(PEDIDO);
+    expect(corpoDoPedidoPublico(PEDIDO)).toEqual(PEDIDO);
+    expect(corpoDoPedidoPublico({ ...PEDIDO, aceitaWhatsapp: true })).toEqual({ ...PEDIDO, aceitaWhatsapp: true });
+
+    const corpoEnviado = (m: ReturnType<typeof responder>) =>
+      JSON.parse((m.mock.calls[0] as [string, RequestInit])[1].body as string) as Record<string, unknown>;
+    const semAceite = responder(502, ...BORDA);
+    await enviarPedidoPublico("studio", { ...PEDIDO, aceitaWhatsapp: false });
+    expect(corpoEnviado(semAceite)).not.toHaveProperty("aceitaWhatsapp");
+    const comAceite = responder(502, ...BORDA);
+    await enviarPedidoPublico("studio", { ...PEDIDO, aceitaWhatsapp: true });
+    expect(corpoEnviado(comAceite).aceitaWhatsapp).toBe(true);
   });
 });

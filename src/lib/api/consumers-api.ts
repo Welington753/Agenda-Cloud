@@ -20,6 +20,7 @@ import {
   ehItemDoHistorico,
   ehPrevia,
   ehResultadoDaUnificacao,
+  ehRetirada,
   inteiro,
   objeto,
   texto,
@@ -29,6 +30,7 @@ import {
   type GrupoDeClientes,
   type ItemDoHistorico,
   type PreviaDaUnificacao,
+  type RetiradaDoWhatsapp,
 } from "./consumers-formatos";
 
 export type {
@@ -75,6 +77,9 @@ export type FalhaClientesReal =
   | { tipo: "cliente_alterado"; mensagem: string | null }
   /** 409: o conteúdo mudou desde a prévia; nada foi transferido. */
   | { tipo: "previa_desatualizada"; mensagem: string | null; previa: PreviaDaUnificacao | null }
+  /** 409 `RETIRADA_ANTERIOR` (a tela abre a nova autorização) e `RETIRADA_ALTERADA` (a retirada mostrada mudou). */
+  | { tipo: "retirada_anterior" | "retirada_alterada"; mensagem: string | null; retirada: RetiradaDoWhatsapp | null }
+  | { tipo: "sem_telefone"; mensagem: string | null } // 409 `CLIENTE_SEM_TELEFONE`
   /** Outro 409 com explicação do servidor (ex.: par não sugerido). */
   | { tipo: "conflito"; mensagem: string | null }
   | { tipo: "falha_comunicacao" }
@@ -91,7 +96,7 @@ function codigoDe(data: unknown): string | null {
 
 function conflitoPorCodigo(data: unknown): FalhaClientesReal {
   const mensagem = mensagemDoBackend(data);
-  const corpo = (data ?? {}) as { consumers?: unknown; principalId?: unknown; previa?: unknown };
+  const corpo = (data ?? {}) as { consumers?: unknown; principalId?: unknown; previa?: unknown; retirada?: unknown };
   switch (codigoDe(data)) {
     case null:
     case "TELEFONE_EM_USO":
@@ -110,6 +115,12 @@ function conflitoPorCodigo(data: unknown): FalhaClientesReal {
       return { tipo: "cliente_alterado", mensagem };
     case "PREVIA_DESATUALIZADA":
       return { tipo: "previa_desatualizada", mensagem, previa: ehPrevia(corpo.previa) ? corpo.previa : null };
+    case "RETIRADA_ANTERIOR":
+      return { tipo: "retirada_anterior", mensagem, retirada: ehRetirada(corpo.retirada) ? corpo.retirada : null };
+    case "RETIRADA_ALTERADA":
+      return { tipo: "retirada_alterada", mensagem, retirada: ehRetirada(corpo.retirada) ? corpo.retirada : null };
+    case "CLIENTE_SEM_TELEFONE":
+      return { tipo: "sem_telefone", mensagem };
     default:
       return { tipo: "conflito", mensagem };
   }
@@ -215,8 +226,8 @@ export async function listarPaginaDeClientes(
   return { ok: true, dados: { clientes: corpo.consumers, proximoCursor: corpo.nextCursor, total: corpo.total } };
 }
 
-/** Resultado de uma chamada: a forma validada, ou a falha classificada. */
-async function chamar<T>(
+/** Resultado de uma chamada (também as de consumers-whatsapp-api.ts): a forma validada, ou a falha classificada. */
+export async function chamar<T>(
   caminho: string,
   init: Parameters<typeof apiRequest>[1],
   valida: (corpo: unknown) => corpo is T,
@@ -265,7 +276,7 @@ export async function listarGruposDeClientes(
 
 // ---------------------------------------------------------------- ficha e histórico
 
-const caminhoDoCliente = (tenantId: string, id: string) => `${caminhoClientes(tenantId)}/${encodeURIComponent(id)}`;
+export const caminhoDoCliente = (tenantId: string, id: string) => `${caminhoClientes(tenantId)}/${encodeURIComponent(id)}`;
 
 export function lerFichaDoCliente(tenantId: string, id: string, signal?: AbortSignal) {
   return chamar(caminhoDoCliente(tenantId, id), { method: "GET", signal }, ehFicha);

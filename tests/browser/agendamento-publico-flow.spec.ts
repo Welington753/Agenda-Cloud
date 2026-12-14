@@ -11,7 +11,9 @@
 // menu e aviso na Visão geral), continua lá depois de recarregar, e só sai
 // ao confirmar ou recusar; tela desatualizada é recusada; horário tomado por
 // outro cliente, resposta perdida e falha de comunicação têm mensagens
-// honestas; "Combinar outro horário" não grava nada.
+// honestas; "Combinar outro horário" não grava nada. A caixa de autorização
+// do WhatsApp começa desmarcada, não promete envio, aparece na revisão só
+// quando marcada e registra a autorização do número só quando marcada.
 //
 // Nenhum WhatsApp real: wa.me é respondido dentro do navegador do teste.
 //
@@ -274,10 +276,16 @@ test("agendamento público: página ativada, pedido pendente, painel do dono, co
   await expect(p.getByTestId("resumo-nome")).toHaveText("Joana Cliente");
   await expect(p.getByTestId("resumo-whatsapp")).toHaveText("(11) 98888-0001");
   await expect(p.getByTestId("enviar-pedido")).toHaveText("Solicitar agendamento");
+  // Caixa do WhatsApp desmarcada: nada sobre ela na revisão.
+  await expect(p.getByTestId("resumo-aceite-whatsapp")).toHaveCount(0);
 
   // Voltar mantém os dados e o horário; trocar o serviço derruba o horário.
   await voltar(p, "Seus dados");
   await expect(p.getByLabel("Nome")).toHaveValue("Joana Cliente");
+  await expect(p.getByTestId("aceite-whatsapp-caixa")).not.toBeChecked();
+  await expect(p.getByTestId("aceite-whatsapp")).toContainText(`agendamentos no ${estabelecimento}`);
+  await expect(p.getByTestId("aceite-whatsapp-nota")).toContainText("ainda não estão ativas");
+  await expect(p.getByTestId("aceite-whatsapp")).not.toContainText(/número do TimVix|será enviad|vai receber/);
   await voltar(p, "Escolha o dia e o horário");
   await expect(horarioPublico(p, "09:00")).toHaveAttribute("aria-pressed", "true");
   // Profissional único não é pulado na volta: aparece, ainda escolhido.
@@ -302,7 +310,12 @@ test("agendamento público: página ativada, pedido pendente, painel do dono, co
   await voltar(p, "Escolha o profissional");
   await voltar(p, "Escolha o serviço");
   await escolherHorario(p, "Sessão de fisioterapia", null, "09:00");
+  // Joana autoriza a confirmação e os lembretes pelo WhatsApp.
+  await p.getByTestId("aceite-whatsapp-caixa").check();
+  await semRolagemHorizontal(p);
+  await p.screenshot({ path: test.info().outputPath("publico-aceite-whatsapp-celular.png"), fullPage: true });
   await p.getByTestId("revisar-pedido").click();
+  await expect(p.getByTestId("resumo-aceite-whatsapp")).toContainText("Autorizados");
   await semRolagemHorizontal(p);
   await p.screenshot({ path: test.info().outputPath("publico-formulario-celular.png"), fullPage: true });
   // Clique duplo: um pedido só.
@@ -414,6 +427,16 @@ test("agendamento público: página ativada, pedido pendente, painel do dono, co
   await expect(outro.pagina.getByTestId("recibo-titulo")).toHaveText("Solicitação enviada — aguardando confirmação");
   await expect(outro.pagina.getByTestId("recibo-repetido")).toContainText("já tinha sido recebido");
   await expect(outro.pagina.getByTestId("recibo-status")).toHaveText("Aguardando confirmação do estabelecimento");
+
+  // ------------------------------------------- autorização do WhatsApp gravada só com a caixa marcada
+  for (const [nome, situacao] of [["Joana Cliente", "AUTORIZADO"], ["Bruno Atrasado", "SEM_REGISTRO"]] as const) {
+    const achados = await api<{ consumers: { id: string; name: string }[] }>(page, `${base}/consumers?q=${encodeURIComponent(nome)}`);
+    const cliente = achados.corpo.consumers.find((c) => c.name === nome);
+    expect(cliente, nome).toBeTruthy();
+    const preferencia = await api<{ situacao: string; atual: { origem: string } | null }>(page, `${base}/consumers/${cliente!.id}/whatsapp-consent`);
+    expect([nome, preferencia.status, preferencia.corpo.situacao]).toEqual([nome, 200, situacao]);
+    if (situacao === "AUTORIZADO") expect(preferencia.corpo.atual?.origem).toBe("AGENDAMENTO_PUBLICO");
+  }
 
   // ------------------------------------------- falha de comunicação na leitura
   // A leitura de horários se repete sozinha enquanto a API não responde

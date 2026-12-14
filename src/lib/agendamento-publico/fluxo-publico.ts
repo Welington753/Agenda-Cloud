@@ -29,6 +29,14 @@ export const ETAPA_HORARIO: Etapa = 2;
 export const ETAPA_DADOS: Etapa = 3;
 export const ETAPA_REVISAR: Etapa = 4;
 
+export const TITULO_DA_ETAPA: Record<Etapa, string> = {
+  0: "Escolha o serviço",
+  1: "Escolha o profissional",
+  2: "Escolha o dia e o horário",
+  3: "Seus dados",
+  4: "Revise e envie",
+};
+
 export interface HorarioEscolhido {
   startAt: string;
   localStart: string;
@@ -42,6 +50,8 @@ export interface Escolhas {
   slot: HorarioEscolhido | null;
   nome: string;
   whatsapp: string;
+  /** Caixa opcional de "Seus dados": começa desmarcada e só a pessoa marca. */
+  aceitaWhatsapp: boolean;
 }
 
 export const ESCOLHAS_VAZIAS: Escolhas = {
@@ -51,7 +61,19 @@ export const ESCOLHAS_VAZIAS: Escolhas = {
   slot: null,
   nome: "",
   whatsapp: "",
+  aceitaWhatsapp: false,
 };
+
+/** Texto da caixa de autorização (T1 do plano da etapa 2 do WhatsApp). */
+export function textoDoAceitePublico(estabelecimento: string): string {
+  return `Quero receber pelo WhatsApp a confirmação e os lembretes dos meus agendamentos no ${estabelecimento}. Não é publicidade, e posso pedir para parar quando quiser.`;
+}
+
+/** Nota da caixa. Enquanto o envio automático estiver desligado, não promete
+ * mensagem nenhuma: só diz que a escolha fica registrada. */
+export function notaDoAceitePublico(estabelecimento: string): string {
+  return `Por enquanto, as mensagens automáticas ainda não estão ativas. Sua escolha fica registrada para quando forem ativadas pelo ${estabelecimento}. Marcar esta opção não confirma o horário: o estabelecimento ainda vai responder ao seu pedido.`;
+}
 
 /** Profissionais que fazem TODOS os serviços escolhidos. */
 export function profissionaisDoServico(pagina: PaginaPublica, servicos: readonly string[] | string | null) {

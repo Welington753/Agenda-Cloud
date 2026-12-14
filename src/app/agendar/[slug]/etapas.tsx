@@ -16,6 +16,7 @@ import type { Escolhas, HorarioEscolhido } from "@/lib/agendamento-publico/fluxo
 import { Botao } from "@/components/ui/button";
 import { Cartao, CartaoCorpo } from "@/components/ui/card";
 import { CartaoServico, Dias, Horarios, ResumoDaCombinacao, type EstadoHorarios } from "./escolhas";
+import { AceiteWhatsapp } from "./aceite-whatsapp";
 import { Resumo } from "./recibo";
 
 const CLASSE_CAMPO =
@@ -166,16 +167,22 @@ export function EtapaHorario({
 export function EtapaDados({
   nome,
   whatsapp,
+  aceitaWhatsapp,
+  estabelecimento,
   mostrarErros,
   aoMudarNome,
   aoMudarWhatsapp,
+  aoMudarAceite,
   aoRevisar,
 }: {
   nome: string;
   whatsapp: string;
+  aceitaWhatsapp: boolean;
+  estabelecimento: string;
   mostrarErros: boolean;
   aoMudarNome: (v: string) => void;
   aoMudarWhatsapp: (v: string) => void;
+  aoMudarAceite: (v: boolean) => void;
   aoRevisar: () => void;
 }) {
   const idWhatsapp = useId();
@@ -233,6 +240,7 @@ export function EtapaDados({
           </span>
         )}
       </label>
+      <AceiteWhatsapp marcado={aceitaWhatsapp} estabelecimento={estabelecimento} aoMudar={aoMudarAceite} />
       <Botao type="button" tamanho="lg" className="w-full sm:w-auto" onClick={aoRevisar} data-testid="revisar-pedido">
         Revisar solicitação <ChevronRight size={18} aria-hidden="true" />
       </Botao>
@@ -250,6 +258,7 @@ export function EtapaRevisar({
   fuso,
   nome,
   whatsapp,
+  aceitaWhatsapp,
   falhaDoEnvio,
   incerto,
   enviando,
@@ -265,6 +274,7 @@ export function EtapaRevisar({
   fuso: string;
   nome: string;
   whatsapp: string;
+  aceitaWhatsapp: boolean;
   falhaDoEnvio: ReactNode;
   incerto: boolean;
   enviando: boolean;
@@ -294,6 +304,9 @@ export function EtapaRevisar({
               { rotulo: varios ? "Total" : "Preço", valor: resumo.preco, testId: "resumo-preco" },
               { rotulo: "Nome", valor: nome.trim(), testId: "resumo-nome" },
               { rotulo: "WhatsApp", valor: whatsapp.trim(), testId: "resumo-whatsapp" },
+              ...(aceitaWhatsapp
+                ? [{ rotulo: "Confirmação e lembretes pelo WhatsApp", valor: "Autorizados", testId: "resumo-aceite-whatsapp" }]
+                : []),
             ]}
           />
         </CartaoCorpo>

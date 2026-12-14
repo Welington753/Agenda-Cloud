@@ -15,6 +15,8 @@ import {
   escolherServico,
   etapaAnterior,
   etapaMaxima,
+  notaDoAceitePublico,
+  textoDoAceitePublico,
   type Escolhas,
 } from "./fluxo-publico";
 
@@ -31,7 +33,7 @@ const PAGINA: PaginaPublica = {
 const NOVE = { startAt: "2027-03-07T12:00:00.000Z", localStart: "09:00" };
 
 function completo(): Escolhas {
-  return { serviceIds: ["corte"], professionalId: "bia", date: "2027-03-07", slot: NOVE, nome: "Joana", whatsapp: "(11) 98888-0001" };
+  return { serviceIds: ["corte"], professionalId: "bia", date: "2027-03-07", slot: NOVE, nome: "Joana", whatsapp: "(11) 98888-0001", aceitaWhatsapp: false };
 }
 
 describe("percurso do agendamento público", () => {
@@ -135,5 +137,19 @@ describe("vários serviços no pedido público", () => {
     expect([resumo.rotulo, resumo.minutos]).toEqual(["Corte + Barba", 60]);
     expect(resumo.preco).toContain("67,50");
     expect(resumoPublico([corte, { ...barba, priceVisible: false }]).preco).toBe("Sob consulta");
+  });
+});
+
+describe("autorização do WhatsApp no agendamento público (T1)", () => {
+  it("a caixa começa desmarcada", () => {
+    expect(ESCOLHAS_VAZIAS.aceitaWhatsapp).toBe(false);
+  });
+
+  it("texto cita o estabelecimento; a nota não promete envio enquanto ele estiver desligado", () => {
+    expect(textoDoAceitePublico("Estúdio")).toContain("agendamentos no Estúdio");
+    const nota = notaDoAceitePublico("Estúdio");
+    expect(nota).toContain("ainda não estão ativas");
+    expect(nota).toContain("não confirma o horário");
+    expect(nota).not.toMatch(/número do TimVix|será enviad|vai receber|receberá/i);
   });
 });
