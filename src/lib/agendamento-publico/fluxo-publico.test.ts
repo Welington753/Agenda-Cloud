@@ -15,6 +15,10 @@ import {
   escolherServico,
   etapaAnterior,
   etapaMaxima,
+  AVISO_DO_ACEITE_PUBLICO,
+  TEXTO_DA_REVISAO_DO_ACEITE,
+  TEXTO_DO_ACEITE_PUBLICO,
+  complementoDoAceitePublico,
   type Escolhas,
 } from "./fluxo-publico";
 
@@ -31,7 +35,7 @@ const PAGINA: PaginaPublica = {
 const NOVE = { startAt: "2027-03-07T12:00:00.000Z", localStart: "09:00" };
 
 function completo(): Escolhas {
-  return { serviceIds: ["corte"], professionalId: "bia", date: "2027-03-07", slot: NOVE, nome: "Joana", whatsapp: "(11) 98888-0001" };
+  return { serviceIds: ["corte"], professionalId: "bia", date: "2027-03-07", slot: NOVE, nome: "Joana", whatsapp: "(11) 98888-0001", aceitaWhatsapp: false };
 }
 
 describe("percurso do agendamento público", () => {
@@ -135,5 +139,29 @@ describe("vários serviços no pedido público", () => {
     expect([resumo.rotulo, resumo.minutos]).toEqual(["Corte + Barba", 60]);
     expect(resumo.preco).toContain("67,50");
     expect(resumoPublico([corte, { ...barba, priceVisible: false }]).preco).toBe("Sob consulta");
+  });
+});
+
+describe("autorização do WhatsApp no agendamento público (T1)", () => {
+  it("a caixa começa desmarcada", () => {
+    expect(ESCOLHAS_VAZIAS.aceitaWhatsapp).toBe(false);
+  });
+
+  it("textos aprovados; o estabelecimento entra só depois de \"com\", sem depender do gênero", () => {
+    expect(TEXTO_DO_ACEITE_PUBLICO).toBe("Quero receber confirmações e lembretes pelo WhatsApp.");
+    expect(complementoDoAceitePublico("Barbearia Silva")).toBe(
+      "Mensagens sobre meus agendamentos com Barbearia Silva, sem publicidade. Posso cancelar a autorização quando quiser.",
+    );
+    expect(complementoDoAceitePublico("Barbearia Silva")).not.toMatch(/\b(no|na|do|da|pelo|pela) Barbearia/);
+  });
+
+  it("a revisão diz o desejo da pessoa, nunca que uma autorização foi reativada", () => {
+    expect(TEXTO_DA_REVISAO_DO_ACEITE).toBe("Desejo receber confirmações e lembretes pelo WhatsApp");
+    expect(TEXTO_DA_REVISAO_DO_ACEITE).not.toMatch(/autoriza|reativ/i);
+  });
+
+  it("o aviso temporário não promete envio e diz que não confirma o agendamento", () => {
+    expect(AVISO_DO_ACEITE_PUBLICO).toBe("O envio automático ainda não está disponível. Esta opção não confirma o agendamento.");
+    expect(AVISO_DO_ACEITE_PUBLICO).not.toMatch(/número do TimVix|será enviad|vai receber|receberá/i);
   });
 });

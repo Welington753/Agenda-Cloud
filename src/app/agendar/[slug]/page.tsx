@@ -53,6 +53,7 @@ import {
   etapaAnterior,
   etapaMaxima,
   profissionaisDoServico,
+  TITULO_DA_ETAPA,
   type Escolhas,
   type Etapa,
 } from "@/lib/agendamento-publico/fluxo-publico";
@@ -132,7 +133,7 @@ function Agendamento({ slug, pagina }: { slug: string; pagina: PaginaPublica }) 
   const tituloRef = useRef<HTMLHeadingElement>(null);
   const primeiraEtapa = useRef(true);
 
-  const { serviceIds, professionalId, date, slot, nome, whatsapp } = escolhas;
+  const { serviceIds, professionalId, date, slot, nome, whatsapp, aceitaWhatsapp } = escolhas;
   const dias = useMemo(() => diasOferecidos(establishment.timezone, new Date()), [establishment.timezone]);
   const fuso = useMemo(() => nomeDoFuso(establishment.timezone, new Date()), [establishment.timezone]);
   const opcoesProfissional = useMemo(() => profissionaisDoServico(pagina, serviceIds), [pagina, serviceIds]);
@@ -146,7 +147,7 @@ function Agendamento({ slug, pagina }: { slug: string; pagina: PaginaPublica }) 
   // Qualquer mudança no que será pedido → pedido novo → chave nova.
   useEffect(() => {
     setChave(gerarChaveDeEnvio());
-  }, [listaDeServicos, professionalId, slot, nome, whatsapp]);
+  }, [listaDeServicos, professionalId, slot, nome, whatsapp, aceitaWhatsapp]);
 
   const horarios = useHorariosPublicos(slug, { serviceIds, professionalId, date }, versaoHorarios);
 
@@ -204,6 +205,7 @@ function Agendamento({ slug, pagina }: { slug: string; pagina: PaginaPublica }) 
       name: nome.trim(),
       whatsapp: whatsapp.trim(),
       idempotencyKey: chave,
+      aceitaWhatsapp,
     });
     emVoo.current = false;
     if (r.ok) {
@@ -309,9 +311,12 @@ function Agendamento({ slug, pagina }: { slug: string; pagina: PaginaPublica }) 
           <EtapaDados
             nome={nome}
             whatsapp={whatsapp}
+            aceitaWhatsapp={aceitaWhatsapp}
+            estabelecimento={establishment.name}
             mostrarErros={tentouContinuar}
             aoMudarNome={(v) => alterar({ ...escolhas, nome: v })}
             aoMudarWhatsapp={(v) => alterar({ ...escolhas, whatsapp: v })}
+            aoMudarAceite={(v) => alterar({ ...escolhas, aceitaWhatsapp: v })}
             aoRevisar={revisar}
           />
         )}
@@ -327,6 +332,7 @@ function Agendamento({ slug, pagina }: { slug: string; pagina: PaginaPublica }) 
             fuso={fuso}
             nome={nome}
             whatsapp={whatsapp}
+            aceitaWhatsapp={aceitaWhatsapp}
             falhaDoEnvio={envio.status === "falha" ? <FalhaDoEnvio falha={envio.falha} /> : null}
             incerto={envio.status === "falha" && envio.falha.tipo === "incerto"}
             enviando={envio.status === "enviando"}
@@ -337,12 +343,4 @@ function Agendamento({ slug, pagina }: { slug: string; pagina: PaginaPublica }) 
     </Moldura>
   );
 }
-
-const TITULO_DA_ETAPA: Record<Etapa, string> = {
-  0: "Escolha o serviço",
-  1: "Escolha o profissional",
-  2: "Escolha o dia e o horário",
-  3: "Seus dados",
-  4: "Revise e envie",
-};
 

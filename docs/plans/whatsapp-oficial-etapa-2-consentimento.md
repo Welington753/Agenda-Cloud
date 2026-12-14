@@ -343,46 +343,76 @@ em `notification-messages.ts`) passa a ser:
 **Envio bloqueado** até existirem o webhook com "SAIR" e a habilitação por
 estabelecimento (etapa 1, seção 8, item 4).
 
-## 9. Textos propostos (D9)
+## 9. Textos (D9)
 
 São propostas, sem revisão jurídica. `{estabelecimento}` é o nome exibido
-da unidade.
+da unidade. Revisados pelo usuário em 14/12/2026, depois de testar a
+demonstração (ver "Estado e retomada").
 
-- **T1, caixa do agendamento público** (desmarcada):
-  > Quero receber pelo WhatsApp a confirmação e os lembretes dos meus
-  > agendamentos no {estabelecimento}. Não é publicidade, e posso pedir para
-  > parar quando quiser.
+**Regra de redação:** o nome do estabelecimento entra só depois de "com",
+que não depende do gênero do nome. Nunca "no", "na", "do", "da", "pelo" ou
+"pela" antes do nome. "Pediu para parar" não aparece mais: o termo é
+"retirada de autorização".
 
-  Abaixo, em letra menor:
-  > O envio é feito pelo número do TimVix em nome do {estabelecimento}.
-  > Marcar esta opção não confirma o horário: o estabelecimento ainda vai
-  > responder ao seu pedido.
+- **T1, caixa do agendamento público** (desmarcada, opcional):
+  > Quero receber confirmações e lembretes pelo WhatsApp.
+
+  Texto complementar, abaixo:
+  > Mensagens sobre meus agendamentos com {estabelecimento}, sem
+  > publicidade. Posso cancelar a autorização quando quiser.
+
+  Aviso temporário, enquanto o envio estiver desligado:
+  > O envio automático ainda não está disponível. Esta opção não confirma o
+  > agendamento.
+
+  Na revisão do pedido, só com a caixa marcada: "Mensagens: Desejo receber
+  confirmações e lembretes pelo WhatsApp". Nunca "Autorizados": se o número
+  tinha retirado a autorização, o público não a reativa (D2).
 
   Com a política de privacidade pronta, entra também: "Saiba como usamos
   seus dados na Política de privacidade" (decisão P3).
-- **T2, situação na ficha:**
-  - `AUTORIZADO`: "Autorizou receber confirmação e lembretes pelo WhatsApp
-    em {data} ({origem}{, registrado por nome})."
-  - `RETIRADO`: "Pediu para parar em {data} ({origem}). Mensagens automáticas
-    não são enviadas."
-  - `SEM_REGISTRO`: "Sem autorização registrada. Mensagens automáticas não
-    são enviadas."
-  - `BLOQUEADO_PELO_NUMERO` (etapa do webhook): "Este número pediu ao TimVix
-    para não receber mensagens automáticas. Só o próprio número pode voltar
-    a liberar." O texto depende da decisão P5.
+- **T2, situação na ficha.** O cartão "Confirmações e lembretes pelo
+  WhatsApp" mostra quatro campos separados:
+  - **Situação:** "Autorizado", "Autorização retirada", "Sem autorização" ou
+    "Sem telefone" (este com "Inclua o telefone para registrar a
+    autorização.").
+  - **Data:** dd/mm/aaaa do registro atual.
+  - **Canal:** "Agendamento online", "Pessoalmente", "Por telefone", "Por
+    mensagem", "Ficha do cliente" (retirada registrada pelo estabelecimento),
+    "Registro anterior" ou "Outra origem".
+  - **Responsável pelo registro:** o nome de quem registrou; "Próprio
+    cliente" no agendamento online; "Não informado" sem autor.
+
+  Data, canal e responsável só aparecem quando há registro.
   - Número compartilhado: "Vale para os {N} cadastros com este número."
-- **T3, declaração do aceite pelo responsável:**
-  > Confirmo que o cliente aceitou, por {canal}, receber pelo WhatsApp a
-  > confirmação e os lembretes de agendamentos do {estabelecimento}.
-- **T4, declaração da nova autorização depois de retirada:**
-  > O cliente pediu para parar em {data da retirada}. Confirmo que, depois
-  > disso, ele pediu por {canal} para voltar a receber a confirmação e os
-  > lembretes do {estabelecimento}.
-- **T5, retirada pelo responsável:**
-  > Registrar que o cliente pediu para não receber mais mensagens automáticas
-  > do {estabelecimento}?
+  - Envio desligado, em nota no fim do cartão: "O envio automático ainda não
+    está disponível. As autorizações ficam registradas."
+  - Histórico: data e hora ("dd/mm/aaaa às hh:mm") no fuso do
+    estabelecimento (`fusoHorario` na resposta da API), "Autorização registrada", "Nova autorização" ou
+    "Autorização retirada", e "{canal} · {responsável}".
+  - `BLOQUEADO_PELO_NUMERO` (etapa do webhook): texto a definir com a
+    decisão P5, na mesma forma.
+- **Botões:** "Registrar autorização", "Registrar nova autorização" e
+  "Registrar retirada de autorização".
+- **T3, declaração da autorização pelo responsável:**
+  > Confirmo que o cliente autorizou, {canal}, receber confirmações e
+  > lembretes pelo WhatsApp sobre agendamentos com {estabelecimento}.
+- **T4, nova autorização depois de retirada.** Aviso no passo:
+  > Autorização retirada em {data da retirada}. Registre só se o cliente
+  > pediu para voltar depois disso.
+
+  Declaração:
+  > Confirmo que, depois da retirada, o cliente pediu, {canal}, para voltar
+  > a receber confirmações e lembretes pelo WhatsApp sobre agendamentos com
+  > {estabelecimento}.
+- **T5, retirada pelo responsável** (passo "Retirada de autorização"):
+  > Registrar que o cliente retirou a autorização para confirmações e
+  > lembretes pelo WhatsApp?
+
+  Declaração: "Confirmo que o próprio cliente pediu a retirada." Depois:
+  "Retirada de autorização registrada."
 - **T6, número novo após edição:**
-  > Número novo sem autorização. Registre o aceite se o cliente concordar.
+  > Número novo, sem autorização registrada.
 
 ## 10. Decisões de privacidade ainda necessárias (D9)
 
@@ -526,8 +556,41 @@ condições dele:
 - Dados fictícios de `semear.mjs`; roteiro no `LEIA-ME.txt`.
 - Envio desligado.
 
+**Revisão visual (14/12/2026).** O usuário testou na demonstração a
+autorização, a retirada e a nova autorização na ficha, e a tela do
+agendamento público. Antes do merge, pediu uma experiência visual melhor,
+sem mudar regra de negócio nem permissão:
+- público: textos T1 novos e mais curtos; nome do estabelecimento só depois
+  de "com", sem depender do gênero; caixa continua desmarcada e opcional;
+- ficha: situação, data, canal e responsável em campos separados; textos
+  curtos; "Pediu para parar" virou "Autorização retirada" e "Registrar
+  pedido para parar" virou "Registrar retirada de autorização"; histórico e
+  regras de consentimento preservados;
+- mesma identidade visual, só tokens de cor (quatro temas), sem rolagem
+  lateral no celular.
+
+Feito: seção 9 reescrita; `fluxo-publico.ts`, `aceite-whatsapp.tsx`,
+`lib/clientes/whatsapp-consentimento.ts` e o cartão da ficha; testes
+unitários e as suítes `clients-flow` e `agendamento-publico-flow`
+atualizados. Vitest completo (1501), lint, `lint:types` e `tsc` passam; as
+duas suítes de navegador passaram localmente num PostgreSQL 18 descartável
+com TLS (6 testes; "gerente sem Unificar" falhou uma vez no login por
+esgotar o limite de logins da API na mesma execução e passou isolado, sem
+relação com esta mudança). No #203, só a mensagem `RETIRADA_ANTERIOR_MESSAGE` mudou de
+texto (a tela não a mostra: usa o `code`). Demonstração refeita com o
+build novo.
+
+**Aprovação e ajustes finais (14/12/2026).** O usuário aprovou o visual da
+ficha e pediu dois ajustes, feitos: histórico com data e hora no fuso do
+estabelecimento (a API devolve `fusoHorario`) e, na revisão do público,
+"Desejo receber confirmações e lembretes pelo WhatsApp" no lugar de
+"Autorizados". Revisão final do #203 e do #204 sem defeitos; db-e2e de
+consentimento, isolamento, prontidão do schema e Meta (56 casos) passaram
+num PostgreSQL 18 descartável com TLS. O usuário autorizou o merge do #203
+e depois do #204 com o CI verde nos heads finais, preservando as branches.
+
 **Próximo passo:**
-1. Validação visual do usuário na demonstração.
+1. Merge do #203 e do #204 com o CI verde (autorizado em 14/12/2026).
 2. Com o OK e o CI verde no head final: merge do #203. Depois, o #204 passa a apontar para a integração e é mesclado.
 3. Publicação só por pedido explícito, nesta ordem: migration 42 pelo runbook, API, web.
 4. Diagnóstico das alternativas gratuitas: entregue na conversa de 14/12/2026, sem implementação.

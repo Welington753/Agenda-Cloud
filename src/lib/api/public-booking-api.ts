@@ -60,6 +60,15 @@ export interface DadosPedidoPublico {
   name: string;
   whatsapp: string;
   idempotencyKey: string;
+  /** Só vai no corpo quando a pessoa marcou a caixa (ver `corpoDoPedidoPublico`). */
+  aceitaWhatsapp?: boolean;
+}
+
+/** Corpo enviado: `aceitaWhatsapp` só aparece quando é `true`. Sem a caixa
+ * marcada, o pedido é idêntico ao de antes (mesma impressão na API). */
+export function corpoDoPedidoPublico(dados: DadosPedidoPublico): DadosPedidoPublico {
+  const { aceitaWhatsapp, ...resto } = dados;
+  return aceitaWhatsapp === true ? { ...resto, aceitaWhatsapp: true } : resto;
 }
 
 export type FalhaPublica =
@@ -183,7 +192,7 @@ export async function enviarPedidoPublico(
 ): Promise<ResultadoPublico<ReciboPedido>> {
   const r = await apiRequest<unknown>(`${base(slug)}/booking-requests`, {
     method: "POST",
-    body: dados,
+    body: corpoDoPedidoPublico(dados),
   });
   if (r.kind === "network-error") return { ok: false, falha: { tipo: "incerto" } };
   if (r.kind === "http-error") {
