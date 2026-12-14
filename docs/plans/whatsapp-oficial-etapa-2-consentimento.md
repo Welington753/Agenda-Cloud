@@ -570,7 +570,11 @@ sem mudar regra de negócio nem permissão:
 Feito: seção 9 reescrita; `fluxo-publico.ts`, `aceite-whatsapp.tsx`,
 `lib/clientes/whatsapp-consentimento.ts` e o cartão da ficha; testes
 unitários e as suítes `clients-flow` e `agendamento-publico-flow`
-atualizados. No #203, só a mensagem `RETIRADA_ANTERIOR_MESSAGE` mudou de
+atualizados. Vitest completo (1501), lint, `lint:types` e `tsc` passam; as
+duas suítes de navegador passaram localmente num PostgreSQL 18 descartável
+com TLS (6 testes; "gerente sem Unificar" falhou uma vez no login por
+esgotar o limite de logins da API na mesma execução e passou isolado, sem
+relação com esta mudança). No #203, só a mensagem `RETIRADA_ANTERIOR_MESSAGE` mudou de
 texto (a tela não a mostra: usa o `code`). Demonstração refeita com o
 build novo.
 
