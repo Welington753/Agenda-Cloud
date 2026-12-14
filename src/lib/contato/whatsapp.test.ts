@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   dataNoFuso,
+  horaNoFuso,
   linkWhatsapp,
   mensagemCombinarOutroHorario,
+  mensagemManual,
   telefoneParaWhatsapp,
 } from "./whatsapp";
 
@@ -105,5 +107,44 @@ describe("mensagemCombinarOutroHorario", () => {
     const texto = mensagemCombinarOutroHorario(base)!;
     const link = linkWhatsapp("(11) 90000-0000", texto)!;
     expect(new URL(link).searchParams.get("text")).toBe(texto);
+  });
+});
+
+describe("mensagemManual (etapa 3)", () => {
+  const dados = {
+    nomeCliente: "  Bia   Souza ",
+    estabelecimento: "Barbearia  Teste",
+    inicio: "2026-12-15T13:00:00.000Z",
+    timezone: "America/Sao_Paulo",
+  };
+
+  it("os três textos, só com o primeiro nome e 'com' antes do estabelecimento", () => {
+    expect(mensagemManual("CONFIRMATION", dados)).toBe(
+      "Olá, Bia! Seu agendamento com Barbearia Teste está confirmado para 15/12/2026 às 10:00. Se precisar mudar, é só responder esta mensagem.",
+    );
+    expect(mensagemManual("REMINDER_DAY_BEFORE", dados)).toBe(
+      "Olá, Bia! Lembrete: seu agendamento com Barbearia Teste é amanhã, 15/12/2026, às 10:00.",
+    );
+    expect(mensagemManual("REMINDER_2H", dados)).toBe("Olá, Bia! Lembrete: seu agendamento com Barbearia Teste é hoje, às 10:00.");
+  });
+
+  it("nunca usa no/na/do/da/pelo/pela antes do estabelecimento", () => {
+    for (const tipo of ["CONFIRMATION", "REMINDER_DAY_BEFORE", "REMINDER_2H"] as const) {
+      expect(mensagemManual(tipo, dados)).not.toMatch(/\b(no|na|do|da|pelo|pela) Barbearia/);
+    }
+  });
+
+  it("sem nome ou estabelecimento continua legível; fuso inválido não gera texto", () => {
+    expect(mensagemManual("REMINDER_2H", { ...dados, nomeCliente: " ", estabelecimento: "" })).toBe(
+      "Olá! Lembrete: seu agendamento é hoje, às 10:00.",
+    );
+    expect(mensagemManual("REMINDER_2H", { ...dados, timezone: "Nada/Nada" })).toBeNull();
+  });
+});
+
+describe("horaNoFuso", () => {
+  it("hora local do estabelecimento em 24 h", () => {
+    expect(horaNoFuso("2026-12-15T02:05:00.000Z", "America/Sao_Paulo")).toBe("23:05");
+    expect(horaNoFuso("2026-12-15T02:05:00.000Z", "Nada/Nada")).toBeNull();
   });
 });

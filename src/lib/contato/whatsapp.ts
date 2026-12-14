@@ -86,3 +86,56 @@ export function mensagemCombinarOutroHorario(dados: DadosCombinarHorario): strin
     "Vamos conferir a disponibilidade antes de confirmar a alteração.",
   ].join(" ");
 }
+
+/** Hora local (`HH:MM`, 24 h) de um instante no fuso do ESTABELECIMENTO. Fuso inválido devolve `null`. */
+export function horaNoFuso(instante: string, timezone: string): string | null {
+  try {
+    const partes = new Intl.DateTimeFormat("pt-BR", {
+      timeZone: timezone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(new Date(instante));
+    const hora = partes.find((p) => p.type === "hour")?.value;
+    const minuto = partes.find((p) => p.type === "minute")?.value;
+    return hora && minuto ? `${hora}:${minuto}` : null;
+  } catch {
+    return null;
+  }
+}
+
+/** As três mensagens da fila (etapa 3, envio manual pelo WhatsApp do funcionário). */
+export type TipoDaMensagemManual = "CONFIRMATION" | "REMINDER_DAY_BEFORE" | "REMINDER_2H";
+
+export interface DadosDaMensagemManual {
+  nomeCliente: string;
+  estabelecimento: string;
+  /** Início do atendimento que o texto cita (ISO). */
+  inicio: string;
+  /** Fuso do estabelecimento. */
+  timezone: string;
+}
+
+/**
+ * Texto da confirmação e dos lembretes enviados à mão pelo `wa.me`. Só o
+ * primeiro nome, o estabelecimento, a data e a hora — nunca serviço, preço
+ * ou profissional. Antes do nome do estabelecimento, só "com" (não depende
+ * do gênero do nome).
+ */
+export function mensagemManual(tipo: TipoDaMensagemManual, dados: DadosDaMensagemManual): string | null {
+  const data = dataNoFuso(dados.inicio, dados.timezone);
+  const hora = horaNoFuso(dados.inicio, dados.timezone);
+  if (!data || !hora) return null;
+  const primeiroNome = dados.nomeCliente.trim().split(/\s+/)[0] ?? "";
+  const ola = primeiroNome ? `Olá, ${primeiroNome}!` : "Olá!";
+  const estabelecimento = dados.estabelecimento.trim().replace(/\s+/g, " ");
+  const com = estabelecimento ? ` com ${estabelecimento}` : "";
+  switch (tipo) {
+    case "CONFIRMATION":
+      return `${ola} Seu agendamento${com} está confirmado para ${data} às ${hora}. Se precisar mudar, é só responder esta mensagem.`;
+    case "REMINDER_DAY_BEFORE":
+      return `${ola} Lembrete: seu agendamento${com} é amanhã, ${data}, às ${hora}.`;
+    case "REMINDER_2H":
+      return `${ola} Lembrete: seu agendamento${com} é hoje, às ${hora}.`;
+  }
+}
