@@ -193,7 +193,9 @@ export class ConsumerWhatsappConsentService {
             ...(operacao === 'NOVA_AUTORIZACAO' ? { retiradaSubstituida: atual!.id } : {}),
           },
         },
-        quando,
+        // Hora real do registro, como as demais auditorias de clientes; o
+        // evento usa o relógio do serviço (ver instanteDoNovoEvento).
+        new Date(),
       );
       return this.view(tx, tenant, cadastro, true);
     });
