@@ -1,11 +1,11 @@
 "use client";
 
-// Cartão "Mensagens automáticas pelo WhatsApp" da ficha do cliente (etapa 2
+// Cartão "Confirmações e lembretes pelo WhatsApp" da ficha do cliente (etapa 2
 // do consentimento; docs/plans/whatsapp-oficial-etapa-2-consentimento.md).
 //
 // - Lê a situação ao abrir e depois de cada registro ou edição do cadastro;
 //   nunca em segundo plano.
-// - Aceite e nova autorização: quem gerencia clientes. Pedido para parar:
+// - Aceite e nova autorização: quem gerencia clientes. Retirada:
 //   também quem só consulta (D6). O servidor confere de novo.
 // - Toda escrita leva a versão do cadastro lida e a declaração marcada; nada é
 //   reenviado sozinho. Repetir pela pessoa é seguro (idempotente pelo estado).
@@ -28,13 +28,15 @@ import {
 import {
   CANAIS,
   ROTULO_CANAL,
+  DECLARACAO_DA_RETIRADA,
+  PERGUNTA_DA_RETIRADA,
+  avisoDaRetiradaAnterior,
+  avisoDoRegistro,
   dataCurta,
   declaracaoDaNovaAutorizacao,
   declaracaoDoAceite,
   mensagemFalhaWhatsapp,
   mostrarAvisoDeNumeroNovo,
-  perguntaDaRetirada,
-  rotuloDaOrigem,
 } from "@/lib/clientes/whatsapp-consentimento";
 import { ConteudoDoCartao } from "./whatsapp-consentimento-conteudo";
 
@@ -143,18 +145,12 @@ export function WhatsappConsentimento({
     if (r.ok) {
       setEstado({ status: "pronto", dados: r.dados });
       setPasso(null);
-      setAviso(
-        r.dados.gravado === false
-          ? "Já estava registrado assim. Nada mudou."
-          : passo.modo === "retirada"
-            ? "Pedido para parar registrado."
-            : "Autorização registrada.",
-      );
+      setAviso(avisoDoRegistro(passo.modo, r.dados.gravado));
       return;
     }
     const f = r.falha;
     if (f.tipo === "retirada_anterior" && f.retirada) {
-      // O cliente tinha pedido para parar: passo próprio, com nova declaração.
+      // O cliente tinha retirado a autorização: passo próprio, com nova declaração.
       setPasso({ modo: "retomada", retirada: f.retirada });
       setDeclarou(false);
       setFalha(f);
@@ -183,7 +179,7 @@ export function WhatsappConsentimento({
       <CartaoCorpo className="space-y-3" data-testid="ficha-whatsapp">
         <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-ink">
           <MessageCircle size={16} aria-hidden="true" />
-          Mensagens automáticas pelo WhatsApp
+          Confirmações e lembretes pelo WhatsApp
         </h2>
 
         {estado.status === "carregando" && <Skeleton className="h-16 w-full" />}
@@ -219,7 +215,7 @@ export function WhatsappConsentimento({
           aoFechar={fechar}
           titulo={
             passo?.modo === "retirada"
-              ? "Pedido para parar"
+              ? "Retirada de autorização"
               : passo?.modo === "retomada"
                 ? "Nova autorização"
                 : "Registrar autorização"
@@ -246,8 +242,7 @@ export function WhatsappConsentimento({
             <div className="space-y-4" data-testid={`whatsapp-passo-${passo.modo}`}>
               {passo.modo === "retomada" && (
                 <p className="rounded-[var(--radius-control)] border border-border bg-warning-soft p-3 text-ink" data-testid="whatsapp-retirada-anterior">
-                  O cliente pediu para parar em {dataCurta(passo.retirada.desde)} ({rotuloDaOrigem(passo.retirada.origem)}). Só registre se ele
-                  pediu, depois disso, para voltar a receber.
+                  {avisoDaRetiradaAnterior(dataCurta(passo.retirada.desde))}
                 </p>
               )}
 
@@ -277,7 +272,7 @@ export function WhatsappConsentimento({
                 </fieldset>
               )}
 
-              {passo.modo === "retirada" && <p className="text-ink">{perguntaDaRetirada(estabelecimento)}</p>}
+              {passo.modo === "retirada" && <p className="text-ink">{PERGUNTA_DA_RETIRADA}</p>}
 
               <label className="flex min-h-11 cursor-pointer items-start gap-3 text-ink">
                 <input
@@ -289,9 +284,9 @@ export function WhatsappConsentimento({
                 />
                 <span>
                   {passo.modo === "retirada"
-                    ? "Confirmo que o próprio cliente pediu para não receber mais estas mensagens."
+                    ? DECLARACAO_DA_RETIRADA
                     : passo.modo === "retomada"
-                      ? declaracaoDaNovaAutorizacao(dataCurta(passo.retirada.desde), canal, estabelecimento)
+                      ? declaracaoDaNovaAutorizacao(canal, estabelecimento)
                       : declaracaoDoAceite(canal, estabelecimento)}
                 </span>
               </label>

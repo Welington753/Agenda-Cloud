@@ -305,7 +305,7 @@ export function EtapaRevisar({
               { rotulo: "Nome", valor: nome.trim(), testId: "resumo-nome" },
               { rotulo: "WhatsApp", valor: whatsapp.trim(), testId: "resumo-whatsapp" },
               ...(aceitaWhatsapp
-                ? [{ rotulo: "Confirmação e lembretes pelo WhatsApp", valor: "Autorizados", testId: "resumo-aceite-whatsapp" }]
+                ? [{ rotulo: "Confirmações e lembretes pelo WhatsApp", valor: "Autorizados", testId: "resumo-aceite-whatsapp" }]
                 : []),
             ]}
           />

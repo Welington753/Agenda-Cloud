@@ -64,16 +64,21 @@ export const ESCOLHAS_VAZIAS: Escolhas = {
   aceitaWhatsapp: false,
 };
 
-/** Texto da caixa de autorização (T1 do plano da etapa 2 do WhatsApp). */
-export function textoDoAceitePublico(estabelecimento: string): string {
-  return `Quero receber pelo WhatsApp a confirmação e os lembretes dos meus agendamentos no ${estabelecimento}. Não é publicidade, e posso pedir para parar quando quiser.`;
+// Caixa de autorização (T1 do plano da etapa 2 do WhatsApp). O nome do
+// estabelecimento entra só depois de "com", que não depende do gênero do nome
+// ("com Barbearia Silva", nunca "no/na Barbearia Silva").
+
+/** Frase principal da caixa. */
+export const TEXTO_DO_ACEITE_PUBLICO = "Quero receber confirmações e lembretes pelo WhatsApp.";
+
+/** Texto complementar, logo abaixo da frase principal. */
+export function complementoDoAceitePublico(estabelecimento: string): string {
+  return `Mensagens sobre meus agendamentos com ${estabelecimento}, sem publicidade. Posso cancelar a autorização quando quiser.`;
 }
 
-/** Nota da caixa. Enquanto o envio automático estiver desligado, não promete
- * mensagem nenhuma: só diz que a escolha fica registrada. */
-export function notaDoAceitePublico(estabelecimento: string): string {
-  return `Por enquanto, as mensagens automáticas ainda não estão ativas. Sua escolha fica registrada para quando forem ativadas pelo ${estabelecimento}. Marcar esta opção não confirma o horário: o estabelecimento ainda vai responder ao seu pedido.`;
-}
+/** Aviso temporário, enquanto o envio automático estiver desligado: não
+ * promete mensagem nenhuma. */
+export const AVISO_DO_ACEITE_PUBLICO = "O envio automático ainda não está disponível. Esta opção não confirma o agendamento.";
 
 /** Profissionais que fazem TODOS os serviços escolhidos. */
 export function profissionaisDoServico(pagina: PaginaPublica, servicos: readonly string[] | string | null) {

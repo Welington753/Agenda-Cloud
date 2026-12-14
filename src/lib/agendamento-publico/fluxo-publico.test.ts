@@ -15,8 +15,9 @@ import {
   escolherServico,
   etapaAnterior,
   etapaMaxima,
-  notaDoAceitePublico,
-  textoDoAceitePublico,
+  AVISO_DO_ACEITE_PUBLICO,
+  TEXTO_DO_ACEITE_PUBLICO,
+  complementoDoAceitePublico,
   type Escolhas,
 } from "./fluxo-publico";
 
@@ -145,11 +146,16 @@ describe("autorização do WhatsApp no agendamento público (T1)", () => {
     expect(ESCOLHAS_VAZIAS.aceitaWhatsapp).toBe(false);
   });
 
-  it("texto cita o estabelecimento; a nota não promete envio enquanto ele estiver desligado", () => {
-    expect(textoDoAceitePublico("Estúdio")).toContain("agendamentos no Estúdio");
-    const nota = notaDoAceitePublico("Estúdio");
-    expect(nota).toContain("ainda não estão ativas");
-    expect(nota).toContain("não confirma o horário");
-    expect(nota).not.toMatch(/número do TimVix|será enviad|vai receber|receberá/i);
+  it("textos aprovados; o estabelecimento entra só depois de \"com\", sem depender do gênero", () => {
+    expect(TEXTO_DO_ACEITE_PUBLICO).toBe("Quero receber confirmações e lembretes pelo WhatsApp.");
+    expect(complementoDoAceitePublico("Barbearia Silva")).toBe(
+      "Mensagens sobre meus agendamentos com Barbearia Silva, sem publicidade. Posso cancelar a autorização quando quiser.",
+    );
+    expect(complementoDoAceitePublico("Barbearia Silva")).not.toMatch(/\b(no|na|do|da|pelo|pela) Barbearia/);
+  });
+
+  it("o aviso temporário não promete envio e diz que não confirma o agendamento", () => {
+    expect(AVISO_DO_ACEITE_PUBLICO).toBe("O envio automático ainda não está disponível. Esta opção não confirma o agendamento.");
+    expect(AVISO_DO_ACEITE_PUBLICO).not.toMatch(/número do TimVix|será enviad|vai receber|receberá/i);
   });
 });

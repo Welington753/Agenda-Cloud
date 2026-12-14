@@ -283,8 +283,9 @@ test("agendamento público: página ativada, pedido pendente, painel do dono, co
   await voltar(p, "Seus dados");
   await expect(p.getByLabel("Nome")).toHaveValue("Joana Cliente");
   await expect(p.getByTestId("aceite-whatsapp-caixa")).not.toBeChecked();
-  await expect(p.getByTestId("aceite-whatsapp")).toContainText(`agendamentos no ${estabelecimento}`);
-  await expect(p.getByTestId("aceite-whatsapp-nota")).toContainText("ainda não estão ativas");
+  await expect(p.getByTestId("aceite-whatsapp")).toContainText("Quero receber confirmações e lembretes pelo WhatsApp.");
+  await expect(p.getByTestId("aceite-whatsapp-complemento")).toContainText(`agendamentos com ${estabelecimento}, sem publicidade`);
+  await expect(p.getByTestId("aceite-whatsapp-nota")).toHaveText("O envio automático ainda não está disponível. Esta opção não confirma o agendamento.");
   await expect(p.getByTestId("aceite-whatsapp")).not.toContainText(/número do TimVix|será enviad|vai receber/);
   await voltar(p, "Escolha o dia e o horário");
   await expect(horarioPublico(p, "09:00")).toHaveAttribute("aria-pressed", "true");
