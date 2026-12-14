@@ -589,15 +589,24 @@ consentimento, isolamento, prontidão do schema e Meta (56 casos) passaram
 num PostgreSQL 18 descartável com TLS. O usuário autorizou o merge do #203
 e depois do #204 com o CI verde nos heads finais, preservando as branches.
 
+**Merges (14/12/2026).** Com o CI verde nos heads finais:
+- #203 (head `073db5d`) mesclado na integração como `ba3e4e9`;
+- #204 (head `99d138d`) passou a apontar para a integração e foi mesclado como
+  `877ce64`. A árvore do merge é idêntica à do head testado.
+- As duas branches foram mantidas. Nada publicado; migration 42 não aplicada no
+  banco real.
+
+**Correção separada:** PR #205 (`fix/vapid-chave-32-bytes`) corrige o gerador
+de chaves VAPID que, em cerca de 1 a cada 256 chaves, gerava a privada com 31
+bytes. Chaves existentes não mudam.
+
 **Próximo passo:**
-1. Merge do #203 e do #204 com o CI verde (autorizado em 14/12/2026).
-2. Com o OK e o CI verde no head final: merge do #203. Depois, o #204 passa a apontar para a integração e é mesclado.
-3. Publicação só por pedido explícito, nesta ordem: migration 42 pelo runbook, API, web.
-4. Diagnóstico das alternativas gratuitas: entregue na conversa de 14/12/2026, sem implementação.
+1. Publicação só por pedido explícito, nesta ordem: migration 42 pelo runbook, API, web.
+2. Próxima etapa em planejamento: WhatsApp semiautomático gratuito integrado à Agenda (sem implementação).
 
 Fora desta etapa, para a do webhook: "SAIR" global, palavra de retorno,
 `whatsapp_platform_blocks` e o texto D8. O envio continua desligado.
 
 **Só neste computador:**
 - a demonstração (pasta acima), com contas e senhas fictícias em `contas-teste.txt`;
-- a worktree `C:/wt/whatsapp-consentimento`.
+- as worktrees `C:/wt/whatsapp-consentimento` e `C:/wt/vapid`.
