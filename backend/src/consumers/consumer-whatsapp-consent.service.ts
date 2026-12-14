@@ -68,6 +68,8 @@ export interface WhatsappConsentView {
   updatedAt: string;
   /** O envio automático ainda não está ligado para nenhum estabelecimento. */
   envioAutomaticoAtivo: false;
+  /** Fuso do estabelecimento (IANA): a tela mostra data e hora dos eventos nele. */
+  fusoHorario: string;
   /** `true` quando este pedido gravou um evento novo (só no registro). */
   gravado?: boolean;
 }
@@ -225,9 +227,13 @@ export class ConsumerWhatsappConsentService {
     cadastro: LinhaDoCadastro,
     gravado?: boolean,
   ): Promise<WhatsappConsentView> {
+    const [fuso] = linhasDe<{ timezone: string }>(
+      await manager.query(`SELECT timezone FROM tenants WHERE id = $1`, [tenantId]),
+    );
     const base = {
       updatedAt: new Date(cadastro.updated_at).toISOString(),
       envioAutomaticoAtivo: false as const,
+      fusoHorario: fuso.timezone,
       ...(gravado === undefined ? {} : { gravado }),
     };
     const telefone = cadastro.whatsapp_normalized;
