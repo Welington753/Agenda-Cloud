@@ -382,7 +382,8 @@ describe.skipIf(!DIRECT_URL)('WhatsApp pela Cloud API (servidor falso) contra Po
 
     const status = (id: string) => linhas.find((l) => l.appointment_id === id)!;
     expect([status(semAut.id).status, status(semAut.id).outcome_reason]).toEqual(['SKIPPED', 'SEM_AUTORIZACAO']);
-    expect([status(optOut.id).status, status(optOut.id).outcome_reason]).toEqual(['SKIPPED', 'SEM_AUTORIZACAO']);
+    // D7: retirada tem motivo próprio (etapa 2 do consentimento).
+    expect([status(optOut.id).status, status(optOut.id).outcome_reason]).toEqual(['SKIPPED', 'AUTORIZACAO_RETIRADA']);
     expect([status(cancelada.id).status, status(cancelada.id).outcome_reason]).toEqual(['CANCELED', 'RESERVA_CANCELADA']);
     // Aceita pela Meta = SENT, com o id dela; nunca entregue aqui.
     for (const id of [normal.id, remarcada.id, deB.id]) {

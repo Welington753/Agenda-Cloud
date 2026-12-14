@@ -35,11 +35,12 @@ describe('runtime de migrations compilado (dist-migrations)', () => {
     expect(existsSync(path.join(distMigrationsDir, 'database/migrations-data-source.js'))).toBe(true);
   });
 
-  it('descobre as 41 migrations no dist (nunca specs)', () => {
+  it('descobre as 42 migrations no dist (nunca specs)', () => {
     const files = readdirSync(path.join(distMigrationsDir, 'migrations'));
     const migrationJsFiles = files.filter((f) => f.endsWith('.js') && !f.includes('.spec.'));
-    expect(migrationJsFiles).toHaveLength(41);
+    expect(migrationJsFiles).toHaveLength(42);
     expect(migrationJsFiles.some((f) => f.includes('PdvCashRequirement'))).toBe(true);
+    expect(migrationJsFiles.some((f) => f.includes('WhatsappConsentAuditAction'))).toBe(true);
     expect(migrationJsFiles.some((f) => f.includes('SaleDraftRequests'))).toBe(true);
     expect(migrationJsFiles.some((f) => f.includes('ProductPdvAvailability'))).toBe(true);
     expect(migrationJsFiles.some((f) => f.includes('SaleDrafts'))).toBe(true);
@@ -76,9 +77,9 @@ describe('runtime de migrations compilado (dist-migrations)', () => {
     expect(migrationJsFiles.some((f) => f.includes('AppointmentPayments'))).toBe(true);
     // As três mais recentes, na ordem do carimbo (a ordem de aplicação).
     expect([...migrationJsFiles].sort().slice(-3)).toEqual([
-      '1795564800000-ProductPdvAvailability.js',
       '1795651200000-SaleDraftRequests.js',
       '1795737600000-PdvCashRequirement.js',
+      '1795824000000-WhatsappConsentAuditAction.js',
     ]);
     // Nenhum `.spec.js` deve escapar para o dist — só código de migration real.
     expect(files.some((f) => f.includes('.spec.'))).toBe(false);
