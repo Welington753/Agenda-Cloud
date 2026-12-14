@@ -125,6 +125,18 @@ describe('rotas do agendamento online (e2e)', () => {
     expect(servico.request).not.toHaveBeenCalled();
   });
 
+  it('aceite do WhatsApp: opcional e só booleano; chega ao serviço como veio', async () => {
+    const http = request(app.getHttpServer());
+    await http.post('/public/clinica/booking-requests').send({ ...PEDIDO, aceitaWhatsapp: true }).expect(201);
+    expect(servico.request).toHaveBeenLastCalledWith('clinica', expect.objectContaining({ aceitaWhatsapp: true }));
+    await http.post('/public/clinica/booking-requests').send(PEDIDO).expect(201);
+    expect(servico.request.mock.calls.at(-1)?.[1]).not.toHaveProperty('aceitaWhatsapp');
+    for (const ruim of [{ aceitaWhatsapp: 'true' }, { aceitaWhatsapp: 1 }, { optOut: true }]) {
+      await http.post('/public/clinica/booking-requests').send({ ...PEDIDO, ...ruim }).expect(400);
+    }
+    expect(servico.request).toHaveBeenCalledTimes(2);
+  });
+
   it('erro do serviço vira o status certo (409 de horário ocupado)', async () => {
     servico.request.mockRejectedValueOnce(new ConflictException('Este horário acabou de ser ocupado.'));
     const resposta = await request(app.getHttpServer())

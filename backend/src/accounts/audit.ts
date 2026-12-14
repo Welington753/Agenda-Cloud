@@ -77,7 +77,9 @@ export type AdminAuditAction =
   | 'CASH_CONTROL_ENABLED'
   | 'CASH_CONTROL_DISABLED'
   // Venda em espera (migration SaleDraftEnumValues1795392000000).
-  | 'SALE_DRAFT_DISCARDED';
+  | 'SALE_DRAFT_DISCARDED'
+  // Consentimento do WhatsApp pela ficha (migration WhatsappConsentAuditAction1795824000000).
+  | 'CONSUMER_WHATSAPP_CONSENT';
 
 export interface AuditEntry {
   action: AdminAuditAction;

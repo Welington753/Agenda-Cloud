@@ -181,6 +181,11 @@
   "consumers/consumer-access.ts#canViewConsumers",
   "payments/payment-access.ts#canViewPayments"
  ],
+ "consumers/consumer-whatsapp-consent.service.ts": [
+  "consumers/consumer-access.ts#canManageConsumers",
+  "consumers/consumer-access.ts#canRecordWhatsappOptOut",
+  "consumers/consumer-access.ts#canViewConsumers"
+ ],
  "consumers/consumers.service.ts": [
   "consumers/consumer-access.ts#canManageConsumers",
   "consumers/consumer-access.ts#canViewConsumers"

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { EstablishmentRole } from '../entities/enums/establishment-role.enum.js';
 import { Permission } from '../entities/enums/permission.enum.js';
 import { PermissionMode } from '../entities/enums/permission-mode.enum.js';
-import { canManageConsumers, canMergeConsumers, canViewConsumers } from './consumer-access.js';
+import { canManageConsumers, canMergeConsumers, canRecordWhatsappOptOut, canViewConsumers } from './consumer-access.js';
 import { legacySubject } from '../common/access-evaluation.js';
 
 const negado = (permission: Permission) => [{ permission, mode: PermissionMode.DENIED }];
@@ -84,4 +84,37 @@ describe('canMergeConsumers', () => {
       expect(canMergeConsumers(legacySubject(EstablishmentRole.DONO), negado(permission))).toBe(false);
     },
   );
+});
+
+describe('canRecordWhatsappOptOut (D6)', () => {
+  const gerente = (overrides: { permission: Permission; mode: PermissionMode }[]) =>
+    canRecordWhatsappOptOut(legacySubject(EstablishmentRole.GERENTE), overrides);
+
+  it('quem só consulta registra a retirada, mas não gerencia', () => {
+    const soConsulta = concedido(Permission.CONSUMIDORES_VISUALIZAR);
+    expect(gerente(soConsulta)).toBe(true);
+    expect(canManageConsumers(legacySubject(EstablishmentRole.GERENTE), soConsulta)).toBe(false);
+  });
+
+  it('o dono registra; DENIED em visualizar tira', () => {
+    expect(canRecordWhatsappOptOut(legacySubject(EstablishmentRole.DONO))).toBe(true);
+    expect(
+      canRecordWhatsappOptOut(legacySubject(EstablishmentRole.DONO), negado(Permission.CONSUMIDORES_VISUALIZAR)),
+    ).toBe(false);
+  });
+
+  it.each([EstablishmentRole.GERENTE, EstablishmentRole.RECEPCIONISTA, EstablishmentRole.PROFISSIONAL])(
+    '%s sem concessão não registra',
+    (role) => {
+      expect(canRecordWhatsappOptOut(legacySubject(role))).toBe(false);
+    },
+  );
+
+  it('é a mesma decisão de canViewConsumers em todos os casos', () => {
+    for (const role of Object.values(EstablishmentRole)) {
+      for (const ov of [[], concedido(Permission.CONSUMIDORES_VISUALIZAR), negado(Permission.CONSUMIDORES_VISUALIZAR)]) {
+        expect(canRecordWhatsappOptOut(legacySubject(role), ov)).toBe(canViewConsumers(legacySubject(role), ov));
+      }
+    }
+  });
 });

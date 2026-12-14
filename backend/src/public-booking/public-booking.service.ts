@@ -94,6 +94,12 @@ import {
 import { FeatureKey } from '../entities/enums/feature-key.enum.js';
 import { servicosDaEscolha } from '../appointments/service-selection.js';
 import { nomeDosServicos, precoTotal } from '../appointments/appointments.service.js';
+import {
+  ORIGEM_AGENDAMENTO_PUBLICO,
+  eventoAtualDoNumero,
+  publicoGravaAceite,
+  travarPreferenciaDoNumero,
+} from '../consumers/whatsapp-consent-rules.js';
 
 export const PUBLIC_NOT_FOUND_MESSAGE = 'Página de agendamento não encontrada.';
 export const SLOT_TAKEN_PUBLIC_MESSAGE =
@@ -161,6 +167,31 @@ export type PendingRequestView = AppointmentView & {
 };
 
 const RESERVA_NAO_ENCONTRADA = 'Pedido não encontrado.';
+
+/**
+ * Impressão do pedido público, comparada quando a mesma chave chega de novo
+ * (chave igual com pedido diferente: 409).
+ * - Um serviço: o mesmo formato de antes (uma chave enviada antes da
+ *   publicação continua reconhecida). Vários: a lista, na ordem.
+ * - `aceitaWhatsapp` entra SÓ quando é `true`: sem a caixa marcada, a
+ *   impressão é idêntica à de antes da etapa 2 do consentimento.
+ */
+export function impressaoDoPedidoPublico(
+  dto: Pick<PublicBookingRequestDto, 'serviceId' | 'serviceIds' | 'professionalId' | 'name' | 'aceitaWhatsapp'>,
+  telefone: string,
+  startAt: Date,
+): string {
+  const servicos = servicosDaEscolha(dto);
+  const partes: unknown[] = [
+    servicos.length === 1 ? servicos[0] : servicos,
+    dto.professionalId,
+    startAt.toISOString(),
+    dto.name,
+    telefone,
+  ];
+  if (dto.aceitaWhatsapp === true) partes.push({ aceitaWhatsapp: true });
+  return createHash('sha256').update(JSON.stringify(partes)).digest('hex');
+}
 
 @Injectable()
 export class PublicBookingService {
@@ -266,19 +297,7 @@ export class PublicBookingService {
     const telefone = normalizePhone(dto.whatsapp);
     const startAt = new Date(dto.startAt);
     const servicos = servicosDaEscolha(dto);
-    // Um serviço: o mesmo formato de antes (uma chave enviada antes da
-    // publicação continua reconhecida). Vários: a lista, na ordem.
-    const payloadHash = createHash('sha256')
-      .update(
-        JSON.stringify([
-          servicos.length === 1 ? servicos[0] : servicos,
-          dto.professionalId,
-          startAt.toISOString(),
-          dto.name,
-          telefone,
-        ]),
-      )
-      .digest('hex');
+    const payloadHash = impressaoDoPedidoPublico(dto, telefone, startAt);
 
     try {
       return await this.dataSource.transaction(async (tx) => {
@@ -333,6 +352,22 @@ export class PublicBookingService {
         });
 
         await registrarAlerta(tx, { tenantId: tenant.id, appointmentId: criado.appointment.id, inicio: startAt }, agora);
+
+        // Aceite do WhatsApp (D1, D2): só com a caixa marcada e sem NENHUM
+        // evento do número equivalente neste estabelecimento. Trava da
+        // preferência por último, depois de todas as linhas. A resposta é a
+        // mesma em qualquer caso: nunca revela a preferência existente.
+        if (dto.aceitaWhatsapp === true) {
+          await travarPreferenciaDoNumero(tx, tenant.id, telefone);
+          const atual = await eventoAtualDoNumero(tx, tenant.id, telefone);
+          if (publicoGravaAceite(dto.aceitaWhatsapp, atual)) {
+            await tx.query(
+              `INSERT INTO whatsapp_consent_events (tenant_id, whatsapp_normalized, kind, source, occurred_at, consumer_id)
+               VALUES ($1, $2, 'OPT_IN', $3, $4, $5)`,
+              [tenant.id, telefone, ORIGEM_AGENDAMENTO_PUBLICO, agora, consumerId],
+            );
+          }
+        }
 
         return this.recibo(tx, tenant, criado.appointment.id, false);
       });

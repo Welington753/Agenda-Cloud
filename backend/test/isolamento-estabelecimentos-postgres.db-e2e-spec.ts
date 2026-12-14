@@ -524,6 +524,21 @@ describe.skipIf(!url)('isolamento entre estabelecimentos pela API contra Postgre
         200,
         true,
       ],
+      // Preferência de mensagens do WhatsApp: a leitura e a retirada (a
+      // gravação de B no controle não muda nada que os casos seguintes leiam).
+      ['GET /tenants/:tenantId/consumers/:consumerId/whatsapp-consent', 'dono', (t, r) => `${p(t)}/consumers/${r.consumerId}/whatsapp-consent`, null, 200, true],
+      [
+        'POST /tenants/:tenantId/consumers/:consumerId/whatsapp-consent',
+        'dono',
+        (t, r) => `${p(t)}/consumers/${r.consumerId}/whatsapp-consent`,
+        async (_t, r) => ({
+          tipo: 'OPT_OUT',
+          declaracao: true,
+          expectedUpdatedAt: (await q<{ updated_at: Date }>(`SELECT updated_at FROM consumers WHERE id = $1`, [r.consumerId]))[0].updated_at.toISOString(),
+        }),
+        200,
+        true,
+      ],
       ['GET /tenants/:tenantId/services', 'dono', (t) => `${p(t)}/services`, null, 200, false],
       ['POST /tenants/:tenantId/services', 'dono', (t) => `${p(t)}/services`, () => ({ name: 'Barba', durationMinutes: 20 }), 201, false],
       ['PATCH /tenants/:tenantId/services/:serviceId', 'dono', (t, r) => `${p(t)}/services/${r.serviceId}`, () => ({ priceCents: 4500 }), 200, true],

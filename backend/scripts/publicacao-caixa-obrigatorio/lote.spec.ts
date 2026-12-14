@@ -34,8 +34,10 @@ function fotos(): { antes: Estrutura; depois: Estrutura } {
 }
 
 describe('publicação do caixa obrigatório no PDV (migration 41)', () => {
-  it('a pendente é a 41ª e última do manifesto da API', () => {
-    expect(REQUIRED_MIGRATIONS).toHaveLength(MIGRATIONS_DEPOIS);
+  // As migrations posteriores (a 42 em diante) não mudam o kit: ele confere
+  // só o prefixo até a 41.
+  it('a pendente é a 41ª do manifesto da API', () => {
+    expect(REQUIRED_MIGRATIONS.length).toBeGreaterThanOrEqual(MIGRATIONS_DEPOIS);
     expect(REQUIRED_MIGRATIONS[MIGRATIONS_ANTES]).toBe(PENDENTE);
   });
 

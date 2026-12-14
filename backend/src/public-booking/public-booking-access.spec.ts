@@ -52,6 +52,17 @@ describe('contrato do pedido público', () => {
     expect(publicBookingRequestSchema.safeParse({ ...valido, idempotencyKey: 'a b' }).success).toBe(false);
   });
 
+  it('aceite do WhatsApp: opcional, só booleano; nunca um campo de retirada', () => {
+    expect(publicBookingRequestSchema.safeParse({ ...valido, aceitaWhatsapp: true }).success).toBe(true);
+    expect(publicBookingRequestSchema.safeParse({ ...valido, aceitaWhatsapp: false }).success).toBe(true);
+    for (const ruim of ['true', 1, null]) {
+      expect(publicBookingRequestSchema.safeParse({ ...valido, aceitaWhatsapp: ruim }).success).toBe(false);
+    }
+    for (const extra of ['optOut', 'retirada', 'consentimento']) {
+      expect(publicBookingRequestSchema.safeParse({ ...valido, [extra]: true }).success).toBe(false);
+    }
+  });
+
   it('slug só no alfabeto do cadastro', () => {
     expect(publicSlugSchema.parse('Clinica-Ana')).toBe('clinica-ana');
     for (const ruim of ['', '-a', 'a-', '../x', 'a b', 'á']) {

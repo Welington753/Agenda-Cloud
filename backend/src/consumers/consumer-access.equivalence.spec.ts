@@ -61,6 +61,10 @@ const REF = {
   ver: { gerente: [CV], dono: [CV] },
   gerenciar: { gerente: [CG, CV], dono: [CV, CG] },
   unificar: { gerente: null, dono: [CV, CG] },
+  // Regra NOVA, sem equivalente anterior (etapa 2 do consentimento do
+  // WhatsApp, D6, decidida em 14/12/2026): registrar a retirada pedida pelo
+  // cliente exige o mesmo que ver clientes.
+  retirarWhatsapp: { gerente: [CV], dono: [CV] },
 } as const satisfies Record<string, { gerente: readonly string[] | null; dono: readonly string[] }>;
 type Acao = keyof typeof REF;
 const ACOES = Object.keys(REF) as Acao[];
@@ -144,6 +148,7 @@ const COBERTAS: Record<string, Acao> = {
   canViewConsumers: 'ver',
   canManageConsumers: 'gerenciar',
   canMergeConsumers: 'unificar',
+  canRecordWhatsappOptOut: 'retirarWhatsapp',
 };
 
 const ATUAL: Fontes = {
@@ -151,6 +156,7 @@ const ATUAL: Fontes = {
     ver: clientes.canViewConsumers,
     gerenciar: clientes.canManageConsumers,
     unificar: clientes.canMergeConsumers,
+    retirarWhatsapp: clientes.canRecordWhatsappOptOut,
   },
   historico: (role, ov, recurso) => oQueOHistoricoMostra({ subject: legacySubject(role), overrides: ov }, recurso),
   // A mesma composição de `purchases` em sales/sales.service.ts.
@@ -172,6 +178,7 @@ function impressao(f: Fontes, caso: Caso): Set<string> {
   if (f.pode.ver(role, ov)) pares.add('clientes.ver:todos');
   if (f.pode.gerenciar(role, ov)) pares.add('clientes.gerenciar:todos');
   if (f.pode.unificar(role, ov)) pares.add('clientes.unificar:todos');
+  if (f.pode.retirarWhatsapp(role, ov)) pares.add('clientes.retirarWhatsapp:todos');
   for (const recurso of [true, false]) {
     const h = f.historico(role, ov, recurso);
     if (h.veDinheiro) pares.add(`clientes.historicoPreco:visivel:recurso=${recurso}`);

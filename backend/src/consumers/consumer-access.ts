@@ -42,6 +42,22 @@ export function canManageConsumers(
   return accessCan(effectiveAccess(subject, overrides), 'CONSUMIDORES_GERENCIAR');
 }
 
+/**
+ * Registrar que o CLIENTE pediu para não receber mais mensagens automáticas
+ * pelo WhatsApp (etapa 2 do consentimento, D6): quem só consulta clientes
+ * também pode, porque a retirada só restringe e deve ser atendida logo. É a
+ * ÚNICA escrita liberada para quem só consulta, e só para essa finalidade:
+ * aceite e nova autorização seguem `canManageConsumers`. Mesma decisão de
+ * `canViewConsumers`, numa função própria para que nenhuma outra rota de
+ * escrita herde esta regra.
+ */
+export function canRecordWhatsappOptOut(
+  subject: AccessSubject,
+  overrides: readonly PermissionOverrideLike[] = [],
+): boolean {
+  return canViewConsumers(subject, overrides);
+}
+
 export const CONSUMERS_MERGE_FORBIDDEN_MESSAGE = 'Só o dono do estabelecimento unifica cadastros de clientes.';
 
 /** Só o dono, com a lista dele literal; nenhuma concessão unifica. */

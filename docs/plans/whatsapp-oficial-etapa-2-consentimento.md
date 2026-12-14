@@ -1,6 +1,6 @@
 # WhatsApp oficial — etapa 2: consentimento e retirada
 
-**Situação:** plano fechado. Nada implementado.
+**Situação:** em implementação (PR 1 da API aberto; PR 2 do web a seguir). Ver "Estado e retomada".
 - D1, D2, D3, D5 e D9 foram respondidas pelo usuário em 11/12/2026.
 - D4, D6, D7 e D8, e a equivalência de número (seção 3), foram respondidas
   em 14/12/2026 (seção 12).
@@ -31,9 +31,13 @@ revisar.
 | Chave do pedido público e `payloadHash` | `public-booking.service.ts` | Idempotência do aceite dado no formulário. |
 | `consumers.whatsapp_opt_in_at`, `_source`, `whatsapp_opt_out_at` | `consumers` | **Congeladas.** Não são lidas nem escritas. |
 
-**Etapa 2 sem migration.** Os valores novos de `source` cabem em
-`varchar(40)`, que não tem CHECK. O bloqueio do "SAIR" exige migration, mas
-na etapa do webhook (seção 8).
+**Etapa 2 com uma migration só de auditoria** (decisão do usuário em
+14/12/2026). Os valores novos de `source` cabem em `varchar(40)`, que não
+tem CHECK. Mas `audit_action` é enum do PostgreSQL, e a ação própria
+`CONSUMER_WHATSAPP_CONSENT` exige `ALTER TYPE ... ADD VALUE`: migration 42,
+`WhatsappConsentAuditAction1795824000000`. Ela não cria tabela nem muda
+dado, e a API anterior tolera o valor novo. O bloqueio do "SAIR" exige outra
+migration, na etapa do webhook (seção 8).
 
 ## 2. Regras da Meta (página oficial "Get opt-in", lida em 11/12/2026)
 
@@ -450,7 +454,8 @@ Todas respondidas pelo usuário. Nenhuma pendente.
 
 ## 13. Escopo e migrations
 
-- **Etapa 2:** sem migration.
+- **Etapa 2:** só a migration 42 (`WhatsappConsentAuditAction1795824000000`,
+  valor novo de `audit_action`).
 - **Acréscimo em relação à versão anterior deste plano:** a equivalência de
   número (seção 3) muda a consulta de decisão do executor na API nova. A
   função do banco não muda.
@@ -476,10 +481,44 @@ com o envio desligado; D4, D6, D7 e D8 aguardavam o usuário.
 respondidas e incorporadas. Plano fechado. O usuário autorizou o merge do
 PR #202 se a revisão confirmasse mudança só de documentação.
 
+**Implementação (14/12/2026)**, com o plano aprovado pelo usuário e as
+condições dele:
+- custo zero;
+- envio desligado;
+- nenhuma consulta periódica;
+- nenhum dado pessoal em log;
+- retirada nunca contornada;
+- demonstração só com dados fictícios;
+- nenhuma promessa de envio enquanto desligado;
+- sem merge antes da validação visual.
+
+- **PR 1 (API)**, branch `feat/whatsapp-consentimento-api`, worktree
+  `C:/wt/whatsapp-consentimento`:
+  - migration 42;
+  - `whatsapp-consent-rules.ts`;
+  - executor pela equivalência;
+  - campo `aceitaWhatsapp` no público;
+  - rotas da ficha;
+  - `canRecordWhatsappOptOut`.
+- **Testes:** unitários, e2e HTTP e `test/whatsapp-consent-postgres.db-e2e-spec.ts`
+  (16 casos, PG18 descartável com TLS). Mutações conferidas: público
+  desfazendo retirada e trava pelo texto exato são apanhados.
+- **Suíte db-e2e completa** num banco novo (PG18 descartável com TLS): passou
+  depois de incluir as rotas novas em `isolamento-estabelecimentos` e de
+  acertar a contagem de `schema-readiness`.
+- **Ajuste de implementação:** o evento novo da ficha usa o instante do
+  servidor. Se coincidir com o evento atual, avança 1 ms
+  (`instanteDoNovoEvento`), para que a nova autorização não perca o empate
+  para a retirada.
+- **GET e POST da ficha** devolvem `envioAutomaticoAtivo: false` (sempre, nesta
+  etapa). A tela usa isso para não prometer envio.
+
 **Próximo passo:**
-1. plano de implementação, apresentado ao usuário antes de qualquer código;
-2. branch do PR 1 (API) a partir de `integration/nestjs-typeorm-frontend`;
-3. PR 2 (web).
+1. CI do PR 1;
+2. PR 2 (web), empilhado no PR 1;
+3. demonstração local;
+4. validação visual do usuário (sem merge antes);
+5. diagnóstico separado das alternativas gratuitas, sem implementação.
 
 Fora desta etapa, para a do webhook: "SAIR" global, palavra de retorno,
 `whatsapp_platform_blocks` e o texto D8. O envio continua desligado.

@@ -6,7 +6,9 @@
 // BUSCA, CADASTRO, a LISTAGEM PAGINADA da tela de Clientes (no máximo 50
 // por página, sempre do tenant provado), a LISTA AGRUPADA por telefone, a
 // FICHA, o HISTÓRICO, a EDIÇÃO, a PRÉVIA e a UNIFICAÇÃO (só o dono)
-// (docs/plans/clientes-ficha-e-duplicados.md).
+// (docs/plans/clientes-ficha-e-duplicados.md). A PREFERÊNCIA de mensagens
+// automáticas pelo WhatsApp (ler e registrar; plano
+// docs/plans/whatsapp-oficial-etapa-2-consentimento.md).
 // Rotas fixas (`page`, `groups`) antes de `:consumerId`.
 import { Body, Controller, Get, HttpCode, Patch, Post, Param, Query, Req, Res, UseGuards } from '@nestjs/common';
 import type { Request, Response } from 'express';
@@ -35,6 +37,8 @@ import {
 import { ConsumersService } from './consumers.service.js';
 import { ConsumerProfileService } from './consumer-profile.service.js';
 import { ConsumerMergeService } from './consumer-merge.service.js';
+import { ConsumerWhatsappConsentService } from './consumer-whatsapp-consent.service.js';
+import { whatsappConsentSchema, type WhatsappConsentDto } from './consumer-whatsapp-consent.dto.js';
 
 function identityOf(req: Request): IdentityContext {
   return (req as unknown as Record<string, unknown>)[
@@ -49,7 +53,30 @@ export class ConsumersController {
     private readonly consumersService: ConsumersService,
     private readonly profileService: ConsumerProfileService,
     private readonly mergeService: ConsumerMergeService,
+    private readonly whatsappConsentService: ConsumerWhatsappConsentService,
   ) {}
+
+  /** Situação e histórico da preferência do número do cadastro. Só leitura. */
+  @Get(':consumerId/whatsapp-consent')
+  async whatsappConsent(
+    @Param('tenantId') tenantId: string,
+    @Param('consumerId', new ZodValidationPipe(consumerIdParamSchema)) consumerId: string,
+    @Req() req: Request,
+  ) {
+    return this.whatsappConsentService.get(identityOf(req).userId, tenantId, consumerId);
+  }
+
+  /** Aceite, nova autorização depois de retirada ou retirada (D3, D4, D6). */
+  @Post(':consumerId/whatsapp-consent')
+  @HttpCode(200)
+  async recordWhatsappConsent(
+    @Param('tenantId') tenantId: string,
+    @Param('consumerId', new ZodValidationPipe(consumerIdParamSchema)) consumerId: string,
+    @Body(new ZodValidationPipe(whatsappConsentSchema)) dto: WhatsappConsentDto,
+    @Req() req: Request,
+  ) {
+    return this.whatsappConsentService.record(identityOf(req).userId, tenantId, consumerId, dto);
+  }
 
   @Get()
   async search(
