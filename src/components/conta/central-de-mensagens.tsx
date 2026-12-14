@@ -235,7 +235,7 @@ export function CentralDeMensagens({ tenantId }: Props) {
         descricao="Confirmação e lembretes para enviar pelo seu WhatsApp."
         data-testid="central-de-mensagens"
       >
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3 pb-20 md:pb-0">
           <div className="flex items-start justify-between gap-2">
             <p className="text-xs text-ink-soft" data-testid="aviso-da-declaracao">
               {AVISO_DA_DECLARACAO}
@@ -295,12 +295,13 @@ export function CentralDeMensagens({ tenantId }: Props) {
                       onClick={() => setAba(a.id)}
                       data-testid={`aba-${a.id}`}
                       className={clsx(
-                        "-mb-px min-h-11 min-w-0 flex-1 cursor-pointer truncate border-b-2 px-1 text-xs font-medium sm:text-sm",
+                        "-mb-px flex min-h-11 min-w-0 flex-1 cursor-pointer flex-col items-center justify-center border-b-2 px-0.5 py-1 text-xs leading-tight font-medium sm:flex-row sm:gap-1 sm:text-sm",
                         "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus",
                         ativa ? "border-[color:var(--color-accent)] text-ink" : "border-transparent text-ink-soft hover:text-ink",
                       )}
                     >
-                      {a.rotulo} ({n > 99 ? "99+" : n})
+                      <span>{a.rotulo}</span>
+                      <span className="tabular-nums">({n > 99 ? "99+" : n})</span>
                     </button>
                   );
                 })}

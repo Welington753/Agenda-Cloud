@@ -132,9 +132,12 @@ export function aberturasSemResposta(central: CentralDeMensagens): MinhaAbertura
   return central.minhasAberturas.filter((a) => !naLista.has(a.tentativaId));
 }
 
-/** Número do selo: o que espera alguém agir (pendentes e respostas devidas). */
+/** Número do selo: o que espera alguém agir. A pergunta de uma abertura só
+ * soma quando a mensagem não está já entre as pendentes (sem contar duas vezes). */
 export function contagemDoSelo(central: CentralDeMensagens): number {
-  return central.pendentes.length + aberturasSemResposta(central).length;
+  const pendentes = new Set(central.pendentes.map((m) => m.id));
+  const tarefas = new Set(aberturasSemResposta(central).map((a) => a.tarefaId).filter((id) => !pendentes.has(id)));
+  return pendentes.size + tarefas.size;
 }
 
 export function textoDaAbertura(a: MinhaAbertura, tz: string | null): string {

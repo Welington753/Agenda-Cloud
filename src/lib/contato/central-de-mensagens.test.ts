@@ -174,9 +174,10 @@ describe("aberturas sem resposta (retorno do WhatsApp, aba antiga)", () => {
         msg({ id: "a", reserva: { por: "Você", desde: "x", expiraEm: "2026-12-14T13:15:00.000Z", tentativaId: "t1", minha: true } }),
         msg({ id: "b" }),
       ],
-      minhasAberturas: [abertura("t1", "a"), abertura("t0", "a")],
+      minhasAberturas: [abertura("t1", "a"), abertura("t0", "a"), abertura("t9", "z")],
     });
-    expect(aberturasSemResposta(c).map((a) => a.tentativaId)).toEqual(["t0"]);
+    expect(aberturasSemResposta(c).map((a) => a.tentativaId)).toEqual(["t0", "t9"]);
+    // "a" já está entre as pendentes: só a pergunta de "z" soma.
     expect(contagemDoSelo(c)).toBe(3);
     expect(textoDaAbertura(abertura("t0", "a"), TZ)).toBe(
       "Você abriu a mensagem de Bia (lembrete de 2 horas) às 10:10. Enviou a mensagem?",
