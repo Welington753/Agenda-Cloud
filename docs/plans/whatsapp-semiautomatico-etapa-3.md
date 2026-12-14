@@ -293,8 +293,32 @@ O usuário autorizou implementar, testar, fazer commits, push e abrir os 2 PRs. 
 - `test/whatsapp-manual-postgres.db-e2e-spec.ts`: 13;
 - isolamento, prontidão (43), consentimento, notificações, Meta e listas de migrations: 9 arquivos, 91 testes, num PostgreSQL 18 descartável com TLS (cluster da demonstração da etapa 2, porta 55460, banco `teste_manual`).
 
-**PR 2 (web):** ainda não aberto. Contém a central na Agenda, os textos e os testes.
+**PR 1 aberto:** #207, para `integration/nestjs-typeorm-frontend`.
+- A primeira rodada do CI falhou em dois testes antigos, corrigidos em 63311f0:
+  - a contagem de tabelas do teste da migration (75 para 76);
+  - a ordem dos eventos no db-e2e de consentimento, que ordenava o id como texto.
+- Na segunda rodada, o workflow da migration passou.
+
+**PR 2 (web):** #208, empilhado no #207 (branch `feat/whatsapp-semiautomatico-web`, que recebeu o #207 por merge, sem force push). O CI roda por `workflow_dispatch`.
+- `src/lib/api/whatsapp-manual-api.ts` e `src/lib/contato/central-de-mensagens.ts` (regras puras), com testes.
+- Os três textos em `src/lib/contato/whatsapp.ts` (`mensagemManual`).
+- O componente `src/components/conta/central-de-mensagens.tsx` (e o item), com o botão Mensagens em `src/app/conta/agendamentos/page.tsx`, logo abaixo das abas da Agenda, na lista e no calendário.
+- O teste de navegador `tests/browser/whatsapp-semiautomatico-flow.spec.ts` (`npm run test:browser:whatsapp-semiautomatico`, com passo próprio no CI). Passou localmente.
+
+**Achado fora do escopo:** no celular, a barra inferior da área da conta fica por cima do `PainelLateral` (vale também para Nova reserva). A central só reserva uma folga no fim da lista.
+
+**Demonstração:** `AgendaCloud-operacoes/teste-whatsapp-semiautomatico`.
+- Endereço `http://127.0.0.7:3710`, API na porta 3711.
+- Banco `teste_semiauto` no PostgreSQL da demonstração da etapa 2 (porta 55460).
+- Build da worktree `C:/wt/semiauto-demo`.
+- Roteiro em `LEIA-ME.txt`.
+
+**Próximo passo:**
+1. CI verde nos heads finais de #207 e #208.
+2. Revisão visual do usuário na demonstração.
+3. Merge só com autorização.
 
 **Só neste computador:**
-- a worktree `C:/wt/semiauto`;
-- o banco descartável `teste_manual`.
+- as worktrees `C:/wt/semiauto` e `C:/wt/semiauto-demo`;
+- os bancos descartáveis `teste_manual`, `teste_suites` e `teste_semiauto`;
+- a pasta da demonstração.
