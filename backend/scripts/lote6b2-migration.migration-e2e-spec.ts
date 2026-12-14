@@ -232,8 +232,9 @@ describe.skipIf(!DIRECT_URL)('Lote 6B.2 — integração real com PostgreSQL des
       // cash_session_totals (CashSessions).
       // 73 com sale_draft_counters, sale_drafts e sale_draft_lines
       // (SaleDrafts); 74 com sale_draft_requests (SaleDraftRequests); 75 com
-      // pdv_cash_requirement (PdvCashRequirement).
-      expect(Number(tables.rows[0]?.n)).toBe(75);
+      // pdv_cash_requirement (PdvCashRequirement); 76 com
+      // notification_manual_attempts (NotificationManualWhatsapp).
+      expect(Number(tables.rows[0]?.n)).toBe(76);
       expect(migrations.rows.map((r) => r.name).sort()).toEqual([...TODAS_AS_MIGRATIONS].sort());
       expect(extensions.rows.map((r) => r.extname).sort()).toEqual(['btree_gist', 'citext']);
       expect(priceNullable.rows[0]?.is_nullable).toBe('YES');
