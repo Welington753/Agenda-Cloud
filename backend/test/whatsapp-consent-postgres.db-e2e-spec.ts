@@ -94,6 +94,8 @@ describe.skipIf(!DIRECT_URL)('consentimento do WhatsApp contra PostgreSQL descar
   let horarios: ProfessionalWorkingHoursService;
   let consent: ConsumerWhatsappConsentService;
   let planId: string;
+  /** Estabelecimentos criados aqui, para limpar o que o banco compartilhado não deve herdar. */
+  const criados: string[] = [];
   let relogio = ANTECEDENCIA;
   const agora = () => relogio;
   /** Avança o relógio (eventos em ordem conhecida). */
@@ -152,6 +154,7 @@ describe.skipIf(!DIRECT_URL)('consentimento do WhatsApp contra PostgreSQL descar
     const tenant = await ds.manager.save(
       ds.manager.create(Tenant, { slug, category: BusinessCategory.OTHER, timezone: SP, planId, status: TenantStatus.ACTIVE }),
     );
+    criados.push(tenant.id);
     await ds.query('UPDATE tenants SET access_legacy_since = now() WHERE id = $1', [tenant.id]);
     const unitName = `Estúdio ${nome}`;
     await ds.manager.save(ds.manager.create(Unit, { tenantId: tenant.id, name: unitName, address: 'Rua X', timezone: SP, isPrimary: true }));
@@ -244,7 +247,16 @@ describe.skipIf(!DIRECT_URL)('consentimento do WhatsApp contra PostgreSQL descar
   });
 
   afterAll(async () => {
-    if (ds?.isInitialized) await ds.destroy();
+    if (!ds?.isInitialized) return;
+    // Os pedidos públicos daqui gravam avisos de push PENDENTES no relógio
+    // de teste (2027-03-01). No banco compartilhado do CI, a segunda passada
+    // do push-postgres usa o mesmo relógio e um lote de 20: estes avisos
+    // tomariam o lugar dos dele. Nenhum disparador roda aqui, então não há
+    // entrega ligada a eles.
+    if (criados.length > 0) {
+      await ds.query(`DELETE FROM booking_request_alerts WHERE tenant_id = ANY($1) AND status = 'PENDING'`, [criados]);
+    }
+    await ds.destroy();
   });
 
   // ------------------------------------------------------------ público
