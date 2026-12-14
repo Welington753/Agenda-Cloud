@@ -1,8 +1,9 @@
 # WhatsApp oficial — etapa 2: consentimento e retirada
 
-**Situação:** plano em revisão. Nada implementado.
+**Situação:** plano fechado. Nada implementado.
 - D1, D2, D3, D5 e D9 foram respondidas pelo usuário em 11/12/2026.
-- D4, D6, D7 e D8 aguardam resposta (seção 12).
+- D4, D6, D7 e D8, e a equivalência de número (seção 3), foram respondidas
+  em 14/12/2026 (seção 12).
 
 O envio continua **desligado** (etapa 1, PR #201, mesclado em `bc7103f`).
 Ele permanece bloqueado até existirem a retirada pelo webhook e a
@@ -69,9 +70,25 @@ Marketing exigiria outro aceite, com outro texto.
   `whatsapp_consent_current` compara o texto exato.
 - Sem tratar isso, uma retirada registrada numa forma seria contornada por
   um cadastro ou pedido com a outra.
-- **Regra:** dentro do estabelecimento, eventos de números com a mesma
+- **Regra** (aprovada pelo usuário em 14/12/2026): dentro do
+  estabelecimento, eventos de números com a mesma
   `consumer_phone_match_key` contam como do mesmo número. Número sem chave
   (formato inválido) usa só o texto exato.
+- **Números distintos não se confundem.** A chave só iguala o celular de 9
+  dígitos com 2º dígito de 6 a 9 (`+55 DD 9 6xxx-xxxx`) à forma antiga de 8
+  dígitos do mesmo DDD (`+55 DD 6xxx-xxxx`), que não existe como outro
+  número desde a migração para o nono dígito. Ficam separados:
+  - DDDs diferentes;
+  - fixo (8 dígitos começando de 2 a 5) e qualquer celular;
+  - celular de 9 dígitos com 2º dígito de 0 a 5 (chave = o próprio número);
+  - número estrangeiro (chave = o próprio número);
+  - `+55` inválido (sem chave: só o texto exato).
+
+  O teste unitário e o db-e2e cobrem cada uma dessas separações, além da
+  junção das duas formas.
+- **A retirada não é contornada:** a conferência pela chave vale para o
+  público, para o registro pelo responsável e para o executor. Um `OPT_OUT`
+  numa forma barra o aceite público e o envio na outra.
 - Vale para:
   - a decisão de envio do executor;
   - a situação mostrada na ficha;
@@ -150,13 +167,29 @@ Nunca devolve o telefone de novo, nem dado de outro estabelecimento.
 |---|---|---|
 | Aceite | `tipo: 'OPT_IN'`, `canal`, `declaracao: true`, `expectedUpdatedAt` | `OPT_IN`, `source = ESTABELECIMENTO_<CANAL>` |
 | Nova autorização depois de retirada | aceite + `retomada: { idDaRetirada, declaracao: true }` | `OPT_IN`, `source = ESTABELECIMENTO_RETOMADA_<CANAL>` |
-| Retirada | `tipo: 'OPT_OUT'`, `expectedUpdatedAt` | `OPT_OUT`, `source = ESTABELECIMENTO_RETIRADA` |
+| Retirada | `tipo: 'OPT_OUT'`, `declaracao: true`, `expectedUpdatedAt` | `OPT_OUT`, `source = ESTABELECIMENTO_RETIRADA` |
 
-`<CANAL>`: `PRESENCIAL`, `TELEFONE` ou `MENSAGEM` (D4). O maior valor
-(`ESTABELECIMENTO_RETOMADA_PRESENCIAL`) tem 35 caracteres.
+`<CANAL>`: `PRESENCIAL`, `TELEFONE` ou `MENSAGEM`, **obrigatório** no aceite
+e na nova autorização (D4). O maior valor
+(`ESTABELECIMENTO_RETOMADA_PRESENCIAL`) tem 35 caracteres. A retirada não
+pede canal.
+
+**Quem registra (D6):**
+- Aceite e nova autorização: quem gerencia clientes (`canManageConsumers`).
+- Retirada pedida pelo cliente: quem gerencia **ou** quem só consulta
+  clientes (`canViewConsumers`). Para quem só consulta, é a única escrita
+  liberada, e só para essa finalidade:
+  - a regra fica numa função própria em `consumer-access.ts`
+    (`canRecordWhatsappOptOut`), sem ampliar `canViewConsumers`;
+  - nenhuma outra rota de Clientes muda de permissão;
+  - confirmação explícita: a tela mostra T5 e o corpo exige
+    `declaracao: true`;
+  - auditoria com o autor, como as outras operações.
+- Sem a permissão: 403 com a mensagem da área. O GET exige
+  `canViewConsumers`.
 
 **Regras comuns:**
-- `resolveAuthorizedTenant` (sem vínculo, 404). A permissão está em D6.
+- `resolveAuthorizedTenant` (sem vínculo, 404).
 - Uma transação:
   1. trava o telefone (`travarTelefoneDoCliente`);
   2. trava o cadastro `FOR UPDATE`;
@@ -219,8 +252,10 @@ número a que foi dada.
   envio: a tarefa termina `SKIPPED` no horário dela.
 - Nova autorização válida antes desse horário faz a tarefa sair
   normalmente.
-- Motivo de `SKIPPED` (D7):
-  - `AUTORIZACAO_RETIRADA` quando há retirada no estabelecimento;
+- Motivo de `SKIPPED` (D7, aprovada em 14/12/2026; só o texto de
+  `outcome_reason`, sem migration):
+  - `AUTORIZACAO_RETIRADA` quando há retirada no estabelecimento (esta
+    etapa);
   - `SEM_AUTORIZACAO` quando não há registro;
   - `BLOQUEADO_PELO_NUMERO` quando há "SAIR", depois da etapa do webhook.
 - **Janela residual:** tarefa já em `SENDING` quando a retirada é gravada
@@ -281,6 +316,18 @@ etapa do webhook cria:
 - o último evento de plataforma do número não é `BLOQUEIO`;
 - o último evento do número equivalente no estabelecimento é `OPT_IN`;
 - esse `OPT_IN` é posterior ao último `BLOQUEIO`, se houver.
+
+**Texto da confirmação (D8, aprovada em 14/12/2026).** Antes da ativação,
+a frase final da confirmação ("Se precisar mudar, responda esta mensagem.",
+em `notification-messages.ts`) passa a ser:
+
+> Para alterar seu agendamento, fale com {estabelecimento}. Para não
+> receber mais mensagens automáticas do TimVix, responda SAIR.
+
+- Entra com a etapa do webhook, porque o "SAIR" só é atendido depois dela.
+- Muda o texto e o template da Meta, não horários nem quantidade de
+  mensagens.
+- **Nada muda nesta etapa.**
 
 **Decisões que ficam para a etapa do webhook:**
 - palavras aceitas: "SAIR" e variações, palavra de retorno;
@@ -366,7 +413,10 @@ Nenhuma está decidida, e nada aqui afirma conformidade.
   - `RETIRADA_ANTERIOR` e `RETIRADA_ALTERADA`;
   - nova autorização com origem, autor e retirada substituída;
   - `CLIENTE_ALTERADO`, lápide e cliente sem telefone;
-  - permissões (403 sem permissão; 404 de outro estabelecimento);
+  - permissões (403 sem permissão; 404 de outro estabelecimento; quem só
+    consulta registra a retirada e recebe 403 no aceite e na nova
+    autorização);
+  - canal obrigatório no aceite e na nova autorização;
   - corrida entre aceite e retirada;
   - isolamento entre estabelecimentos;
   - número compartilhado;
@@ -383,24 +433,20 @@ Nenhuma está decidida, e nada aqui afirma conformidade.
 
 ## 12. Decisões
 
-**Respondidas em 11/12/2026:**
+Todas respondidas pelo usuário. Nenhuma pendente.
 
-| # | Escolha do usuário |
-|---|---|
-| D1 | Aceite gravado no envio do pedido, só com a caixa marcada. Não confirma a reserva nem autoriza publicidade. |
-| D2 | O formulário público não desfaz retirada. |
-| D3 | Nova autorização só se efetivamente recebida, com origem, autor e confirmação explícita. Não basta um clique para ignorar a retirada. |
-| D5 | "SAIR" interrompe todas as mensagens automáticas do número único da plataforma (seção 8). |
-| D9 | Textos propostos (seção 9) e decisões de privacidade em aberto (seção 10). Sem aprovação jurídica registrada. |
-
-**Aguardando resposta:**
-
-| # | Pergunta | Recomendação |
+| # | Data | Escolha do usuário |
 |---|---|---|
-| D4 | Registrar o canal do aceite dado ao estabelecimento? | Sim: `PRESENCIAL`, `TELEFONE` ou `MENSAGEM`, obrigatório no aceite e na nova autorização. |
-| D6 | Quem registra? | Aceite e nova autorização: quem pode editar o cliente (`canManageConsumers`). Retirada: quem pode ver o cliente (`canViewConsumers`), porque só restringe e deve ser atendida logo. |
-| D7 | Motivos separados de `SKIPPED`? | Sim: `AUTORIZACAO_RETIRADA` nesta etapa, `BLOQUEADO_PELO_NUMERO` na do webhook. Só texto de `outcome_reason`, sem migration. |
-| D8 | O texto atual da confirmação diz "Se precisar mudar, responda esta mensagem", e ninguém lê as respostas ao número | Antes da ativação, trocar por "Para mudar, fale com o {estabelecimento}. Para não receber mais, responda SAIR." Muda o texto e o template, não horários nem quantidade. Precisa de aprovação própria; nada muda nesta etapa. |
+| D1 | 11/12/2026 | Aceite gravado no envio do pedido, só com a caixa marcada. Não confirma a reserva nem autoriza publicidade. |
+| D2 | 11/12/2026 | O formulário público não desfaz retirada. |
+| D3 | 11/12/2026 | Nova autorização só se efetivamente recebida, com origem, autor e confirmação explícita. Não basta um clique para ignorar a retirada. |
+| D4 | 14/12/2026 | Canal obrigatório (`PRESENCIAL`, `TELEFONE` ou `MENSAGEM`) para registrar o aceite e a nova autorização. |
+| D5 | 11/12/2026 | "SAIR" interrompe todas as mensagens automáticas do número único da plataforma (seção 8). |
+| D6 | 14/12/2026 | Quem gerencia clientes registra aceite e nova autorização. Quem só consulta clientes registra apenas a retirada pedida pelo cliente, exclusivamente para essa finalidade, com confirmação e auditoria (seção 5). |
+| D7 | 14/12/2026 | Motivos separados: `AUTORIZACAO_RETIRADA` nesta etapa e `BLOQUEADO_PELO_NUMERO` na do webhook. |
+| D8 | 14/12/2026 | Alteração futura da confirmação para "Para alterar seu agendamento, fale com {estabelecimento}. Para não receber mais mensagens automáticas do TimVix, responda SAIR." Entra com a etapa do webhook, antes da ativação (seção 8); nada muda nesta etapa. |
+| D9 | 11/12/2026 | Textos propostos (seção 9) e decisões de privacidade em aberto (seção 10). Sem aprovação jurídica registrada. |
+| Equivalência | 14/12/2026 | As formas com e sem o nono dígito são tratadas pela chave existente (`consumer_phone_match_key`), sem confundir números distintos e sem permitir contornar a retirada (seção 3). |
 
 ## 13. Escopo e migrations
 
@@ -423,16 +469,19 @@ Nenhuma está decidida, e nada aqui afirma conformidade.
 
 **Não feito:** implementação.
 
-**Pausa em 11/12/2026:**
-- etapa 1 mesclada em `bc7103f`, sem publicação, com o envio desligado;
-- etapa 2 apenas planejada, neste PR #202 (sem merge);
-- D4, D6, D7 e D8 aguardam a decisão do usuário;
-- **nenhuma implementação começa antes dessas respostas.**
+**Pausa em 11/12/2026:** etapa 1 mesclada em `bc7103f`, sem publicação,
+com o envio desligado; D4, D6, D7 e D8 aguardavam o usuário.
+
+**Retomada em 14/12/2026:** D4, D6, D7, D8 e a equivalência de número
+respondidas e incorporadas. Plano fechado. O usuário autorizou o merge do
+PR #202 se a revisão confirmasse mudança só de documentação.
 
 **Próximo passo:**
-1. respostas a D4, D6, D7 e D8;
-2. fechar o plano;
-3. branch do PR 1 (API) a partir de `integration/nestjs-typeorm-frontend`;
-4. PR 2 (web).
+1. plano de implementação, apresentado ao usuário antes de qualquer código;
+2. branch do PR 1 (API) a partir de `integration/nestjs-typeorm-frontend`;
+3. PR 2 (web).
+
+Fora desta etapa, para a do webhook: "SAIR" global, palavra de retorno,
+`whatsapp_platform_blocks` e o texto D8. O envio continua desligado.
 
 **Só neste computador:** nada.
