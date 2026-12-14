@@ -11,6 +11,8 @@ import {
   avisoDoNumeroCompartilhado,
   avisoDoRegistro,
   canalDoEvento,
+  dataCurta,
+  dataEHora,
   declaracaoDaNovaAutorizacao,
   declaracaoDoAceite,
   descricaoDoEvento,
@@ -38,6 +40,7 @@ function consentimento(c: Partial<ConsentimentoDoWhatsapp> = {}): ConsentimentoD
     totalNoHistorico: 0,
     updatedAt: EM,
     envioAutomaticoAtivo: false,
+    fusoHorario: FUSO,
     ...c,
   };
 }
@@ -64,6 +67,24 @@ describe("canalDoEvento", () => {
     expect(canalDoEvento("WEBHOOK_SAIR")).toBe("Outra origem");
     expect(canalDoEvento("ESTABELECIMENTO_FAX")).toBe("Outra origem");
     expect(canalDoEvento("ESTABELECIMENTO_RETOMADA_FAX")).toBe("Outra origem");
+  });
+});
+
+describe("data e hora no fuso do estabelecimento", () => {
+  it("histórico: data e hora no fuso, não no do aparelho", () => {
+    // 02:30 UTC de 11/12 ainda é 10/12 em São Paulo (UTC-3) e já é 11/12 em Lisboa.
+    expect(dataEHora("2026-12-11T02:30:00.000Z", "America/Sao_Paulo")).toBe("10/12/2026 às 23:30");
+    expect(dataEHora("2026-12-11T02:30:00.000Z", "Europe/Lisbon")).toBe("11/12/2026 às 02:30");
+    expect(dataEHora("2026-12-10T15:05:00.000Z", "America/Manaus")).toBe("10/12/2026 às 11:05");
+    expect(dataCurta("2026-12-11T02:30:00.000Z", "America/Sao_Paulo")).toBe("10/12/2026");
+  });
+
+  it("meia-noite sai como 00, nunca 24", () => {
+    expect(dataEHora("2026-12-11T03:00:00.000Z", "America/Sao_Paulo")).toBe("11/12/2026 às 00:00");
+  });
+
+  it("fuso inválido não quebra a tela", () => {
+    expect(dataEHora("2026-12-11T02:30:00.000Z", "Fuso/Inexistente")).toMatch(/^\d{2}\/\d{2}\/2026 às \d{2}:\d{2}$/);
   });
 });
 

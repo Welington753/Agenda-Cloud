@@ -897,6 +897,8 @@ test.describe("clientes do estabelecimento", () => {
     await expect(cartao.getByTestId("whatsapp-evento").nth(0)).toContainText("Nova autorização");
     await expect(cartao.getByTestId("whatsapp-evento").nth(1)).toContainText("Autorização retirada");
     await expect(cartao.getByTestId("whatsapp-evento").nth(2)).toContainText("Autorização registrada");
+    // Data e hora no fuso do estabelecimento.
+    await expect(cartao.getByTestId("whatsapp-evento").first()).toContainText(/\d{2}\/\d{2}\/\d{4} às \d{2}:\d{2}/);
     await expect(cartao).not.toContainText(/foi enviad|será enviad|vai receber|vai chegar/);
     await expect(cartao).not.toContainText(/pediu para parar|pedido para parar/i);
     await page.screenshot({ path: test.info().outputPath("ficha-whatsapp-computador.png"), fullPage: true });

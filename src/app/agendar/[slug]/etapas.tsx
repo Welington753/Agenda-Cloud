@@ -12,7 +12,7 @@ import {
   whatsappPlausivel,
   type DiaOferecido,
 } from "@/lib/agendamento-publico/agendamento-publico";
-import type { Escolhas, HorarioEscolhido } from "@/lib/agendamento-publico/fluxo-publico";
+import { TEXTO_DA_REVISAO_DO_ACEITE, type Escolhas, type HorarioEscolhido } from "@/lib/agendamento-publico/fluxo-publico";
 import { Botao } from "@/components/ui/button";
 import { Cartao, CartaoCorpo } from "@/components/ui/card";
 import { CartaoServico, Dias, Horarios, ResumoDaCombinacao, type EstadoHorarios } from "./escolhas";
@@ -305,7 +305,7 @@ export function EtapaRevisar({
               { rotulo: "Nome", valor: nome.trim(), testId: "resumo-nome" },
               { rotulo: "WhatsApp", valor: whatsapp.trim(), testId: "resumo-whatsapp" },
               ...(aceitaWhatsapp
-                ? [{ rotulo: "Confirmações e lembretes pelo WhatsApp", valor: "Autorizados", testId: "resumo-aceite-whatsapp" }]
+                ? [{ rotulo: "Mensagens", valor: TEXTO_DA_REVISAO_DO_ACEITE, testId: "resumo-aceite-whatsapp" }]
                 : []),
             ]}
           />

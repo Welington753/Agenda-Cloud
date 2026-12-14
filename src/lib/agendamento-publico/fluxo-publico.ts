@@ -78,6 +78,11 @@ export function complementoDoAceitePublico(estabelecimento: string): string {
 
 /** Aviso temporário, enquanto o envio automático estiver desligado: não
  * promete mensagem nenhuma. */
+/** Linha da revisão, só com a caixa marcada. Diz o desejo da pessoa, nunca
+ * que uma autorização (talvez retirada antes) foi reativada: o servidor não
+ * desfaz uma retirada pelo agendamento público. */
+export const TEXTO_DA_REVISAO_DO_ACEITE = "Desejo receber confirmações e lembretes pelo WhatsApp";
+
 export const AVISO_DO_ACEITE_PUBLICO = "O envio automático ainda não está disponível. Esta opção não confirma o agendamento.";
 
 /** Profissionais que fazem TODOS os serviços escolhidos. */

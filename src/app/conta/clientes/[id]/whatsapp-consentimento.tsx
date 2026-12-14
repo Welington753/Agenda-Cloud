@@ -242,7 +242,7 @@ export function WhatsappConsentimento({
             <div className="space-y-4" data-testid={`whatsapp-passo-${passo.modo}`}>
               {passo.modo === "retomada" && (
                 <p className="rounded-[var(--radius-control)] border border-border bg-warning-soft p-3 text-ink" data-testid="whatsapp-retirada-anterior">
-                  {avisoDaRetiradaAnterior(dataCurta(passo.retirada.desde))}
+                  {avisoDaRetiradaAnterior(dataCurta(passo.retirada.desde, estado.status === "pronto" ? estado.dados.fusoHorario : undefined))}
                 </p>
               )}
 

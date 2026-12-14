@@ -30,6 +30,8 @@ export interface ConsentimentoDoWhatsapp {
   updatedAt: string;
   /** Enquanto `false`, nenhuma tela promete envio. */
   envioAutomaticoAtivo: boolean;
+  /** Fuso do estabelecimento (IANA): datas e horas dos eventos são mostradas nele. */
+  fusoHorario: string;
   gravado?: boolean;
 }
 
@@ -68,6 +70,7 @@ export function ehConsentimentoDoWhatsapp(v: unknown): v is ConsentimentoDoWhats
     inteiro(v.totalNoHistorico) &&
     texto(v.updatedAt) &&
     typeof v.envioAutomaticoAtivo === "boolean" &&
+    texto(v.fusoHorario) &&
     (v.gravado === undefined || typeof v.gravado === "boolean")
   );
 }

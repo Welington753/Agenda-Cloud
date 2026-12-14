@@ -60,9 +60,30 @@ export function tituloDoEvento(e: Pick<EventoDoWhatsapp, "tipo" | "origem">): st
   return RETOMADA.test(e.origem) ? "Nova autorização" : "Autorização registrada";
 }
 
-/** Data curta (dd/mm/aaaa) do instante, no fuso indicado (o do aparelho, sem fuso). */
+/** Partes de data e hora do instante no fuso do estabelecimento. Fuso
+ * inválido não quebra a tela: cai no fuso do aparelho. */
+function partes(iso: string, timeZone?: string): Record<"day" | "month" | "year" | "hour" | "minute", string> {
+  const opcoes = { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
+  let formatador: Intl.DateTimeFormat;
+  try {
+    formatador = new Intl.DateTimeFormat("pt-BR", { ...opcoes, timeZone });
+  } catch {
+    formatador = new Intl.DateTimeFormat("pt-BR", opcoes);
+  }
+  const p = Object.fromEntries(formatador.formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+  return { day: p.day, month: p.month, year: p.year, hour: p.hour, minute: p.minute };
+}
+
+/** Data curta (dd/mm/aaaa) do instante, no fuso do estabelecimento. */
 export function dataCurta(iso: string, timeZone?: string): string {
-  return new Date(iso).toLocaleDateString("pt-BR", { timeZone, day: "2-digit", month: "2-digit", year: "numeric" });
+  const p = partes(iso, timeZone);
+  return `${p.day}/${p.month}/${p.year}`;
+}
+
+/** Data e hora ("dd/mm/aaaa às hh:mm") no fuso do estabelecimento: histórico. */
+export function dataEHora(iso: string, timeZone?: string): string {
+  const p = partes(iso, timeZone);
+  return `${p.day}/${p.month}/${p.year} às ${p.hour}:${p.minute}`;
 }
 
 export interface DetalhesDoRegistro {

@@ -168,6 +168,7 @@ describe("preferência de mensagens do WhatsApp", () => {
     totalNoHistorico: 1,
     updatedAt: "2026-12-10T15:00:00.000Z",
     envioAutomaticoAtivo: false,
+    fusoHorario: "America/Sao_Paulo",
   };
 
   it("GET no caminho do cliente valida a forma; situação desconhecida é indisponível", async () => {
@@ -179,6 +180,8 @@ describe("preferência de mensagens do WhatsApp", () => {
     mockFetch(200, { ...VISTA, situacao: "TALVEZ" });
     expect(await lerConsentimentoDoWhatsapp("t1", "c1")).toEqual({ ok: false, falha: { tipo: "indisponivel" } });
     mockFetch(200, { ...VISTA, envioAutomaticoAtivo: undefined });
+    expect(await lerConsentimentoDoWhatsapp("t1", "c1")).toEqual({ ok: false, falha: { tipo: "indisponivel" } });
+    mockFetch(200, { ...VISTA, fusoHorario: undefined });
     expect(await lerConsentimentoDoWhatsapp("t1", "c1")).toEqual({ ok: false, falha: { tipo: "indisponivel" } });
   });
 

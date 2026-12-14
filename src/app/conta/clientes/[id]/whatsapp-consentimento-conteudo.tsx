@@ -13,7 +13,7 @@ import {
   apresentacaoDaSituacao,
   avisoDoEnvio,
   avisoDoNumeroCompartilhado,
-  dataCurta,
+  dataEHora,
   descricaoDoEvento,
 } from "@/lib/clientes/whatsapp-consentimento";
 
@@ -47,7 +47,7 @@ export function ConteudoDoCartao({
   aoRetomada: (retirada: RetiradaDoWhatsapp) => void;
   aoRetirada: () => void;
 }) {
-  const { selo, cor, detalhes, observacao } = apresentacaoDaSituacao(dados);
+  const { selo, cor, detalhes, observacao } = apresentacaoDaSituacao(dados, dados.fusoHorario);
   const compartilhado = avisoDoNumeroCompartilhado(dados.cadastrosComOMesmoNumero);
   const envio = avisoDoEnvio(dados);
   const comTelefone = dados.situacao !== "SEM_TELEFONE";
@@ -136,7 +136,7 @@ export function ConteudoDoCartao({
               const { titulo, canal, responsavel } = descricaoDoEvento(e);
               return (
                 <li key={e.id} className="grid grid-cols-[auto_1fr] gap-x-3 px-3 py-2.5 text-sm" data-testid="whatsapp-evento">
-                  <span className="text-ink-soft tabular-nums">{dataCurta(e.em)}</span>
+                  <span className="text-ink-soft tabular-nums">{dataEHora(e.em, dados.fusoHorario)}</span>
                   <span className="min-w-0">
                     <span className="block font-medium text-ink">{titulo}</span>
                     <span className="block text-xs text-ink-soft">

@@ -365,8 +365,9 @@ que não depende do gênero do nome. Nunca "no", "na", "do", "da", "pelo" ou
   > O envio automático ainda não está disponível. Esta opção não confirma o
   > agendamento.
 
-  Na revisão do pedido, só com a caixa marcada: "Confirmações e lembretes
-  pelo WhatsApp: Autorizados".
+  Na revisão do pedido, só com a caixa marcada: "Mensagens: Desejo receber
+  confirmações e lembretes pelo WhatsApp". Nunca "Autorizados": se o número
+  tinha retirado a autorização, o público não a reativa (D2).
 
   Com a política de privacidade pronta, entra também: "Saiba como usamos
   seus dados na Política de privacidade" (decisão P3).
@@ -386,7 +387,8 @@ que não depende do gênero do nome. Nunca "no", "na", "do", "da", "pelo" ou
   - Número compartilhado: "Vale para os {N} cadastros com este número."
   - Envio desligado, em nota no fim do cartão: "O envio automático ainda não
     está disponível. As autorizações ficam registradas."
-  - Histórico: data, "Autorização registrada", "Nova autorização" ou
+  - Histórico: data e hora ("dd/mm/aaaa às hh:mm") no fuso do
+    estabelecimento (`fusoHorario` na resposta da API), "Autorização registrada", "Nova autorização" ou
     "Autorização retirada", e "{canal} · {responsável}".
   - `BLOQUEADO_PELO_NUMERO` (etapa do webhook): texto a definir com a
     decisão P5, na mesma forma.
@@ -578,8 +580,17 @@ relação com esta mudança). No #203, só a mensagem `RETIRADA_ANTERIOR_MESSAGE
 texto (a tela não a mostra: usa o `code`). Demonstração refeita com o
 build novo.
 
+**Aprovação e ajustes finais (14/12/2026).** O usuário aprovou o visual da
+ficha e pediu dois ajustes, feitos: histórico com data e hora no fuso do
+estabelecimento (a API devolve `fusoHorario`) e, na revisão do público,
+"Desejo receber confirmações e lembretes pelo WhatsApp" no lugar de
+"Autorizados". Revisão final do #203 e do #204 sem defeitos; db-e2e de
+consentimento, isolamento, prontidão do schema e Meta (56 casos) passaram
+num PostgreSQL 18 descartável com TLS. O usuário autorizou o merge do #203
+e depois do #204 com o CI verde nos heads finais, preservando as branches.
+
 **Próximo passo:**
-1. Nova validação visual do usuário na demonstração.
+1. Merge do #203 e do #204 com o CI verde (autorizado em 14/12/2026).
 2. Com o OK e o CI verde no head final: merge do #203. Depois, o #204 passa a apontar para a integração e é mesclado.
 3. Publicação só por pedido explícito, nesta ordem: migration 42 pelo runbook, API, web.
 4. Diagnóstico das alternativas gratuitas: entregue na conversa de 14/12/2026, sem implementação.

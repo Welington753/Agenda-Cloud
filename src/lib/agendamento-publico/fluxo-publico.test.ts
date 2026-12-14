@@ -16,6 +16,7 @@ import {
   etapaAnterior,
   etapaMaxima,
   AVISO_DO_ACEITE_PUBLICO,
+  TEXTO_DA_REVISAO_DO_ACEITE,
   TEXTO_DO_ACEITE_PUBLICO,
   complementoDoAceitePublico,
   type Escolhas,
@@ -152,6 +153,11 @@ describe("autorização do WhatsApp no agendamento público (T1)", () => {
       "Mensagens sobre meus agendamentos com Barbearia Silva, sem publicidade. Posso cancelar a autorização quando quiser.",
     );
     expect(complementoDoAceitePublico("Barbearia Silva")).not.toMatch(/\b(no|na|do|da|pelo|pela) Barbearia/);
+  });
+
+  it("a revisão diz o desejo da pessoa, nunca que uma autorização foi reativada", () => {
+    expect(TEXTO_DA_REVISAO_DO_ACEITE).toBe("Desejo receber confirmações e lembretes pelo WhatsApp");
+    expect(TEXTO_DA_REVISAO_DO_ACEITE).not.toMatch(/autoriza|reativ/i);
   });
 
   it("o aviso temporário não promete envio e diz que não confirma o agendamento", () => {

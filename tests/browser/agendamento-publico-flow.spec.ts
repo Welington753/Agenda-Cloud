@@ -316,7 +316,8 @@ test("agendamento público: página ativada, pedido pendente, painel do dono, co
   await semRolagemHorizontal(p);
   await p.screenshot({ path: test.info().outputPath("publico-aceite-whatsapp-celular.png"), fullPage: true });
   await p.getByTestId("revisar-pedido").click();
-  await expect(p.getByTestId("resumo-aceite-whatsapp")).toContainText("Autorizados");
+  await expect(p.getByTestId("resumo-aceite-whatsapp")).toContainText("Desejo receber confirmações e lembretes pelo WhatsApp");
+  await expect(p.getByTestId("resumo-aceite-whatsapp")).not.toContainText("Autorizad");
   await semRolagemHorizontal(p);
   await p.screenshot({ path: test.info().outputPath("publico-formulario-celular.png"), fullPage: true });
   // Clique duplo: um pedido só.
