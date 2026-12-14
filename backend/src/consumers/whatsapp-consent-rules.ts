@@ -189,7 +189,7 @@ export function instanteDoNovoEvento(agora: Date, atual: Pick<EventoDoNumero, 'o
 }
 
 export const RETIRADA_ANTERIOR_MESSAGE =
-  'O cliente pediu para parar de receber mensagens automáticas. Para voltar, registre a nova autorização com o canal e a confirmação.';
+  'O cliente retirou a autorização de mensagens automáticas. Para voltar, registre a nova autorização com o canal e a confirmação.';
 export const RETIRADA_ALTERADA_MESSAGE =
   'A situação das mensagens deste cliente mudou enquanto a tela estava aberta. Confira de novo antes de registrar.';
 export const SEM_TELEFONE_PARA_MENSAGENS_MESSAGE =
