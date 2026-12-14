@@ -44,11 +44,17 @@ export interface EventoDoHistorico extends EventoDoNumero {
   recordedByName: string | null;
 }
 
-/** Filtro do número equivalente: `$1` = estabelecimento, `$2` = telefone normalizado. */
-const DO_NUMERO = `e.tenant_id = $1
-  AND (e.whatsapp_normalized = $2::text
-       OR (consumer_phone_match_key($2::text) IS NOT NULL
-           AND consumer_phone_match_key(e.whatsapp_normalized) = consumer_phone_match_key($2::text)))`;
+/** Filtro do número equivalente: `$1` = estabelecimento; `telefone` é a
+ * expressão SQL do telefone normalizado (parâmetro ou coluna). */
+function filtroDoNumero(telefone: string): string {
+  return `e.tenant_id = $1
+  AND (e.whatsapp_normalized = ${telefone}
+       OR (consumer_phone_match_key(${telefone}) IS NOT NULL
+           AND consumer_phone_match_key(e.whatsapp_normalized) = consumer_phone_match_key(${telefone})))`;
+}
+
+/** `$1` = estabelecimento, `$2` = telefone normalizado. */
+const DO_NUMERO = filtroDoNumero('$2::text');
 
 const ORDEM = `ORDER BY e.occurred_at DESC, (e.kind = 'OPT_OUT') DESC, e.id DESC`;
 
@@ -107,6 +113,48 @@ export async function eventoAtualDoNumero(
     ),
   );
   return linha ? eventoDaLinha(linha) : null;
+}
+
+/**
+ * Evento atual de vários números de uma vez (central de mensagens), pela
+ * mesma regra de `eventoAtualDoNumero`: o número equivalente, o mais
+ * recente e, no empate, a retirada. Número sem evento fica de fora do mapa.
+ */
+export async function tiposAtuaisDosNumeros(
+  manager: EntityManager,
+  tenantId: string,
+  telefones: readonly string[],
+): Promise<Map<string, TipoDoEvento>> {
+  const distintos = [...new Set(telefones)];
+  if (distintos.length === 0) return new Map();
+  const linhas = linhasDe<{ telefone: string; kind: TipoDoEvento }>(
+    await manager.query(
+      `SELECT p.telefone, ev.kind
+         FROM unnest($2::text[]) AS p(telefone)
+         JOIN LATERAL (
+           SELECT e.kind
+             FROM whatsapp_consent_events e
+            WHERE ${filtroDoNumero('p.telefone')}
+            ${ORDEM}
+            LIMIT 1
+         ) ev ON true`,
+      [tenantId, distintos],
+    ),
+  );
+  return new Map(linhas.map((l) => [l.telefone, l.kind]));
+}
+
+/** Mesmo número pela regra de equivalência (formas de 8 e 9 dígitos). */
+export async function mesmoNumero(manager: EntityManager, a: string, b: string): Promise<boolean> {
+  if (a === b) return true;
+  const [linha] = linhasDe<{ igual: boolean }>(
+    await manager.query(
+      `SELECT (consumer_phone_match_key($1::text) IS NOT NULL
+               AND consumer_phone_match_key($1::text) = consumer_phone_match_key($2::text)) AS igual`,
+      [a, b],
+    ),
+  );
+  return linha?.igual === true;
 }
 
 export const LIMITE_DO_HISTORICO = 20;

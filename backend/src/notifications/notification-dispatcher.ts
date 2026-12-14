@@ -129,7 +129,7 @@ export function resumoVazio(): ResumoDoLote {
 
 type Desfecho = 'aceitas' | 'puladas' | 'falhas' | 'incertas' | 'reprogramadas' | 'perdidas' | 'interrompidas';
 
-interface SituacaoDaReserva {
+export interface SituacaoDaReserva {
   status: AppointmentStatus;
   start_at: Date;
   consumer_name: string;

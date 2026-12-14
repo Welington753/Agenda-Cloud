@@ -22,6 +22,7 @@ import { ApprovalsModule } from './approvals/approvals.module.js';
 import { CashModule } from './cash/cash.module.js';
 import { SecondFactorModule } from './second-factor/second-factor.module.js';
 import { HealthModule } from './health/health.module.js';
+import { ManualWhatsappModule } from './notifications/manual-whatsapp.module.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { DatabaseErrorFilter } from './common/database-error.filter.js';
@@ -50,6 +51,7 @@ import { DatabaseErrorFilter } from './common/database-error.filter.js';
     CashModule,
     SecondFactorModule,
     HealthModule,
+    ManualWhatsappModule,
   ],
   controllers: [AppController],
   // Erro de banco sem tratamento: 500 genérico e log sem os valores da query.

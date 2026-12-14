@@ -188,6 +188,23 @@ describe.skipIf(!url)('isolamento entre estabelecimentos pela API contra Postgre
       receber: await reserva(base, professionalId, agora - 26 * 60 * MINUTO, 'COMPLETED'),
       recebida: await reserva(base, professionalId, agora - 28 * 60 * MINUTO, 'COMPLETED'),
     };
+    // Central de mensagens (envio manual pelo WhatsApp): a confirmação da
+    // reserva a remarcar já no horário de envio, com o número autorizado.
+    const [{ whatsapp_normalized: numeroDoCliente }] = await q<{ whatsapp_normalized: string }>(
+      `SELECT whatsapp_normalized FROM consumers WHERE id = $1`,
+      [consumerId],
+    );
+    await q(
+      `INSERT INTO whatsapp_consent_events (tenant_id, whatsapp_normalized, kind, source, occurred_at) VALUES ($1, $2, 'OPT_IN', 'TESTE', now())`,
+      [tenantId, numeroDoCliente],
+    );
+    const mensagemId = id();
+    await q(
+      `INSERT INTO notification_jobs (id, tenant_id, appointment_id, kind, appointment_start_at, scheduled_for, not_after, dedupe_key)
+       SELECT $1, tenant_id, id, 'CONFIRMATION', start_at, now() - interval '1 minute', start_at, id || ':CONFIRMATION'
+         FROM appointments WHERE id = $2`,
+      [mensagemId, reservas.remarcar],
+    );
     const paymentId = (
       await chamar(dono, 'post', `${t}/payments`, {
         requestKey: `chave-${id()}`,
@@ -389,6 +406,7 @@ describe.skipIf(!url)('isolamento entre estabelecimentos pela API contra Postgre
       nomeDoCliente,
       whatsapp,
       reservas,
+      mensagemId,
       proprias,
       paymentId,
       estoque,
@@ -521,6 +539,26 @@ describe.skipIf(!url)('isolamento entre estabelecimentos pela API contra Postgre
           name: r.nomeDoCliente,
           expectedUpdatedAt: (await q<{ updated_at: Date }>(`SELECT updated_at FROM consumers WHERE id = $1`, [r.consumerId]))[0].updated_at.toISOString(),
         }),
+        200,
+        true,
+      ],
+      // Central de mensagens (envio manual pelo WhatsApp): antes da retirada
+      // abaixo, que tiraria a autorização do número.
+      ['GET /tenants/:tenantId/whatsapp-manual', 'dono', (t) => `${p(t)}/whatsapp-manual`, null, 200, false],
+      ['POST /tenants/:tenantId/whatsapp-manual/:jobId/abrir', 'dono', (t, r) => `${p(t)}/whatsapp-manual/${r.mensagemId}/abrir`, () => ({}), 200, true],
+      [
+        'POST /tenants/:tenantId/whatsapp-manual/:jobId/enviada',
+        'dono',
+        (t, r) => `${p(t)}/whatsapp-manual/${r.mensagemId}/enviada`,
+        async (_t, r) => ({ tentativaId: await tentativaDe(r.mensagemId) }),
+        200,
+        true,
+      ],
+      [
+        'POST /tenants/:tenantId/whatsapp-manual/:jobId/liberar',
+        'dono',
+        (t, r) => `${p(t)}/whatsapp-manual/${r.mensagemId}/liberar`,
+        async (_t, r) => ({ tentativaId: await tentativaDe(r.mensagemId) }),
         200,
         true,
       ],
@@ -1153,6 +1191,14 @@ describe.skipIf(!url)('isolamento entre estabelecimentos pela API contra Postgre
     }
     function propriaDe(qual: 'iniciar' | 'concluir' | 'faltar') {
       return async (_t: Est, r: Est) => ({ expectedStartAt: await inicio(r.proprias[qual]) });
+    }
+    /** A abertura mais recente da mensagem (antes do controle, ainda nenhuma). */
+    async function tentativaDe(jobId: string) {
+      const [linha] = await q<{ id: string }>(
+        `SELECT id FROM notification_manual_attempts WHERE job_id = $1 ORDER BY opened_at DESC LIMIT 1`,
+        [jobId],
+      );
+      return linha?.id ?? 'inexistente';
     }
     async function inicio(appointmentId: string) {
       const [{ start_at }] = await q<{ start_at: Date }>(`SELECT start_at FROM appointments WHERE id = $1`, [appointmentId]);

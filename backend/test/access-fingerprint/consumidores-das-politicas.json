@@ -201,6 +201,14 @@
   "dashboard/dashboard-access.ts#canViewDashboard",
   "dashboard/dashboard-access.ts#dashboardScope"
  ],
+ "notifications/manual-whatsapp-access.ts": [
+  "appointments/appointment-access.ts#canSeeAppointmentContact",
+  "appointments/appointment-access.ts#canViewAppointments",
+  "common/access-evaluation.ts#AccessSubject"
+ ],
+ "notifications/manual-whatsapp.service.ts": [
+  "notifications/manual-whatsapp-access.ts#canUseManualWhatsapp"
+ ],
  "payments/payment-access.ts": [
   "common/access-evaluation.ts#accessAllows",
   "common/access-evaluation.ts#effectiveAccess"

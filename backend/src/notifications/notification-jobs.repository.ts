@@ -23,7 +23,11 @@ export type StatusDaTarefa =
   | 'UNCERTAIN'
   | 'FAILED'
   | 'SKIPPED'
-  | 'CANCELED';
+  | 'CANCELED'
+  // Envio manual pelo WhatsApp do funcionário (etapa 3, manual-whatsapp.service.ts):
+  // tentativa vigente em aberto, e envio DECLARADO (o WhatsApp não confirma).
+  | 'MANUAL_CLAIMED'
+  | 'MANUAL_SENT';
 
 export interface TarefaDeNotificacao {
   id: string;
@@ -45,8 +49,12 @@ export interface TarefaDeNotificacao {
 
 /** Estados em que a tarefa ainda pode ser invalidada por uma mudança na
  * reserva. `SENDING` não entra: a decisão de enviar já foi tomada e
- * gravada (ver notification-dispatcher.ts). */
-const PENDENTES = `('SCHEDULED', 'PROCESSING')`;
+ * gravada (ver notification-dispatcher.ts). `MANUAL_CLAIMED` entra: o
+ * funcionário abriu o link, mas o envio ainda não foi declarado; a mudança
+ * tira a tentativa de vigente, e uma declaração atrasada dela fica só na
+ * própria tentativa (manual-whatsapp.service.ts). `MANUAL_SENT` não entra,
+ * como `SENT`. */
+const PENDENTES = `('SCHEDULED', 'PROCESSING', 'MANUAL_CLAIMED')`;
 
 /**
  * Programa as tarefas. Repetir é inofensivo: a chave de deduplicação é
@@ -77,6 +85,7 @@ export async function programarTarefas(
          outcome_reason = NULL,
          last_error = NULL,
          finished_at = NULL,
+         manual_attempt_id = NULL,
          updated_at = EXCLUDED.updated_at
        WHERE notification_jobs.status = 'CANCELED'`,
       [
@@ -106,7 +115,7 @@ export async function cancelarPendentes(
   const resultado = await manager.query(
     `UPDATE notification_jobs
         SET status = 'CANCELED', outcome_reason = $3, finished_at = $4, updated_at = $4,
-            locked_by = NULL, locked_until = NULL
+            locked_by = NULL, locked_until = NULL, manual_attempt_id = NULL
       WHERE tenant_id = $1 AND appointment_id = $2 AND status IN ${PENDENTES} ${filtroDeTipo}
       RETURNING id`,
     tipos.length > 0
@@ -116,7 +125,9 @@ export async function cancelarPendentes(
   return linhasDe(resultado).length;
 }
 
-/** A confirmação ainda não enviada passa a falar do horário novo. */
+/** A confirmação ainda não enviada passa a falar do horário novo. Aberta à
+ * mão (`MANUAL_CLAIMED`), volta a `SCHEDULED` sem tentativa vigente: o link
+ * aberto citava o horário antigo. */
 export async function reapontarConfirmacao(
   manager: EntityManager,
   alvo: { tenantId: string; appointmentId: string; inicio: Date },
@@ -124,7 +135,9 @@ export async function reapontarConfirmacao(
 ): Promise<void> {
   await manager.query(
     `UPDATE notification_jobs
-        SET appointment_start_at = $3, not_after = GREATEST($3, scheduled_for), updated_at = $4
+        SET appointment_start_at = $3, not_after = GREATEST($3, scheduled_for), updated_at = $4,
+            status = CASE WHEN status = 'MANUAL_CLAIMED' THEN 'SCHEDULED' ELSE status END,
+            manual_attempt_id = CASE WHEN status = 'MANUAL_CLAIMED' THEN NULL ELSE manual_attempt_id END
       WHERE tenant_id = $1 AND appointment_id = $2 AND kind = 'CONFIRMATION'
         AND status IN ${PENDENTES}`,
     [alvo.tenantId, alvo.appointmentId, alvo.inicio, agora],
