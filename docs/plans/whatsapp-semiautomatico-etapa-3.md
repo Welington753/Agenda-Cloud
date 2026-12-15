@@ -353,13 +353,19 @@ O usuário autorizou implementar, testar, fazer commits, push e abrir os 2 PRs. 
 **Demonstração:** `AgendaCloud-operacoes/teste-whatsapp-semiautomatico`.
 - Endereço `http://127.0.0.7:3710`, API na porta 3711.
 - Banco `teste_semiauto` no PostgreSQL da demonstração da etapa 2 (porta 55460).
-- Build da worktree `C:/wt/semiauto-demo`, destacada num merge local (não enviado) do head do #208 com o #209.
+- Build da worktree `C:/wt/semiauto-demo`, destacada em `efea594` (head final do #208, árvore igual à da integração em `f0ddfc7`). Recriada em 15/12/2026 com dados novos.
 - Roteiro em `LEIA-ME.txt`.
 
-**Próximo passo:**
-1. CI verde nos heads finais de #207, #208 (`workflow_dispatch`) e #209.
-2. Revisão visual do usuário na demonstração.
-3. Merge só com autorização, nesta ordem: #209, #207, #208.
+**"Hoje" e "amanhã" (15/12/2026, antes dos merges):** o lembrete de 2 horas dizia "hoje" fixo, errado para atendimento entre 00:00 e 01:59 (o lembrete sai entre 22:00 e 23:59 da véspera). Corrigido (seção 7):
+- `a15fdbd` no #207: `abrir` e `reabrir` devolvem `conferidoEm`;
+- `88d64a6` no #208: o texto compara as datas no fuso do estabelecimento.
+
+**Merges (15/12/2026, autorizados pelo usuário depois da revisão visual):** merge commits, branches preservadas e nada publicado. Auto-Deploy continua desligado nos dois serviços.
+- #209: head `7d9994a`, mesclado como `b8017a3`.
+- #207: atualizado com a integração por merge (`58a55e7`), com CI verde nos dois workflows, e mesclado como `1a0e99b`.
+- #208: recebeu o #207 novo por merge (`efea594`), com CI verde por `workflow_dispatch`. Foi redirecionado para a integração e mesclado como `f0ddfc7`; a árvore é idêntica à do head testado.
+
+**Próximo passo:** planejamento da publicação das etapas 1, 2 e 3 em `docs/plans/whatsapp-publicacao-etapas-1-2-3.md`, que aguarda a aprovação do usuário. Sem deploy, backup real, piloto, migration real, Meta ou mensagem real.
 
 **Só neste computador:**
 - as worktrees `C:/wt/semiauto` (#208), `C:/wt/semiauto-api` (#207), `C:/wt/semiauto-demo` e `C:/wt/paineis` (#209). `semiauto-api` e `paineis` usam `node_modules` em junção para `C:/wt/semiauto`. O build do Next (Turbopack) recusa a junção, por isso os builds web do #209 e da demonstração rodam em `semiauto-demo`, que tem `node_modules` próprio;
