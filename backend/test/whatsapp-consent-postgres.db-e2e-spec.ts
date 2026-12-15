@@ -216,7 +216,7 @@ describe.skipIf(!DIRECT_URL)('consentimento do WhatsApp contra PostgreSQL descar
     return linhasDe<{ id: string; whatsapp_normalized: string; kind: string; source: string; consumer_id: string | null; recorded_by_user_id: string | null }>(
       await ds.query(
         `SELECT id::text AS id, whatsapp_normalized, kind, source, consumer_id, recorded_by_user_id
-           FROM whatsapp_consent_events WHERE tenant_id = $1 ORDER BY id`,
+           FROM whatsapp_consent_events WHERE tenant_id = $1 ORDER BY whatsapp_consent_events.id`,
         [tenantId],
       ),
     );

@@ -129,6 +129,8 @@ describe('impressão geral: a referência congelada e o inventário', () => {
         'três níveis e autorização pontual (etapa 4): só muda algo no modelo INDIVIDUAL com linhas APPROVAL ou *_AUTORIZAR, que o LEGADO nunca tem; no caminho direto a decisão continua sendo a política da rota (actionMode devolve DIRETO exatamente quando ela permite); prova em src/common/approval-access.spec.ts e test/autorizacao-pontual-postgres.db-e2e-spec.ts',
       'dashboard/dashboard-access.ts':
         'Visão geral: no piloto a regra estava na rota (dono com a política de ver a agenda); abrir é comparado pela área nova VISAO_GERAL (AREAS_NOVAS); o recorte só atinge o modelo INDIVIDUAL e usa as políticas que já estão em ACOES; prova em src/dashboard/dashboard-access.spec.ts e test/delegar-visao-geral-postgres.db-e2e-spec.ts',
+      'notifications/manual-whatsapp-access.ts':
+        'central de mensagens (envio manual pelo WhatsApp, etapa 3): rota nova, sem regra no piloto; não cria regra, combina canViewAppointments e canSeeAppointmentContact, que já estão em ACOES; prova em src/notifications/manual-whatsapp-access.spec.ts e test/whatsapp-manual-postgres.db-e2e-spec.ts',
       'platform/platform-access.ts': 'administração da plataforma, não vínculo de estabelecimento',
       'professionals/professional-tenant-access.ts':
         'prova do vínculo para Profissionais; a política dela (canView/ManageProfessionals) está em ACOES',
