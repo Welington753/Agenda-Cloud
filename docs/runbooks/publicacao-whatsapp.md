@@ -49,7 +49,7 @@ foreach ($d in "C:\wt\pub-whatsapp-kit", "C:\wt\par-ef4d23c") {
 Set-Location C:\wt\pub-whatsapp-kit; npx playwright install chromium
 ```
 
-Depois do merge do PR do kit, use `origin/integration/nestjs-typeorm-frontend` no lugar de `origin/ops/publicacao-whatsapp`: o kit confere que o código publicado é o da candidata, e os commits posteriores só podem mudar kits e documentação.
+Depois do merge do PR do kit, use `origin/integration/nestjs-typeorm-frontend` no lugar de `origin/ops/publicacao-whatsapp`: o kit confere que o código publicado é o da candidata, e os commits posteriores só podem mudar kits, documentação e specs da API (`backend/src/**/*spec.ts`, que o build não inclui; o #205, mesclado depois da candidata, mudou dois).
 
 Em cada janela nova do PowerShell:
 

@@ -46,6 +46,7 @@ import {
   ANTERIOR_API,
   ANTERIOR_WEB,
   CAMINHOS_PUBLICADOS,
+  FORA_DO_CODIGO_PUBLICADO,
   CANDIDATA,
   COLUNA_NOVA,
   MIGRATIONS_ANTES,
@@ -74,11 +75,12 @@ const opcoes = Object.fromEntries(
   }),
 );
 
-/** A pasta `dir` tem exatamente o código publicado de `sha`, sem mudança local. */
+/** A pasta `dir` tem exatamente o código publicado de `sha`, sem mudança local.
+ * Specs da API ficam de fora da comparação (não entram no build). */
 export function conferirCodigo(dir, sha, nome, caminhos = CAMINHOS_PUBLICADOS) {
   const git = (...args) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
   if (git("cat-file", "-e", `${sha}^{commit}`).status !== 0) parar(`ERR_COMMIT_AUSENTE_${nome}`);
-  if (git("diff", "--quiet", sha, "--", ...caminhos).status !== 0) parar(`ERR_CODIGO_DIFERENTE_${nome}`);
+  if (git("diff", "--quiet", sha, "--", ...caminhos, ...FORA_DO_CODIGO_PUBLICADO).status !== 0) parar(`ERR_CODIGO_DIFERENTE_${nome}`);
   if (git("ls-files", "--others", "--exclude-standard", "--", "src", "backend/src").stdout.trim()) parar(`ERR_ARQUIVO_SOLTO_${nome}`);
   log(`CODIGO_${nome}: ${sha.slice(0, 7)} conferido`);
 }

@@ -28,6 +28,7 @@ export const CANDIDATA: string;
 export const ANTERIOR_API: string;
 export const ANTERIOR_WEB: string;
 export const CAMINHOS_PUBLICADOS: string[];
+export const FORA_DO_CODIGO_PUBLICADO: string[];
 export const CAMINHOS_DO_WEB: string[];
 export const MIGRATIONS_ANTES: number;
 export const PENDENTES: string[];

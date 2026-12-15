@@ -7,6 +7,7 @@ import { MANUAL_JOB_STATUSES } from '../../src/migrations/1795910400000-Notifica
 import {
   CAMINHOS_DO_WEB,
   CAMINHOS_PUBLICADOS,
+  FORA_DO_CODIGO_PUBLICADO,
   COLUNAS_DA_TABELA_NOVA,
   ESTADOS_MANUAIS,
   INDICES_NOVOS,
@@ -97,6 +98,13 @@ describe('publicação do WhatsApp, etapas 1 a 3 (migrations 42 e 43)', () => {
 
   it('a conferência do web usa só caminhos publicados fora do backend', () => {
     expect(CAMINHOS_DO_WEB.every((c) => CAMINHOS_PUBLICADOS.includes(c) && !c.startsWith('backend/'))).toBe(true);
+  });
+
+  it('a conferência do código só deixa de fora specs da API, que o build também exclui', () => {
+    const build = JSON.parse(fonte('tsconfig.build.json')) as { include: string[]; exclude: string[] };
+    expect(build.include).toEqual(['src']);
+    expect(build.exclude).toContain('**/*spec.ts');
+    expect(FORA_DO_CODIGO_PUBLICADO).toEqual([':(glob,exclude)backend/src/**/*spec.ts']);
   });
 
   it('envio oficial desligado: a API não alcança o comando da fila nem o provedor da Meta', () => {

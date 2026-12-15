@@ -28,6 +28,10 @@ export const CAMINHOS_PUBLICADOS = [
   "backend/tsconfig.build.json",
   "backend/tsconfig.migrations.json",
 ];
+/** Specs da API: o build (exclude de tsconfig.build.json) os deixa de
+ * fora, então um spec mudado depois da candidata não muda o que roda. Pathspec
+ * do git, somado a CAMINHOS_PUBLICADOS na conferência do código. */
+export const FORA_DO_CODIGO_PUBLICADO = [":(glob,exclude)backend/src/**/*spec.ts"];
 /** Só a parte do web, para conferir que ef4d23c roda o web de 3746771. */
 export const CAMINHOS_DO_WEB = ["src", "public", "next.config.ts", "package-lock.json"];
 
