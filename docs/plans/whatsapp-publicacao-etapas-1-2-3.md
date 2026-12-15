@@ -1,6 +1,6 @@
 # Publicação do WhatsApp, etapas 1, 2 e 3 (planejamento)
 
-**Situação em 15/12/2026: roteiro aprovado pelo responsável, com as decisões P1 a P3 da seção 9. Kit mesclado (#211). Nada foi publicado. Nenhum backup real, acesso ao banco do piloto, migration real, configuração da Meta ou mensagem real foi feito. O horário da janela (P2) e cada etapa que lê ou muda o piloto ainda dependem de autorização. Estado e próximo passo: seção 12.**
+**Situação em 15/12/2026: publicado no piloto. API e web em `f0ddfc7`, banco com 43 migrations, envio automático oficial desligado e Auto-Deploy desligado. Nenhuma mensagem real foi enviada e nenhuma configuração da Meta foi feita. Falta a conferência com login pelo responsável. Registro da janela, pendências e próximo passo: seção 12.**
 
 Roteiro para quem opera o piloto. Nenhuma credencial nem URL de banco aparece aqui.
 
@@ -197,25 +197,65 @@ As etapas 1 a 4 não mudam nada no piloto; a 2 lê o piloto e depende de autoriz
 
 ### Estado da publicação
 
-- **Candidata fixa:** `f0ddfc7a93290f19b1976237cd125383a0805104`, API e web. Os commits posteriores da integração (#205, #211, #212 e documentação) não entram na publicação. O kit roda da integração (`617ff31` ou posterior) e confere que o código publicado é o da candidata.
-- **No ar:** API `ef4d23c`, web `3746771`. Banco do piloto com 41 migrations (passa a 43 na etapa 5).
+- **Publicado em 15/12/2026.** API e web em `f0ddfc7a93290f19b1976237cd125383a0805104`, banco do piloto com 43 migrations. Os commits posteriores da integração (#205, #211, #212 e documentação) não entraram. O kit rodou da integração (`a602b57`) e conferiu que o código publicado é o da candidata.
+- **Retorno:** web para `3746771`, depois API para `ef4d23c`, com o banco na 43 e sem `down`. Só com `Whats43 retorno` mostrando `RETORNO: PERMITIDO agora` e com autorização do responsável.
 - **Auto-Deploy:** desligado nos dois serviços.
 - **Envio automático oficial:** desligado, sem variável `WHATSAPP_*`, Cron Job ou configuração na Meta.
-- **Nenhuma etapa da seção 7 foi feita.** Não houve acesso ao banco real, backup real, migration no piloto, deploy nem mensagem.
+- **Chave do caixa obrigatório:** continua ligada, desde 10/12/2026 16:10:07 UTC. Não foi tocada.
+
+### Janela de 15/12/2026 (horários em UTC; Brasília é UTC-3)
+
+Autorizada pelo responsável em duas partes: etapas 1 a 4, depois etapas 5 a 7.
+
+1. **Versões e banco real.**
+   - API `live` em `ef4d23c` (`dep-dcdf78bncjis73ftklm0`), web `live` em `3746771` (`dep-dcdahauq1p3s73e6hge0`).
+   - Plano gratuito, Auto-Deploy desligado, nenhum deploy em andamento, só os dois serviços web e nenhum grupo de variáveis.
+   - Nenhuma variável `WHATSAPP_*` nem a data do aviso do caixa.
+   - `estado`: PostgreSQL 17.12 e 41 migrations na ordem da candidata, com `CENTRAL` zerada e 0 autorizações de WhatsApp. `BACKUP_AUTOMATICO`: `agenda_backup` não existe (ver Pendente).
+2. **Backup:** pasta `publicacao-whatsapp-piloto-2026-12-15T18-29-54Z`, manifesto de 18:30:21 (validade até 20:30:21), 75 tabelas e 830 linhas, por conexão TLS 1.3 com hostname verificado.
+3. **Restauração:** igual ao backup (41 migrations, 75 tabelas, nenhuma diferença).
+4. **Ensaio completo:** `APROVADO`, de 18:31:01 a 18:38:34, com os 7 itens da seção 6.
+   - Cada janela abriu 35 telas sem falha.
+   - O `down` da 43 foi recusado.
+   - Os 660 arquivos dos backups anteriores ficaram intactos.
+5. **Migrations**, de 18:44:57 a 18:45:43.
+   - A 42 (`WhatsappConsentAuditAction1795824000000`) levou 3437 ms, e a 43 (`NotificationManualWhatsapp1795910400000`) levou 4319 ms.
+   - Resultado: `DADOS: só mudou o que a 42 e a 43 declaram` e `MIGRATIONS: 43 de 43`.
+   - A frase de confirmação foi passada por `--confirmo=`: o terminal do agente não é interativo, e a frase digitada parou com `ERR_TERMINAL_NAO_INTERATIVO`. Essa via está prevista no runbook.
+6. **Deploys.**
+   - API: `dep-dcgoluks728c73dmn7m0`, `live` às 18:47:19. O log mostra `Migrations exigidas por este código: 43 de 43 registradas no banco.`, e `/health` respondeu 200 (`{"status":"ok"}`).
+   - Web: só depois disso, `dep-dcgomkqfngtc73f1g51g`, `live` às 18:50:49.
+7. **Conferência.**
+   - `estado`: 43 migrations, `CENTRAL` zerada e as mesmas contagens de antes (4 estabelecimentos, 38 tarefas de notificação, 20 programadas, 0 autorizações).
+   - `retorno`: `PERMITIDO agora`, sem avisos.
+   - Logs da API e do web depois dos deploys: sem erro de aplicação. A única linha `critical` é o resumo do `npm audit` no build.
+   - Chave do caixa obrigatório: ligada. Lida por consulta só de leitura, porque o lançador da chave recusa com 43 migrations (ver Pendente).
+   - Agendamento público: 200 na web e na API para os estabelecimentos com agendamento online ligado e acesso em dia. Os dois 404 eram esperados: um estabelecimento nunca ligou o agendamento online e outro está com o teste vencido. A regra comercial não mudou entre `ef4d23c` e `f0ddfc7`.
+   - A cópia restaurada foi apagada (`descartar`: `SERVIDOR_APAGADO: true`). Ficaram o dump, o manifesto, `restauracao-conferida.json` e `ensaio.json`. Os backups anteriores foram preservados.
+   - Custo: R$ 0. Nenhuma mensagem foi enviada, e nenhum dado, permissão ou configuração comercial foi alterado.
 
 ### Pendente
 
-Tudo numa só janela de trabalho (decisão P2), com autorização do responsável para cada etapa que lê ou muda o piloto:
-
-1. versões reais (o comando `estado` lê o banco do piloto);
-2. backup novo da 41;
-3. restauração isolada;
-4. ensaio completo na cópia;
-5. migrations 42 e 43 no piloto;
-6. API e depois web, no mesmo SHA;
-7. conferência e registro neste plano.
-
-Tempo estimado das etapas 1 a 4: de 35 a 45 minutos (reservar 1 hora). As etapas 5 a 7 vêm na sequência, dentro da validade do backup.
+1. **Conferência com login, pelo responsável:**
+   - a Agenda com a central de mensagens;
+   - a autorização na ficha de um cliente de teste;
+   - a caixa de seleção no agendamento público;
+   - o histórico do portal;
+   - os painéis e as janelas no celular.
+2. **Backup automático: não configurado no piloto.**
+   - O papel `agenda_backup` não existe, o que bate com o estado de `docs/runbooks/backup-piloto-automatico.md` ("Nada configurado").
+   - O kit distingue dois casos:
+     - papel ausente: o backup automático não está configurado, e `migrar` segue;
+     - papel presente sem o privilégio padrão do papel que migra: o backup está mal configurado, e `migrar` para com `ERR_BACKUP_AUTOMATICO_NAO_COBRIRIA_A_TABELA_NOVA`.
+   - O "NÃO" do runbook só aparece no segundo caso.
+   - Hoje, o único backup do piloto é o manual de cada publicação, mais o histórico de 6 horas do Neon gratuito.
+   - Ao configurar o backup automático (seção 3.4 do runbook), o papel precisa ler as tabelas da 42 e da 43.
+   - `operacoes.jsonl` registra `"backupAutomatico":"ok"` também com o papel ausente: o rótulo quer dizer "nada impede", não "configurado".
+   - Tratar em lote próprio, com custo zero.
+3. **Lançador da chave do caixa travado em 41 migrations.**
+   - `docs/runbooks/chave-caixa-obrigatorio/ambiente.sql` para com `PARE: o banco tem 43 migrations, e o esperado era 41.`, antes de ler a chave.
+   - Com o banco na 43, nenhum passo pelo roteiro roda: nem `conferir.sql`, nem `desligar.sql`.
+   - Desligar a chave por emergência hoje exigiria corrigir essa conferência antes, em PR próprio. A trava não foi contornada.
 
 ### Validade do backup: 120 minutos
 
@@ -242,4 +282,4 @@ Diretriz permanente. Render no plano gratuito, sem serviço, Cron Job ou mudanç
 
 ### Próximo passo
 
-O responsável define o horário da janela (P2) e autoriza as etapas 1 a 4. Se as etapas 1 a 4 forem aprovadas, ele autoriza as etapas 5 a 7 ainda dentro dos 120 minutos do backup.
+O responsável faz a conferência com login (Pendente, item 1). Depois, decidir quando tratar os itens 2 e 3 do Pendente. Nenhum dos dois bloqueia o uso da versão publicada.
