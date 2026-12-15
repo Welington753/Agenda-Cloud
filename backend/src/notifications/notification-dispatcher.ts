@@ -36,6 +36,7 @@ import { TenantStatus } from '../entities/enums/tenant-status.enum.js';
 import { AppointmentStatus } from '../entities/enums/appointment-status.enum.js';
 import { montarMensagem, telefoneInternacional } from './notification-messages.js';
 import { linhasDe } from '../common/linhas-de.js';
+import { eventoAtualDoNumero, motivoDaPreferencia } from '../consumers/whatsapp-consent-rules.js';
 import {
   devolverReservasNaoProcessadas,
   reservarTarefasVencidas,
@@ -128,13 +129,13 @@ export function resumoVazio(): ResumoDoLote {
 
 type Desfecho = 'aceitas' | 'puladas' | 'falhas' | 'incertas' | 'reprogramadas' | 'perdidas' | 'interrompidas';
 
-interface SituacaoDaReserva {
+export interface SituacaoDaReserva {
   status: AppointmentStatus;
   start_at: Date;
   consumer_name: string;
   whatsapp_normalized: string | null;
-  /** Último evento de preferência do NÚMERO que vai receber
-   * (`whatsapp_consent_events`, migration ConsumerIdentity), ou `null`. */
+  /** Evento atual de preferência do NÚMERO que vai receber, pela
+   * equivalência de número (`whatsapp-consent-rules.ts`), ou `null`. */
   consentimento: 'OPT_IN' | 'OPT_OUT' | null;
   timezone: string;
   tenant_status: TenantStatus;
@@ -160,7 +161,9 @@ export function motivoParaNaoEnviar(
   }
   if (agora.getTime() >= new Date(situacao.start_at).getTime()) return 'ATENDIMENTO_JA_COMECOU';
   if (agora.getTime() > new Date(tarefa.not_after).getTime()) return 'FORA_DO_PRAZO';
-  if (situacao.consentimento !== 'OPT_IN') return 'SEM_AUTORIZACAO';
+  // D7: `AUTORIZACAO_RETIRADA` com retirada; `SEM_AUTORIZACAO` sem registro.
+  const preferencia = motivoDaPreferencia(situacao.consentimento ? { kind: situacao.consentimento } : null);
+  if (preferencia) return preferencia;
   if (!telefoneInternacional(situacao.whatsapp_normalized)) return 'TELEFONE_INVALIDO';
   return null;
 }
@@ -274,15 +277,9 @@ export class ExecutorDeNotificacoes {
     // 2. Conferência + decisão, numa transação curta.
     const decisao = await this.dataSource.transaction(async (tx) => {
       const agora = this.agora();
-      const [situacao] = linhasDe<SituacaoDaReserva>(
+      const [linha] = linhasDe<Omit<SituacaoDaReserva, 'consentimento'>>(
         await tx.query(
           `SELECT a.status, a.start_at, c.name AS consumer_name, c.whatsapp_normalized,
-                  -- Preferência do NÚMERO que vai receber, neste
-                  -- estabelecimento (função da migration ConsumerIdentity:
-                  -- evento mais recente; no empate, opt-out; sem evento,
-                  -- não envia). Trocar o telefone do cadastro não leva a
-                  -- autorização do número antigo para o novo.
-                  whatsapp_consent_current(a.tenant_id, c.whatsapp_normalized) AS consentimento,
                   t.timezone, t.status AS tenant_status, u.name AS unit_name
              FROM appointments a
              JOIN consumers c ON c.tenant_id = a.tenant_id AND c.id = a.consumer_id
@@ -294,7 +291,21 @@ export class ExecutorDeNotificacoes {
         ),
       );
 
-      const motivo = motivoParaNaoEnviar(tarefa, situacao ?? null, agora);
+      // Preferência do NÚMERO que vai receber, neste estabelecimento, pela
+      // equivalência de número (formas de 8 e 9 dígitos): evento mais
+      // recente; no empate, a retirada; sem evento, não envia. Trocar o
+      // telefone do cadastro não leva a autorização do número antigo para o
+      // novo. Lida na mesma transação, depois da reserva.
+      const situacao: SituacaoDaReserva | null = linha
+        ? {
+            ...linha,
+            consentimento: linha.whatsapp_normalized
+              ? ((await eventoAtualDoNumero(tx, tarefa.tenant_id, linha.whatsapp_normalized))?.kind ?? null)
+              : null,
+          }
+        : null;
+
+      const motivo = motivoParaNaoEnviar(tarefa, situacao, agora);
       if (motivo) {
         const ok = await transicionar(
           tx,

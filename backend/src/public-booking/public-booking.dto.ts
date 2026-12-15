@@ -41,6 +41,10 @@ export const publicBookingRequestSchema = z
       .string()
       .trim()
       .regex(/^[A-Za-z0-9_-]{16,64}$/),
+    /** Caixa opcional, desmarcada, do aceite de mensagens automáticas pelo
+     * WhatsApp (etapa 2 do consentimento, D1). Ausente ou `false`: nada é
+     * gravado. Nunca grava retirada. */
+    aceitaWhatsapp: z.boolean().optional(),
   })
   .strict()
   .superRefine((valor, ctx) => {

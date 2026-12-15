@@ -59,7 +59,7 @@ const ESPERA = 'SaleDrafts1795478400000';
 const PDV = 'ProductPdvAvailability1795564800000';
 /** Pedidos de guardar em espera. */
 const PEDIDOS_DA_ESPERA = 'SaleDraftRequests1795651200000';
-/** Caixa obrigatório no PDV: a última do manifesto; a coleta roda com o schema completo desta versão. */
+/** Caixa obrigatório no PDV (depois dela, só a 42, que só acrescenta um valor de enum da auditoria). */
 const CAIXA_NO_PDV = 'PdvCashRequirement1795737600000';
 const OPCOES = { agora: new Date('2026-11-27T15:00:00.000Z'), de: '2026-11-01', ate: '2026-11-30', dia: '2026-11-28' };
 

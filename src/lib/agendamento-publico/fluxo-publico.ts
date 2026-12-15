@@ -29,6 +29,14 @@ export const ETAPA_HORARIO: Etapa = 2;
 export const ETAPA_DADOS: Etapa = 3;
 export const ETAPA_REVISAR: Etapa = 4;
 
+export const TITULO_DA_ETAPA: Record<Etapa, string> = {
+  0: "Escolha o serviço",
+  1: "Escolha o profissional",
+  2: "Escolha o dia e o horário",
+  3: "Seus dados",
+  4: "Revise e envie",
+};
+
 export interface HorarioEscolhido {
   startAt: string;
   localStart: string;
@@ -42,6 +50,8 @@ export interface Escolhas {
   slot: HorarioEscolhido | null;
   nome: string;
   whatsapp: string;
+  /** Caixa opcional de "Seus dados": começa desmarcada e só a pessoa marca. */
+  aceitaWhatsapp: boolean;
 }
 
 export const ESCOLHAS_VAZIAS: Escolhas = {
@@ -51,7 +61,29 @@ export const ESCOLHAS_VAZIAS: Escolhas = {
   slot: null,
   nome: "",
   whatsapp: "",
+  aceitaWhatsapp: false,
 };
+
+// Caixa de autorização (T1 do plano da etapa 2 do WhatsApp). O nome do
+// estabelecimento entra só depois de "com", que não depende do gênero do nome
+// ("com Barbearia Silva", nunca "no/na Barbearia Silva").
+
+/** Frase principal da caixa. */
+export const TEXTO_DO_ACEITE_PUBLICO = "Quero receber confirmações e lembretes pelo WhatsApp.";
+
+/** Texto complementar, logo abaixo da frase principal. */
+export function complementoDoAceitePublico(estabelecimento: string): string {
+  return `Mensagens sobre meus agendamentos com ${estabelecimento}, sem publicidade. Posso cancelar a autorização quando quiser.`;
+}
+
+/** Aviso temporário, enquanto o envio automático estiver desligado: não
+ * promete mensagem nenhuma. */
+/** Linha da revisão, só com a caixa marcada. Diz o desejo da pessoa, nunca
+ * que uma autorização (talvez retirada antes) foi reativada: o servidor não
+ * desfaz uma retirada pelo agendamento público. */
+export const TEXTO_DA_REVISAO_DO_ACEITE = "Desejo receber confirmações e lembretes pelo WhatsApp";
+
+export const AVISO_DO_ACEITE_PUBLICO = "O envio automático ainda não está disponível. Esta opção não confirma o agendamento.";
 
 /** Profissionais que fazem TODOS os serviços escolhidos. */
 export function profissionaisDoServico(pagina: PaginaPublica, servicos: readonly string[] | string | null) {

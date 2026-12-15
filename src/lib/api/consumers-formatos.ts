@@ -228,3 +228,14 @@ export function ehResultadoDaUnificacao(v: unknown): v is ResultadoDaUnificacao 
     ehResumo(v.transferido)
   );
 }
+
+/** Retirada atual devolvida nos 409 `RETIRADA_ANTERIOR` e `RETIRADA_ALTERADA`. */
+export interface RetiradaDoWhatsapp {
+  id: string;
+  desde: string;
+  origem: string;
+}
+
+export function ehRetirada(v: unknown): v is RetiradaDoWhatsapp {
+  return objeto(v) && texto(v.id) && texto(v.desde) && texto(v.origem);
+}

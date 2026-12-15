@@ -9,6 +9,7 @@ import {
   pesquisarClientes,
   unificarClientes,
 } from "./consumers-api";
+import { lerConsentimentoDoWhatsapp, registrarConsentimentoDoWhatsapp } from "./consumers-whatsapp-api";
 
 const CLIENTE = { id: "c1", name: "Maria", whatsapp: "(11) 90000-0000", email: null };
 
@@ -154,5 +155,58 @@ describe("telefone compartilhado, ficha e unificação", () => {
     };
     mockFetch(200, { appointments: [item], nextCursor: null });
     expect(await lerHistoricoDoCliente("t1", "c1", null)).toEqual({ ok: true, dados: { itens: [item], proximoCursor: null } });
+  });
+});
+
+describe("preferência de mensagens do WhatsApp", () => {
+  const EVENTO = { id: "7", tipo: "OPT_OUT", origem: "ESTABELECIMENTO_RETIRADA", em: "2026-12-10T15:00:00.000Z", registradoPor: "Recepção" };
+  const VISTA = {
+    situacao: "RETIRADO",
+    atual: EVENTO,
+    cadastrosComOMesmoNumero: 2,
+    historico: [EVENTO],
+    totalNoHistorico: 1,
+    updatedAt: "2026-12-10T15:00:00.000Z",
+    envioAutomaticoAtivo: false,
+    fusoHorario: "America/Sao_Paulo",
+  };
+
+  it("GET no caminho do cliente valida a forma; situação desconhecida é indisponível", async () => {
+    mockFetch(200, VISTA);
+    expect(await lerConsentimentoDoWhatsapp("t1", "c/1")).toEqual({ ok: true, dados: VISTA });
+    const [url, init] = ultimaChamada();
+    expect(url).toContain("/tenants/t1/consumers/c%2F1/whatsapp-consent");
+    expect(init.method).toBe("GET");
+    mockFetch(200, { ...VISTA, situacao: "TALVEZ" });
+    expect(await lerConsentimentoDoWhatsapp("t1", "c1")).toEqual({ ok: false, falha: { tipo: "indisponivel" } });
+    mockFetch(200, { ...VISTA, envioAutomaticoAtivo: undefined });
+    expect(await lerConsentimentoDoWhatsapp("t1", "c1")).toEqual({ ok: false, falha: { tipo: "indisponivel" } });
+    mockFetch(200, { ...VISTA, fusoHorario: undefined });
+    expect(await lerConsentimentoDoWhatsapp("t1", "c1")).toEqual({ ok: false, falha: { tipo: "indisponivel" } });
+  });
+
+  it("POST manda o corpo como está; 409 é classificado pelo code", async () => {
+    mockFetch(200, { ...VISTA, gravado: true });
+    const pedido = { tipo: "OPT_OUT" as const, declaracao: true as const, expectedUpdatedAt: VISTA.updatedAt };
+    expect((await registrarConsentimentoDoWhatsapp("t1", "c1", pedido)).ok).toBe(true);
+    const [, init] = ultimaChamada();
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual(pedido);
+
+    const retirada = { id: "7", desde: EVENTO.em, origem: EVENTO.origem };
+    mockFetch(409, { code: "RETIRADA_ANTERIOR", message: "x", retirada });
+    expect(await registrarConsentimentoDoWhatsapp("t1", "c1", pedido)).toEqual({
+      ok: false,
+      falha: { tipo: "retirada_anterior", mensagem: "x", retirada },
+    });
+    mockFetch(409, { code: "RETIRADA_ALTERADA", message: "y" });
+    expect(await registrarConsentimentoDoWhatsapp("t1", "c1", pedido)).toEqual({
+      ok: false,
+      falha: { tipo: "retirada_alterada", mensagem: "y", retirada: null },
+    });
+    mockFetch(409, { code: "CLIENTE_SEM_TELEFONE", message: "z" });
+    expect(await registrarConsentimentoDoWhatsapp("t1", "c1", pedido)).toEqual({ ok: false, falha: { tipo: "sem_telefone", mensagem: "z" } });
+    mockFetch(409, { code: "CLIENTE_ALTERADO", message: "w" });
+    expect(await registrarConsentimentoDoWhatsapp("t1", "c1", pedido)).toEqual({ ok: false, falha: { tipo: "cliente_alterado", mensagem: "w" } });
   });
 });

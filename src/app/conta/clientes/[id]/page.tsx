@@ -1,8 +1,9 @@
 "use client";
 
 // Ficha do cliente (`/conta/clientes/[id]`): dados, resumo "neste cadastro",
-// histórico paginado, outros cadastros sugeridos, edição e unificação (só o
-// dono). Área REAL: nada da demonstração é importado.
+// histórico paginado, outros cadastros sugeridos, edição, unificação (só o
+// dono) e a preferência de mensagens automáticas pelo WhatsApp. Área REAL:
+// nada da demonstração é importado.
 //
 // - Os números são deste cadastro; nada é somado entre cadastros.
 // - Nomes diferentes nos agendamentos geram o aviso de histórico
@@ -38,6 +39,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EdicaoCliente } from "./edicao-cliente";
 import { UnificacaoClientes } from "./unificacao-clientes";
 import { ComprasDoCliente } from "./compras-do-cliente";
+import { WhatsappConsentimento } from "./whatsapp-consentimento";
+import { nomeDoEstabelecimento, podeRegistrarAceite, podeRegistrarRetirada } from "@/lib/clientes/whatsapp-consentimento";
 import { useAreas } from "@/lib/conta/use-areas";
 import { formatarDocumento } from "@/lib/clientes/documento";
 
@@ -78,6 +81,8 @@ export default function FichaDoClientePage() {
   const [editando, setEditando] = useState(false);
   const [unificarCom, setUnificarCom] = useState<OutroCadastro | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  // Telefone antes da última edição salva (aviso de número novo no WhatsApp).
+  const [telefoneAntesDaEdicao, setTelefoneAntesDaEdicao] = useState<string | null>(null);
   // Compras: consulta geral de vendas e clientes (o servidor confere de novo).
   const tem = useAreas();
   const verCompras = tem("VENDAS_VER_TODAS") && tem("CLIENTES_VER");
@@ -87,6 +92,7 @@ export default function FichaDoClientePage() {
     setEditando(false);
     setUnificarCom(null);
     setAviso(null);
+    setTelefoneAntesDaEdicao(null);
   }, [tenantId, id]);
 
   if (sessao.status !== "autenticado" || !tenantId) return null;
@@ -167,6 +173,7 @@ export default function FichaDoClientePage() {
               }}
               aoSalvar={() => {
                 setEditando(false);
+                setTelefoneAntesDaEdicao(consumer.whatsapp);
                 setAviso("Cadastro atualizado. O histórico continua neste cadastro.");
                 recarregar();
               }}
@@ -196,6 +203,19 @@ export default function FichaDoClientePage() {
           )}
         </CartaoCorpo>
       </Cartao>
+
+      {/* Sempre montado: depois de editar o telefone, avisa do número novo (T6). */}
+      <WhatsappConsentimento
+        tenantId={tenantId}
+        consumerId={consumer.id}
+        telefone={consumer.whatsapp}
+        telefoneAnterior={telefoneAntesDaEdicao}
+        versaoDaFicha={consumer.updatedAt}
+        estabelecimento={nomeDoEstabelecimento(contexto)}
+        podeAceite={podeRegistrarAceite(contexto)}
+        podeRetirada={podeRegistrarRetirada(contexto)}
+        aoCadastroAlterado={recarregar}
+        />
 
       {historicoPossivelmenteCompartilhado && (
         <div role="note" className="flex items-start gap-2 rounded-[var(--radius-card)] border border-border bg-card p-3 text-sm text-ink" data-testid="aviso-historico-compartilhado">

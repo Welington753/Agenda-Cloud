@@ -61,11 +61,14 @@ import { ReservaCriada } from "./reserva-criada";
 import { useAcoesDaAgenda } from "./use-acoes-da-agenda";
 import { AbasDaAgenda } from "@/components/conta/abas-da-agenda";
 import { CalendarioDoDono } from "./calendario-do-dono";
+import { CentralDeMensagens } from "@/components/conta/central-de-mensagens";
+import { podeUsarCentral } from "@/lib/contato/central-de-mensagens";
 
 export default function AgendamentosPage() {
   const { estado: estadoSessao } = useRealAuth();
   // O gerente cria reservas só se o dono concedeu; o servidor confere de novo.
-  const podeCriar = useAreas()("AGENDA_CRIAR");
+  const tem = useAreas();
+  const podeCriar = tem("AGENDA_CRIAR");
   const { notificar } = useToast();
   const router = useRouter();
 
@@ -214,6 +217,8 @@ export default function AgendamentosPage() {
   return (
     <PaginaConta titulo="Agenda" descricao="Quem será atendido, quando, por quem e qual serviço.">
       <AbasDaAgenda />
+      {/* Mensagens do WhatsApp (etapa 3): quem vê a agenda e o telefone do cliente. */}
+      {podeUsarCentral(tem, contexto.role === "DONO") && <CentralDeMensagens key={tenantIdAtivo} tenantId={tenantIdAtivo} />}
       {!noCalendario && (
         <BarraAgenda
           date={date}

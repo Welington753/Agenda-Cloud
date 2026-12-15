@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   dataNoFuso,
+  horaNoFuso,
   linkWhatsapp,
   mensagemCombinarOutroHorario,
+  mensagemManual,
   telefoneParaWhatsapp,
 } from "./whatsapp";
 
@@ -105,5 +107,74 @@ describe("mensagemCombinarOutroHorario", () => {
     const texto = mensagemCombinarOutroHorario(base)!;
     const link = linkWhatsapp("(11) 90000-0000", texto)!;
     expect(new URL(link).searchParams.get("text")).toBe(texto);
+  });
+});
+
+describe("mensagemManual (etapa 3)", () => {
+  const dados = {
+    nomeCliente: "  Bia   Souza ",
+    estabelecimento: "Barbearia  Teste",
+    inicio: "2026-12-15T13:00:00.000Z",
+    timezone: "America/Sao_Paulo",
+    // 08:00 em São Paulo, no dia do atendimento.
+    conferidoEm: "2026-12-15T11:00:00.000Z",
+  };
+  // 09:00 da véspera em São Paulo.
+  const naVespera = { ...dados, conferidoEm: "2026-12-14T12:00:00.000Z" };
+
+  it("os três textos, só com o primeiro nome e 'com' antes do estabelecimento", () => {
+    expect(mensagemManual("CONFIRMATION", dados)).toBe(
+      "Olá, Bia! Seu agendamento com Barbearia Teste está confirmado para 15/12/2026 às 10:00. Se precisar mudar, é só responder esta mensagem.",
+    );
+    expect(mensagemManual("REMINDER_DAY_BEFORE", naVespera)).toBe(
+      "Olá, Bia! Lembrete: seu agendamento com Barbearia Teste é amanhã, 15/12/2026, às 10:00.",
+    );
+    expect(mensagemManual("REMINDER_2H", dados)).toBe("Olá, Bia! Lembrete: seu agendamento com Barbearia Teste é hoje, às 10:00.");
+  });
+
+  it("'hoje' e 'amanhã' pela data no fuso do estabelecimento, também na virada do dia", () => {
+    // Atendimento às 00:30 de 16/12 em São Paulo (03:30 UTC).
+    const madrugada = { ...dados, inicio: "2026-12-16T03:30:00.000Z" };
+    // Lembrete de 2 horas às 22:30 de 15/12 (01:30 UTC de 16/12): ainda é a véspera lá.
+    expect(mensagemManual("REMINDER_2H", { ...madrugada, conferidoEm: "2026-12-16T01:30:00.000Z" })).toBe(
+      "Olá, Bia! Lembrete: seu agendamento com Barbearia Teste é amanhã, 16/12/2026, às 00:30.",
+    );
+    // Reaberto depois da meia-noite local: passa a ser "hoje".
+    expect(mensagemManual("REMINDER_2H", { ...madrugada, conferidoEm: "2026-12-16T03:01:00.000Z" })).toBe(
+      "Olá, Bia! Lembrete: seu agendamento com Barbearia Teste é hoje, às 00:30.",
+    );
+    // O fuso é o do estabelecimento, não UTC: 23:00 de 15/12 em Manaus já é 16/12 em UTC.
+    const manaus = { ...dados, timezone: "America/Manaus", inicio: "2026-12-16T05:00:00.000Z" }; // 01:00 de 16/12 lá
+    expect(mensagemManual("REMINDER_2H", { ...manaus, conferidoEm: "2026-12-16T03:00:00.000Z" })).toBe(
+      "Olá, Bia! Lembrete: seu agendamento com Barbearia Teste é amanhã, 16/12/2026, às 01:00.",
+    );
+    // Lembrete da véspera conferido no próprio dia (não acontece pelos prazos): nunca diz "amanhã".
+    expect(mensagemManual("REMINDER_DAY_BEFORE", dados)).toBe(
+      "Olá, Bia! Lembrete: seu agendamento com Barbearia Teste é hoje, às 10:00.",
+    );
+    // Mais longe que amanhã: só a data.
+    expect(mensagemManual("REMINDER_DAY_BEFORE", { ...dados, conferidoEm: "2026-12-12T12:00:00.000Z" })).toBe(
+      "Olá, Bia! Lembrete: seu agendamento com Barbearia Teste é no dia 15/12/2026, às 10:00.",
+    );
+  });
+
+  it("nunca usa no/na/do/da/pelo/pela antes do estabelecimento", () => {
+    for (const tipo of ["CONFIRMATION", "REMINDER_DAY_BEFORE", "REMINDER_2H"] as const) {
+      expect(mensagemManual(tipo, dados)).not.toMatch(/\b(no|na|do|da|pelo|pela) Barbearia/);
+    }
+  });
+
+  it("sem nome ou estabelecimento continua legível; fuso inválido não gera texto", () => {
+    expect(mensagemManual("REMINDER_2H", { ...dados, nomeCliente: " ", estabelecimento: "" })).toBe(
+      "Olá! Lembrete: seu agendamento é hoje, às 10:00.",
+    );
+    expect(mensagemManual("REMINDER_2H", { ...dados, timezone: "Nada/Nada" })).toBeNull();
+  });
+});
+
+describe("horaNoFuso", () => {
+  it("hora local do estabelecimento em 24 h", () => {
+    expect(horaNoFuso("2026-12-15T02:05:00.000Z", "America/Sao_Paulo")).toBe("23:05");
+    expect(horaNoFuso("2026-12-15T02:05:00.000Z", "Nada/Nada")).toBeNull();
   });
 });
