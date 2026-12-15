@@ -9,8 +9,12 @@
 // Escape fecha. `podeFechar={false}` (por exemplo, com um envio em voo)
 // bloqueia Escape, o fundo e o X: fechar no meio de uma gravação esconderia
 // o resultado dela.
+//
+// Desenhado no <body> (no-topo-da-pagina.tsx): dentro da página, o layout do
+// pai encurtava o fundo e a barra inferior do celular aparecia por baixo.
 import { useEffect, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { NoTopoDaPagina } from "./no-topo-da-pagina";
 
 interface PainelLateralProps {
   aberto: boolean;
@@ -86,42 +90,44 @@ export function PainelLateral({
   if (!aberto) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-end sm:items-stretch">
-      <button
-        type="button"
-        aria-label="Fechar painel"
-        tabIndex={-1}
-        className="absolute inset-0 cursor-default bg-black/40"
-        onClick={() => podeFechar && aoFechar()}
-      />
-      <div
-        ref={painelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="painel-lateral-titulo"
-        tabIndex={-1}
-        data-testid={testId}
-        className="relative flex max-h-[92dvh] w-full flex-col rounded-t-[var(--radius-card)] bg-paper shadow-[var(--shadow-lift)] outline-none sm:max-h-none sm:max-w-xl sm:rounded-none sm:rounded-l-[var(--radius-card)]"
-      >
-        <div className="flex items-start justify-between gap-4 border-b border-border bg-card px-4 py-4 sm:px-6">
-          <div className="min-w-0">
-            <h2 id="painel-lateral-titulo" className="text-lg font-bold text-ink">
-              {titulo}
-            </h2>
-            {descricao && <p className="text-sm text-ink-soft">{descricao}</p>}
+    <NoTopoDaPagina>
+      <div className="fixed inset-0 z-50 flex items-end justify-end sm:items-stretch">
+        <button
+          type="button"
+          aria-label="Fechar painel"
+          tabIndex={-1}
+          className="absolute inset-0 cursor-default bg-black/40"
+          onClick={() => podeFechar && aoFechar()}
+        />
+        <div
+          ref={painelRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="painel-lateral-titulo"
+          tabIndex={-1}
+          data-testid={testId}
+          className="relative flex max-h-[92dvh] w-full flex-col rounded-t-[var(--radius-card)] bg-paper shadow-[var(--shadow-lift)] outline-none sm:max-h-none sm:max-w-xl sm:rounded-none sm:rounded-l-[var(--radius-card)]"
+        >
+          <div className="flex items-start justify-between gap-4 border-b border-border bg-card px-4 py-4 sm:px-6">
+            <div className="min-w-0">
+              <h2 id="painel-lateral-titulo" className="text-lg font-bold text-ink">
+                {titulo}
+              </h2>
+              {descricao && <p className="text-sm text-ink-soft">{descricao}</p>}
+            </div>
+            <button
+              type="button"
+              aria-label="Fechar"
+              onClick={aoFechar}
+              disabled={!podeFechar}
+              className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-soft hover:bg-paper-muted disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <X size={20} />
+            </button>
           </div>
-          <button
-            type="button"
-            aria-label="Fechar"
-            onClick={aoFechar}
-            disabled={!podeFechar}
-            className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-soft hover:bg-paper-muted disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <X size={20} />
-          </button>
+          <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6">{children}</div>
         </div>
-        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6">{children}</div>
       </div>
-    </div>
+    </NoTopoDaPagina>
   );
 }

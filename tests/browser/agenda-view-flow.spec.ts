@@ -22,6 +22,7 @@
 // Imagens: cada estado é fotografado no computador e no celular, publicadas
 // pelo CI como artefato (`agenda-*.png`).
 import { criarContaDeTeste as contaPorConvite } from "./support/contas-de-teste";
+import { camadaCobreATela } from "./support/sobreposicao";
 import { expect, test, type Page } from "@playwright/test";
 import {
   DATA,
@@ -307,6 +308,12 @@ test.describe("visualização da agenda real", () => {
     await page.getByRole("button", { name: "Cadastrar novo" }).click();
     await page.getByLabel("Nome do cliente").fill("Rascunho Descartado");
     await fotografar(page, "painel-novo-agendamento");
+    // Celular: o painel cobre a tela inteira, sem a barra inferior por baixo.
+    for (const width of [320, 390, 430]) {
+      await page.setViewportSize({ width, height: 780 });
+      await camadaCobreATela(painel(page));
+    }
+    await page.setViewportSize(VIEWPORT_COMPUTADOR);
 
     // Escape fecha sem enviar nada; reabrir começa limpo.
     await page.keyboard.press("Escape");

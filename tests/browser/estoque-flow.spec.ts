@@ -28,6 +28,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { conectarBancoDeTeste, criarContaDeTeste, garantirPrecoBaseModular } from "./support/contas-de-teste";
+import { camadaCobreATela } from "./support/sobreposicao";
 import { entrarPeloFormulario, navConta, semRolagemHorizontal } from "./support/portal";
 
 const SENHA = "senha-do-estoque-123";
@@ -392,6 +393,11 @@ test("estoque: contratação no portal, operação do dono, papéis, retirada e 
     await linha.getByRole("button", { name: "Ações de Pomada modeladora" }).click();
     await page.getByRole("menuitem", { name: "Arquivar" }).click();
     await expect(page.getByRole("dialog")).toContainText("O saldo de 2 UN e o histórico ficam preservados");
+    // Celular: a janela cobre a tela; a barra inferior não aparece por baixo
+    // (antes, o `space-y` da página encurtava o fundo em 24 px).
+    await page.setViewportSize({ width: 360, height: 780 });
+    await camadaCobreATela(page.getByRole("dialog"));
+    await page.setViewportSize({ width: 1280, height: 900 });
     await page.getByRole("dialog").getByRole("button", { name: "Arquivar" }).click();
     await expect(linha.getByText("Arquivado")).toBeVisible();
     await page.getByRole("group", { name: "Situação" }).getByRole("button", { name: "Arquivados" }).click();
