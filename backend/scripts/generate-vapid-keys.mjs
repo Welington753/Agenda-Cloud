@@ -4,15 +4,14 @@
 // três linhas para colar nas variáveis de ambiente da API — NUNCA no
 // frontend, no repositório ou em log compartilhado. Gere uma vez e guarde:
 // trocar o par depois invalida todas as inscrições (cada aparelho precisa
-// ativar de novo).
-import { createECDH } from 'node:crypto';
+// ativar de novo). Só gera um par NOVO: não lê nem altera chave existente.
+import { gerarChavesVapid } from './vapid-keys.mjs';
 
-const ecdh = createECDH('prime256v1');
-ecdh.generateKeys();
+const chaves = gerarChavesVapid();
 process.stdout.write(
   [
-    `WEB_PUSH_VAPID_PUBLIC_KEY=${ecdh.getPublicKey().toString('base64url')}`,
-    `WEB_PUSH_VAPID_PRIVATE_KEY=${ecdh.getPrivateKey().toString('base64url')}`,
+    `WEB_PUSH_VAPID_PUBLIC_KEY=${chaves.publicKey}`,
+    `WEB_PUSH_VAPID_PRIVATE_KEY=${chaves.privateKey}`,
     'WEB_PUSH_SUBJECT=mailto:troque-pelo-seu-email@exemplo.com',
     '',
   ].join('\n'),

@@ -37,6 +37,7 @@ import type { RequisicaoPush, RespostaPush, TransportePush } from '../src/push/p
 import { PushService } from '../src/push/push.service.js';
 import type { ChavesVapid } from '../src/push/web-push-crypto.js';
 import { ServicesService } from '../src/services/services.service.js';
+import { gerarChavesVapid } from '../scripts/vapid-keys.mjs';
 
 const DIRECT_URL = process.env.DB_E2E_DIRECT_URL;
 const testDir = path.dirname(fileURLToPath(import.meta.url));
@@ -135,11 +136,8 @@ describe.skipIf(!DIRECT_URL)('Web Push de novas solicitações contra PostgreSQL
   let contador = 0;
   let telefones = 0;
   let chaves = 0;
-  const vapid: ChavesVapid = (() => {
-    const e = createECDH('prime256v1');
-    e.generateKeys();
-    return { publicKey: b64(e.getPublicKey()), privateKey: b64(e.getPrivateKey()), subject: 'mailto:teste@example.test' };
-  })();
+  // Privada sempre com 32 bytes (ver scripts/vapid-keys.mjs).
+  const vapid: ChavesVapid = { ...gerarChavesVapid(), subject: 'mailto:teste@example.test' };
 
   function telefone(): string {
     telefones += 1;
