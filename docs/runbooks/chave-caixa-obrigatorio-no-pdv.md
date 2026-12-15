@@ -1,6 +1,6 @@
 # Chave do caixa obrigatório no PDV: ligar e desligar
 
-**Situação: escrito e ensaiado em banco descartável em 09/12/2026 (seção 9). A primeira conferência no piloto, em 10/12/2026, parou na checagem de TLS do lado do banco, que não funciona no Neon; o TLS passou a ser exigido e comprovado pelo cliente, com o lançador `chave.mjs`, ensaiado no mesmo dia (seção 10). Ligada no piloto em 10/12/2026 às 16:10:07 UTC (seção 11).**
+**Situação: escrito e ensaiado em banco descartável em 09/12/2026 (seção 9). A primeira conferência no piloto, em 10/12/2026, parou na checagem de TLS do lado do banco, que não funciona no Neon; o TLS passou a ser exigido e comprovado pelo cliente, com o lançador `chave.mjs`, ensaiado no mesmo dia (seção 10). Ligada no piloto em 10/12/2026 às 16:10:07 UTC (seção 11). Em 15/12/2026, o lançador passou a conferir as migrations pelo manifesto da versão publicada, e não mais por uma quantidade, e a estrutura da chave por um contrato (seção 12).**
 
 Roteiro para quem opera o piloto. Nenhuma credencial nem URL de banco aparece aqui: a URL é digitada sem eco na hora.
 
@@ -14,7 +14,8 @@ Roteiro para quem opera o piloto. Nenhuma credencial nem URL de banco aparece aq
   - `ligar.sql`;
   - `desligar.sql`;
   - `ambiente.sql`: a conferência que os três incluem;
-  - `chave.test.mjs`: testes do lançador, fora do CI (`node --test docs/runbooks/chave-caixa-obrigatorio/chave.test.mjs`).
+  - `contrato.sql` e `contrato.json`: a impressão estrutural da chave (tabela, gatilhos e funções) e as impressões aceitas (seção 3);
+  - `chave.test.mjs`: testes do lançador, no CI principal (`node --test docs/runbooks/chave-caixa-obrigatorio/chave.test.mjs`). O CI também roda `backend/scripts/chave-caixa-manifesto.spec.ts` e `backend/test/chave-caixa-contrato.db-e2e-spec.ts`.
 - **Nunca:** o `down` da migration 41 no piloto; ligar com a API anterior ao PR #192 no ar; ligar só porque a data do aviso chegou.
 
 ## 1. A data do aviso não liga a obrigatoriedade
@@ -46,11 +47,25 @@ Todas, no mesmo dia. Se uma falhar, não ligue.
 
 ## 3. Preparar o computador
 
-Precisa do Node 24 (o mesmo do repositório), do `psql` 17 ou mais novo (os binários do PostgreSQL para Windows bastam), da CA do piloto em PEM (no Windows, `sslrootcert=system` falha) e de uma pasta do repositório num commit que tenha `docs/runbooks/chave-caixa-obrigatorio/chave.mjs`.
+Precisa do Node 24 (o mesmo do repositório), do `psql` 17 ou mais novo (os binários do PostgreSQL para Windows bastam), da CA do piloto em PEM (no Windows, `sslrootcert=system` falha) e do `git`.
 
-Numa janela nova do PowerShell, na pasta do repositório:
+**A ferramenta e a aplicação são versões diferentes.**
+
+- **Ferramenta:** o commit de onde o lançador roda. Precisa estar na integração revisada (`origin/integration/nestjs-typeorm-frontend`), e a pasta `docs/runbooks/chave-caixa-obrigatorio/` não pode ter nenhuma mudança fora de commit.
+- **Aplicação:** o SHA que está publicado na API do piloto, informado em `CHAVE_SHA_PUBLICADO` (40 caracteres). O lançador lê o manifesto de migrations **desse** SHA pelo git (`git show <SHA>:backend/src/database/required-migrations.ts`), e não da pasta. Assim, um lançador corrigido confere o banco da versão no ar sem outro deploy.
+
+O SHA publicado vem do Render, só leitura: o commit do último deploy `live` da API, pelo mesmo `render deploys list srv-db8n2scs728c73aaosr0 -o json --confirm` da seção 2 ou pelo painel do serviço. Use o SHA completo, nunca o abreviado. A ferramenta roda de uma pasta separada, na ponta da integração:
 
 ```powershell
+git fetch origin
+git worktree add --detach C:\wt\chave-ferramenta origin/integration/nestjs-typeorm-frontend   # ou, se já existir: git -C C:\wt\chave-ferramenta checkout --detach origin/integration/nestjs-typeorm-frontend
+Set-Location C:\wt\chave-ferramenta
+```
+
+Numa janela nova do PowerShell, nessa pasta:
+
+```powershell
+$env:CHAVE_SHA_PUBLICADO = "<SHA completo da API publicada>"
 $env:PG_BIN = "<pasta do PostgreSQL>\bin"
 $env:PGSSLROOTCERT = "<CA do piloto em PEM>"
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -68,7 +83,8 @@ function Chave([string]$arquivo, [string]$nota) {
 ```
 
 - A URL é a **direta** do dono do banco (sem `-pooler`), terminando em `?sslmode=verify-full`. Ela nunca vai para arquivo, conversa ou captura de tela.
-- O lançador usa 41 migrations como esperado. Se o roteiro de publicação vigente disser outro número, defina `$env:CHAVE_MIGRACOES` com o dele.
+- `CHAVE_MIGRACOES` não existe mais (15/12/2026). Se estiver definida, o lançador recusa: `$env:CHAVE_MIGRACOES = $null`.
+- `CHAVE_MODO` só existe para o ensaio em banco descartável (`ensaio`, seção 12). No piloto, não a defina.
 - No fim, `Remove-Item Env:CHAVE_URL`.
 
 **Por que pelo lançador:** o banco não tem como comprovar o TLS da conexão. No piloto (Neon), o TLS termina num intermediário antes do PostgreSQL, e a sessão aparece no banco como sem TLS mesmo cifrada e com o certificado verificado (seção 10). Quem exige e comprova o TLS é o cliente. Os passos SQL recusam rodar sem o lançador (`PARE: rode este passo pelo lançador`), para que ninguém chame o `psql` direto por engano.
@@ -78,13 +94,16 @@ function Chave([string]$arquivo, [string]$nota) {
 - a URL é do endpoint do piloto, não é do proibido nem do pooler, e pede `sslmode=verify-full` uma única vez. Qualquer outro parâmetro na URL é recusado (aceitos: `sslmode`, `channel_binding=require` e `connect_timeout`), para que nada nela troque o destino ou baixe o modo;
 - o `psql` recebe a conexão só por variáveis montadas pelo lançador, com `sslmode=verify-full`, depois de retiradas todas as variáveis `PG*` herdadas da janela. Nada de fora sobrescreve o modo, e a URL e a senha não vão para a linha de comando;
 - uma conexão prévia roda só o `\conninfo` e precisa mostrar o protocolo TLS. Sem ele, o passo não roda (saída 11). Com `verify-full`, essa conexão só abre com TLS, com o certificado assinado pela CA informada e com o nome do host conferido;
-- a URL, a senha e o usuário do banco nunca aparecem: são mascarados em tudo o que o `psql` escreve.
+- a URL, a senha e o usuário do banco nunca aparecem: são mascarados em tudo o que o `psql` escreve;
+- antes de conectar, a pasta da ferramenta está sem mudança fora de commit; o SHA publicado existe no repositório e está na integração revisada, assim como a ferramenta; e o manifesto desse SHA é legível, em ordem e tem a migration 41. No modo piloto, o host não pode ser local;
+- mostra `MODO`, `FERRAMENTA` (o commit do lançador), `APLICACAO` (o SHA publicado) e o total de migrations do manifesto.
 
 **O que `ambiente.sql` confere em cada passo, dentro da transação, antes de qualquer coisa:**
 
 - o passo veio pelo lançador;
 - o host da conexão tem o endpoint do piloto, não tem o proibido e não é o pooler;
-- o banco tem exatamente o número esperado de migrations, entre elas a 41;
+- a migration 41 está aplicada, e `typeorm_migrations`, por ordem de `id`, tem **exatamente** as migrations do manifesto publicado, na mesma ordem e com o `timestamp` igual ao sufixo do nome. Não há opção para aceitar diferença;
+- a impressão de `contrato.sql` (colunas e restrições da tabela da chave, todos os gatilhos dela, os outros dois gatilhos, o texto das quatro funções e as colunas que elas leem) é uma das aceitas em `contrato.json` para a versão publicada e a versão maior do PostgreSQL. A impressão do banco aparece na linha `CONTRATO:`;
 - a tabela da chave tem uma linha só;
 - os três gatilhos da migration 41 existem e estão ativos.
 
@@ -195,7 +214,10 @@ Com `ON_ERROR_STOP`, o `psql` para no primeiro erro, sai com código diferente d
 | `SAIDA: 11` com `PARE: a conexão prévia (sslmode=verify-full) não abriu ou não mostrou TLS` | sem TLS, certificado que não confere com a CA, nome do host fora do certificado, ou o banco fora do ar | Pare. Nada foi lido nem mudado. Confira `PGSSLROOTCERT` e a URL. Não use outro modo para contornar. |
 | `SAIDA: 20` com `a saída do passo não mostrou o TLS` | o passo terminou, mas sem a linha de TLS do `\conninfo` | Não deveria acontecer. Rode `conferir.sql` e leve ao responsável. |
 | `PARE: rode este passo pelo lançador` | o `psql` foi chamado direto | Nada mudou. Use a função `Chave` da seção 3. |
-| `PARE: o banco tem N migrations...` ou `PARE: a migration 41 ... não está aplicada` | banco errado, ou o código do PR #192 ainda não publicado | Pare. Não ligue. Confira o estado da publicação. |
+| `PARE: a migration 41 ... não está aplicada` ou `a versão publicada não tem a migration da chave` | banco errado, SHA errado, ou o código do PR #192 ainda não publicado | Pare. Não ligue. Confira o estado da publicação. |
+| `PARE: o banco está ATRÁS da versão publicada`, `À FRENTE`, `em OUTRA ORDEM`, `na posição N...` ou `timestamp diferente` | as migrations do banco não são as do SHA informado | Pare. Confira `CHAVE_SHA_PUBLICADO` no Render. Se o SHA está certo, o banco não é o esperado: leve ao responsável. Nunca contorne. |
+| `PARE: a estrutura da chave ... difere do contrato` ou `não tem impressão da chave para o PostgreSQL N` | a tabela, um gatilho ou uma função da chave não é o revisado, ou o PostgreSQL mudou de versão maior | Pare e leve ao responsável, com a impressão `banco` da mensagem. Não corrija à mão. Uma impressão nova só entra em `contrato.json` por PR revisado. |
+| `SAIDA: 10` com `CHAVE_SHA_PUBLICADO precisa ser o SHA completo`, `não existe neste repositório`, `não está na história revisada`, `mudança fora de commit` ou `CHAVE_MIGRACOES não existe mais` | o lançador recusou antes de conectar; nada foi lido nem mudado | Corrija a variável ou a pasta (seção 3): `git fetch origin`, ferramenta na ponta da integração, SHA completo do Render. |
 | `PARE: ... gatilhos` ou `PARE: pdv_cash_requirement precisa ter exatamente uma linha` | banco fora do esperado | Pare e leve ao responsável. Não corrija à mão. |
 | `Falta -v ...` ou erro na nota | variável ausente ou nota inválida | Corrija o comando. Nada mudou. |
 | `invalid multibyte character` ou `A nota vai sem acentos` | acento na nota | Reescreva a nota sem acentos. Nada mudou. |
