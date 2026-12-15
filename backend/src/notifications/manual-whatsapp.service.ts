@@ -215,6 +215,10 @@ export interface AberturaDaMensagem {
   estabelecimento: string;
   inicio: string;
   fusoHorario: string;
+  /** Relógio do servidor nesta conferência. "Hoje" e "amanhã" do texto saem
+   * da data local (no fuso do estabelecimento) deste instante, nunca do
+   * relógio do aparelho. */
+  conferidoEm: string;
   /** Tentativa própria substituída por esta ("Abrir de novo"). */
   substituida: string | null;
   /** `true` quando é a MESMA tentativa reaberta ("Reabrir WhatsApp"). */
@@ -615,6 +619,7 @@ export class ManualWhatsappService {
         estabelecimento: situacao.unit_name,
         inicio: data(tarefa.appointment_start_at).toISOString(),
         fusoHorario: situacao.timezone,
+        conferidoEm: agora.toISOString(),
         substituida: decisao.substituida,
       };
     });
@@ -667,6 +672,7 @@ export class ManualWhatsappService {
         estabelecimento: situacao.unit_name,
         inicio: data(tarefa.appointment_start_at).toISOString(),
         fusoHorario: situacao.timezone,
+        conferidoEm: agora.toISOString(),
         substituida: null,
         reaberta: true,
       };
