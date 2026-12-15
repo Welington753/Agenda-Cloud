@@ -1,6 +1,6 @@
 # Publicação do WhatsApp, etapas 1, 2 e 3 (planejamento)
 
-**Situação em 15/12/2026: roteiro aprovado pelo responsável, com as decisões P1 a P3 da seção 9. Nada foi publicado. Nenhum backup real, acesso ao banco do piloto, migration real, configuração da Meta ou mensagem real foi feito. O horário (P2) e cada etapa que muda o piloto ainda dependem de autorização.**
+**Situação em 15/12/2026: roteiro aprovado pelo responsável, com as decisões P1 a P3 da seção 9. Kit mesclado (#211). Nada foi publicado. Nenhum backup real, acesso ao banco do piloto, migration real, configuração da Meta ou mensagem real foi feito. O horário da janela (P2) e cada etapa que lê ou muda o piloto ainda dependem de autorização. Estado e próximo passo: seção 12.**
 
 Roteiro para quem opera o piloto. Nenhuma credencial nem URL de banco aparece aqui.
 
@@ -158,7 +158,7 @@ As etapas 1 a 4 não mudam nada no piloto; a 2 lê o piloto e depende de autoriz
 ## 9. Decisões do responsável (15/12/2026)
 
 - **P1. Alcance: todos os estabelecimentos com Agenda.** A central de mensagens e a autorização do WhatsApp ficam disponíveis para todos, respeitando as permissões existentes e o isolamento entre estabelecimentos. Não há chave por estabelecimento. A central fica vazia até haver autorização, e nada é enviado sozinho.
-- **P2. Horário das etapas 5 a 7: a decidir depois.**
+- **P2. Uma só janela de trabalho, horário a definir.** Backup, restauração, ensaio e publicação (etapas 2 a 7 da seção 7) são feitos na mesma janela, num horário que o responsável ainda vai definir. Nenhuma dessas etapas é feita antes disso. Decidido em 15/12/2026.
 - **P3. Kit: autorizado.** O kit `publicacao-whatsapp` é construído em PR próprio, só com dados fictícios, com a candidata fixa em `f0ddfc7`, sem tocar no piloto.
 
 ## 10. Pendências conhecidas, fora desta publicação
@@ -168,7 +168,8 @@ As etapas 1 a 4 não mudam nada no piloto; a 2 lê o piloto e depende de autoriz
 
 ## 11. Correção das chaves VAPID (#205)
 
-- PR #205 (`fix/vapid-chave-32-bytes`, head `f2b6930`) está aberto e **não mesclado**. Muda só scripts e testes:
+- **Atualização:** o #205 foi mesclado em 15/12/2026 como `15edb72`, depois da candidata. Os itens abaixo ficam como registro do estado anterior ao merge. Os dois specs que ele mudou em `backend/src` motivaram a correção do kit descrita na seção 12.
+- PR #205 (`fix/vapid-chave-32-bytes`, head `f2b6930`) estava aberto e não mesclado quando esta seção foi escrita. Muda só scripts e testes:
   - `generate-vapid-keys.mjs`;
   - o novo `vapid-keys.mjs`;
   - dois specs.
@@ -179,3 +180,66 @@ As etapas 1 a 4 não mudam nada no piloto; a 2 lê o piloto e depende de autoriz
   2. CI: verde nos dois workflows no head `f2b6930`. O `test-migration-lote6b2` tinha falhado por infraestrutura ("the database system is shutting down" ao ligar o TLS do container) e passou ao ser reexecutado em 15/12/2026;
   3. a base do PR (`77923a3`) está atrás da integração, então ele precisa ser atualizado por merge, com CI novo, antes do merge final.
 - Enquanto não for mesclado, os testes que geram pares VAPID continuam falhando por acaso em cerca de 0,4% das execuções do CI.
+
+## 12. Estado e retomada
+
+**15/12/2026.**
+
+### Feito
+
+- **#212 mesclado como `e8e2711`.** O timeout do job `test` de `test-frontend-auth.yml` passou de 30 para 45 minutos. O job levava cerca de 29,5 minutos e podia ser cortado depois de todos os testes passarem. Nenhum teste, passo ou critério de aprovação mudou. O runner continua `ubuntu-latest`, gratuito porque o repositório é público. A primeira execução com o novo limite levou 22 minutos.
+- **#211 mesclado como `617ff31`:** kit `backend/scripts/publicacao-whatsapp/`, runbook `docs/runbooks/publicacao-whatsapp.md` e estes planos. O conteúdo ficou restrito a scripts, testes e documentação do kit. Os dois workflows passaram no head final `a602b57`, e a árvore mesclada é idêntica à testada.
+- **Correção achada na revisão final do kit (`bc3af09`).**
+  - **Problema:** o kit compara os caminhos publicados com a candidata e para em qualquer diferença. O #205, mesclado depois da candidata, mudou dois specs em `backend/src`. Rodado da integração, como o runbook pede, o kit pararia com `ERR_CODIGO_DIFERENTE_CANDIDATA` antes do backup.
+  - **Correção:** a conferência deixa de fora só `backend/src/**/*spec.ts`, que o build da API (`tsconfig.build.json`) também exclui. Qualquer outra diferença nos caminhos publicados continua parando o kit.
+  - **Conferido:** no estado mesclado, `CODIGO_CANDIDATA: f0ddfc7 conferido`; o par anterior `ef4d23c` continua recusado. Um spec novo em `lote.spec.ts` amarra a exclusão ao `tsconfig.build.json`.
+- As branches foram preservadas.
+
+### Estado da publicação
+
+- **Candidata fixa:** `f0ddfc7a93290f19b1976237cd125383a0805104`, API e web. Os commits posteriores da integração (#205, #211, #212 e documentação) não entram na publicação. O kit roda da integração (`617ff31` ou posterior) e confere que o código publicado é o da candidata.
+- **No ar:** API `ef4d23c`, web `3746771`. Banco do piloto com 41 migrations (passa a 43 na etapa 5).
+- **Auto-Deploy:** desligado nos dois serviços.
+- **Envio automático oficial:** desligado, sem variável `WHATSAPP_*`, Cron Job ou configuração na Meta.
+- **Nenhuma etapa da seção 7 foi feita.** Não houve acesso ao banco real, backup real, migration no piloto, deploy nem mensagem.
+
+### Pendente
+
+Tudo numa só janela de trabalho (decisão P2), com autorização do responsável para cada etapa que lê ou muda o piloto:
+
+1. versões reais (o comando `estado` lê o banco do piloto);
+2. backup novo da 41;
+3. restauração isolada;
+4. ensaio completo na cópia;
+5. migrations 42 e 43 no piloto;
+6. API e depois web, no mesmo SHA;
+7. conferência e registro neste plano.
+
+Tempo estimado das etapas 1 a 4: de 35 a 45 minutos (reservar 1 hora). As etapas 5 a 7 vêm na sequência, dentro da validade do backup.
+
+### Validade do backup: 120 minutos
+
+`migrar` só aceita um backup da 41 com no máximo 120 minutos, restaurado e conferido, e com o ensaio aprovado sobre ele. Por isso as etapas 2 a 5 ficam na mesma janela. Se a janela estourar, as etapas 2 a 4 são refeitas antes da 5.
+
+### Ensaio com a cópia real: nada sai para clientes
+
+A cópia restaurada tem dados reais. Conferido no código da candidata e do par anterior:
+
+- **API do ensaio:** sobe com um ambiente mínimo, sem herdar variáveis do computador.
+- **E-mail:** vai para uma caixa local em `127.0.0.1`, que só guarda e nunca encaminha. Isso vale para tudo o que a API enviaria por e-mail, inclusive a fila de redefinição de senha retomada quando a API sobe.
+- **Push:** sem chaves VAPID, desligado. O executor só marca como expirados, na cópia, os avisos vencidos.
+- **WhatsApp:**
+  - a API não alcança o provedor da Meta (spec do kit);
+  - o comando da fila imprime `{"envio":"desligado"}`;
+  - o ensaio para se houver variável `WHATSAPP_*`.
+- **Navegador:** só fala com `127.0.0.1`, e o `wa.me` é respondido por uma página falsa.
+
+Cuidado que permanece: a caixa local pode receber, em memória, e-mails pendentes de pessoas reais que estavam na cópia. Nada sai da máquina. A pasta da cópia é apagada no fim (`Whats43 descartar`), e nenhum conteúdo dela vai para chat, commit ou registro.
+
+### Custo operacional zero
+
+Diretriz permanente. Render no plano gratuito, sem serviço, Cron Job ou mudança de plano. Neon só com o backup (uma leitura) e as duas migrations pequenas. Ensaio local, fora do Neon. Meta sem conta nem número: o `wa.me` é gratuito e oficial. CI em runner padrão do GitHub, gratuito em repositório público.
+
+### Próximo passo
+
+O responsável define o horário da janela (P2) e autoriza as etapas 1 a 4. Se as etapas 1 a 4 forem aprovadas, ele autoriza as etapas 5 a 7 ainda dentro dos 120 minutos do backup.
