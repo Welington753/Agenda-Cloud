@@ -28,7 +28,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { conectarBancoDeTeste, criarContaDeTeste, garantirPrecoBaseModular } from "./support/contas-de-teste";
-import { camadaCobreATela } from "./support/sobreposicao";
+import { camadaCobreATela, focoDentro, rolagemDoFundo } from "./support/sobreposicao";
 import { entrarPeloFormulario, navConta, semRolagemHorizontal } from "./support/portal";
 
 const SENHA = "senha-do-estoque-123";
@@ -398,6 +398,18 @@ test("estoque: contratação no portal, operação do dono, papéis, retirada e 
     await page.setViewportSize({ width: 360, height: 780 });
     await camadaCobreATela(page.getByRole("dialog"));
     await page.setViewportSize({ width: 1280, height: 900 });
+    // Janela no <body>: o foco entra nela, o fundo não rola, Tab não sai dela
+    // e Escape fecha sem arquivar, devolvendo a rolagem.
+    await focoDentro(page.getByRole("dialog"));
+    expect(await rolagemDoFundo(page)).toBe("hidden");
+    for (let i = 0; i < 4; i++) await page.keyboard.press("Tab");
+    await focoDentro(page.getByRole("dialog"));
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await rolagemDoFundo(page)).toBe("");
+    await expect(linha.getByText("Arquivado")).toHaveCount(0);
+    await linha.getByRole("button", { name: "Ações de Pomada modeladora" }).click();
+    await page.getByRole("menuitem", { name: "Arquivar" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Arquivar" }).click();
     await expect(linha.getByText("Arquivado")).toBeVisible();
     await page.getByRole("group", { name: "Situação" }).getByRole("button", { name: "Arquivados" }).click();

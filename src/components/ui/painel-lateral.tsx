@@ -12,8 +12,10 @@
 //
 // Desenhado no <body> (no-topo-da-pagina.tsx): dentro da página, o layout do
 // pai encurtava o fundo e a barra inferior do celular aparecia por baixo.
-import { useEffect, useRef, type ReactNode } from "react";
+// Foco, Escape e trava da rolagem: camada-modal.ts (comum com o Modal).
+import { useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { useCamadaModal } from "./camada-modal";
 import { NoTopoDaPagina } from "./no-topo-da-pagina";
 
 interface PainelLateralProps {
@@ -26,9 +28,6 @@ interface PainelLateralProps {
   "data-testid"?: string;
 }
 
-const SELETOR_FOCAVEL =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 export function PainelLateral({
   aberto,
   aoFechar,
@@ -39,53 +38,7 @@ export function PainelLateral({
   "data-testid": testId,
 }: PainelLateralProps) {
   const painelRef = useRef<HTMLDivElement>(null);
-  // Lidos pelo listener de teclado sem precisar recriá-lo a cada render.
-  const podeFecharRef = useRef(podeFechar);
-  const aoFecharRef = useRef(aoFechar);
-  useEffect(() => {
-    podeFecharRef.current = podeFechar;
-    aoFecharRef.current = aoFechar;
-  });
-
-  useEffect(() => {
-    if (!aberto) return;
-    const anterior = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    painelRef.current?.focus();
-
-    function aoTeclar(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        // Num campo de busca com texto, o Escape do navegador limpa o campo;
-        // fechar o painel junto descartaria o formulário inteiro.
-        const alvo = e.target;
-        const limpandoBusca =
-          alvo instanceof HTMLInputElement && alvo.type === "search" && alvo.value !== "";
-        if (podeFecharRef.current && !e.defaultPrevented && !limpandoBusca) aoFecharRef.current();
-        return;
-      }
-      if (e.key !== "Tab" || !painelRef.current) return;
-      const focaveis = [...painelRef.current.querySelectorAll<HTMLElement>(SELETOR_FOCAVEL)];
-      if (focaveis.length === 0) return;
-      const primeiro = focaveis[0];
-      const ultimo = focaveis[focaveis.length - 1];
-      const ativo = document.activeElement;
-      if (e.shiftKey && (ativo === primeiro || ativo === painelRef.current)) {
-        e.preventDefault();
-        ultimo.focus();
-      } else if (!e.shiftKey && ativo === ultimo) {
-        e.preventDefault();
-        primeiro.focus();
-      }
-    }
-
-    document.addEventListener("keydown", aoTeclar);
-    const overflowAnterior = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", aoTeclar);
-      document.body.style.overflow = overflowAnterior;
-      anterior?.focus();
-    };
-  }, [aberto]);
+  useCamadaModal(painelRef, aberto, { podeFechar, aoFechar });
 
   if (!aberto) return null;
 

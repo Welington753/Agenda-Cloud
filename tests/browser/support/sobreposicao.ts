@@ -1,7 +1,7 @@
 // Confere que uma camada aberta (painel ou janela) cobre a tela inteira e que
 // a barra inferior de navegação do celular não aparece por cima nem por baixo
 // dela. Usado pelas suítes que abrem painéis no celular.
-import { expect, type Locator } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 export async function camadaCobreATela(dialogo: Locator) {
   const medida = await dialogo.evaluate((d) => {
@@ -20,4 +20,14 @@ export async function camadaCobreATela(dialogo: Locator) {
   expect(medida.fundo).toEqual({ topo: 0, base: medida.altura });
   expect(medida.noBody).toBe(true);
   expect(medida.barraNaBase).toBe(false);
+}
+
+/** O foco do teclado está dentro da camada (camada-modal.ts). */
+export async function focoDentro(dialogo: Locator) {
+  await expect.poll(() => dialogo.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+}
+
+/** Rolagem do fundo: "hidden" com camada aberta, o valor de antes sem nenhuma. */
+export async function rolagemDoFundo(page: Page) {
+  return page.evaluate(() => document.body.style.overflow);
 }
