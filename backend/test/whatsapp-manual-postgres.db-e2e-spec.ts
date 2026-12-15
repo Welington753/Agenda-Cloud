@@ -569,6 +569,8 @@ describe.skipIf(!DIRECT_URL)('central de mensagens (envio manual) contra Postgre
       substituida: null,
       reaberta: true,
     });
+    // "Hoje"/"amanhã" do texto saem do relógio da REABERTURA, não da abertura.
+    expect(new Date(reaberta.conferidoEm).getTime() - new Date(aberta.conferidoEm).getTime()).toBe(2 * MINUTO);
     expect(await estado(r.confirmacao)).toEqual(antes);
 
     // De outra pessoa: 404, como inexistente; outra aba da mesma pessoa reaproveita a mesma.
