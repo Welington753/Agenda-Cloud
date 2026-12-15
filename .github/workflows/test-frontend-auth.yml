@@ -25,6 +25,8 @@ on:
       - "backend/test/**"
       - "backend/scripts/**"
       - "backend/package.json"
+      # Correção só de dependência da API muda apenas o lockfile.
+      - "backend/package-lock.json"
       - "backend/tsconfig*.json"
       - "backend/vitest.config.db-e2e.ts"
       - ".github/workflows/test-frontend-auth.yml"
