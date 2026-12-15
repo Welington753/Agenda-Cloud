@@ -2,8 +2,8 @@
 //
 // - abrir: substituir a PRÓPRIA tentativa ainda ativa (outra aba) só com o id
 //   dela; abrir depois de uma abertura sem confirmação só ciente do alerta;
-// - enviada e liberar: sempre com o id da tentativa que a tela abriu, para
-//   que uma aba antiga nunca responda pela abertura mais recente.
+// - reabrir, enviada e liberar: sempre com o id da tentativa que a tela abriu,
+//   para que uma aba antiga nunca responda pela abertura mais recente.
 import { z } from 'zod';
 import { idSchema } from '../accounts/accounts.dto.js';
 

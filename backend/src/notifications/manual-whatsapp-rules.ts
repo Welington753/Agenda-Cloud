@@ -134,6 +134,67 @@ export function decidirAbertura(entrada: {
   return { tipo: 'ABRIR', substituida };
 }
 
+export type DecisaoDaReabertura =
+  /** Tudo confere: o mesmo link, pela MESMA tentativa e no mesmo prazo. */
+  | { tipo: 'REABRIR' }
+  /** Recusa com o `code` que a tela distingue. */
+  | { tipo: 'RECUSADA'; code: string }
+  /** A reserva ou a autorização não permite mais: motivo do executor. */
+  | { tipo: 'MOTIVO'; motivo: string };
+
+/** Desfechos que registram um possível envio. */
+const DECLARACOES: ReadonlySet<DesfechoDaTentativa> = new Set([
+  'DECLARED_SENT',
+  'LATE_DECLARED_SENT',
+  'SENT_TO_PREVIOUS_PHONE',
+]);
+
+/**
+ * "Reabrir WhatsApp" de uma tentativa da própria pessoa: o link só sai de
+ * novo depois de conferir TUDO outra vez, e pela mesma tentativa (o prazo de
+ * 5 minutos não é renovado). Chamado com a tarefa, a tentativa e a reserva
+ * travadas e com a permissão relida.
+ * - `motivo`: conferência da reserva e da autorização feita AGORA (o link é
+ *   uma entrega nova do telefone);
+ * - `horarioMudou`: o horário da reserva não é mais o citado na abertura;
+ * - `mesmoTelefone`: o número atual é o da abertura, pela equivalência.
+ * Ordem: estado da tarefa, horário, tentativa vigente, outra declaração,
+ * reserva e autorização, telefone.
+ */
+export function decidirReabertura(entrada: {
+  tarefa: TarefaManual;
+  tentativa: Pick<Tentativa, 'id' | 'outcome' | 'openedAt' | 'expiresAt'>;
+  tentativas: readonly Tentativa[];
+  agora: Date;
+  horarioMudou: boolean;
+  motivo: string | null;
+  mesmoTelefone: boolean;
+}): DecisaoDaReabertura {
+  const { tarefa, tentativa, agora } = entrada;
+  if (tarefa.status === 'MANUAL_SENT') return { tipo: 'RECUSADA', code: 'JA_ENVIADA' };
+  if (tarefa.status !== 'SCHEDULED' && tarefa.status !== 'MANUAL_CLAIMED') {
+    return { tipo: 'RECUSADA', code: 'TAREFA_INVALIDADA' };
+  }
+  if (entrada.horarioMudou) return { tipo: 'RECUSADA', code: 'TAREFA_INVALIDADA' };
+  const vigente =
+    tentativa.outcome === null &&
+    tarefa.status === 'MANUAL_CLAIMED' &&
+    tarefa.manualAttemptId === tentativa.id &&
+    !expirada(tentativa, agora);
+  if (!vigente) return { tipo: 'RECUSADA', code: 'ABERTURA_ENCERRADA' };
+  const outraDeclaracao = entrada.tentativas.some(
+    (t) =>
+      t.id !== tentativa.id &&
+      t.outcome !== null &&
+      DECLARACOES.has(t.outcome) &&
+      (t.outcomeAt ?? t.openedAt).getTime() >= tentativa.openedAt.getTime(),
+  );
+  if (outraDeclaracao) return { tipo: 'RECUSADA', code: 'OUTRA_DECLARACAO_DE_ENVIO' };
+  if (entrada.motivo) return { tipo: 'MOTIVO', motivo: entrada.motivo };
+  if (!entrada.mesmoTelefone) return { tipo: 'RECUSADA', code: 'TELEFONE_ALTERADO' };
+  return { tipo: 'REABRIR' };
+}
+
 export type DecisaoDaDeclaracao =
   /** Já respondida antes: devolve o mesmo, sem gravar. */
   | { tipo: 'JA_RESPONDIDA'; outcome: DesfechoDaTentativa }

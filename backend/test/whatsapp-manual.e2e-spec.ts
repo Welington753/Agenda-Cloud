@@ -35,6 +35,7 @@ describe('rotas da central de mensagens (e2e)', () => {
     servico = {
       listar: vi.fn().mockResolvedValue(CENTRAL),
       abrir: vi.fn().mockResolvedValue({ tentativaId: 'tent_1' }),
+      reabrir: vi.fn().mockResolvedValue({ tentativaId: 'tent_1', reaberta: true }),
       declararEnvio: vi.fn().mockResolvedValue({ situacao: 'ENVIADA', desfecho: 'DECLARED_SENT' }),
       liberar: vi.fn().mockResolvedValue({ liberada: true }),
     };
@@ -65,6 +66,7 @@ describe('rotas da central de mensagens (e2e)', () => {
     const http = request(app.getHttpServer());
     await http.get(BASE).expect(401);
     await http.post(`${BASE}/job_1/abrir`).send({}).expect(401);
+    await http.post(`${BASE}/job_1/reabrir`).send({ tentativaId: 'tent_1' }).expect(401);
     await http.post(`${BASE}/job_1/enviada`).send({ tentativaId: 'tent_1' }).expect(401);
     await http.post(`${BASE}/job_1/liberar`).send({ tentativaId: 'tent_1' }).expect(401);
     for (const fn of Object.values(servico)) expect(fn).not.toHaveBeenCalled();
@@ -87,6 +89,8 @@ describe('rotas da central de mensagens (e2e)', () => {
       cienteDaAberturaAnterior: true,
     });
 
+    await http.post(`${BASE}/job_1/reabrir`).set('Cookie', 'sessao=1').send({ tentativaId: 'tent_1' }).expect(200);
+    expect(servico.reabrir).toHaveBeenCalledWith('user_1', 'tenant_1', 'job_1', 'tent_1');
     await http.post(`${BASE}/job_1/enviada`).set('Cookie', 'sessao=1').send({ tentativaId: 'tent_1' }).expect(200);
     expect(servico.declararEnvio).toHaveBeenCalledWith('user_1', 'tenant_1', 'job_1', 'tent_1');
     await http.post(`${BASE}/job_1/liberar`).set('Cookie', 'sessao=1').send({ tentativaId: 'tent_1' }).expect(200);
@@ -98,12 +102,13 @@ describe('rotas da central de mensagens (e2e)', () => {
     for (const corpo of [{ telefone: '11999990000' }, { cienteDaAberturaAnterior: false }, { substituirTentativa: 'x y' }]) {
       await http.post(`${BASE}/job_1/abrir`).set('Cookie', 'sessao=1').send(corpo).expect(400);
     }
-    for (const rota of ['enviada', 'liberar']) {
+    for (const rota of ['reabrir', 'enviada', 'liberar']) {
       await http.post(`${BASE}/job_1/${rota}`).set('Cookie', 'sessao=1').send({}).expect(400);
       await http.post(`${BASE}/job_1/${rota}`).set('Cookie', 'sessao=1').send({ tentativaId: 'tent_1', status: 'MANUAL_SENT' }).expect(400);
     }
     await http.post(`${BASE}/${'x'.repeat(31)}/abrir`).set('Cookie', 'sessao=1').send({}).expect(400);
     expect(servico.abrir).not.toHaveBeenCalled();
+    expect(servico.reabrir).not.toHaveBeenCalled();
     expect(servico.declararEnvio).not.toHaveBeenCalled();
     expect(servico.liberar).not.toHaveBeenCalled();
   });

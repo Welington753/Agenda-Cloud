@@ -45,6 +45,7 @@ import {
   decidirAbertura,
   decidirDeclaracao,
   decidirLiberacao,
+  decidirReabertura,
   grupoDaTarefa,
   reservaAtiva,
   type AlertaDaTarefa,
@@ -71,6 +72,10 @@ export const MENSAGENS_DAS_RECUSAS: Readonly<Record<string, string>> = {
     'Esta mensagem foi aberta anteriormente, mas o envio não foi confirmado. Verifique antes de enviar novamente.',
   TELEFONE_ALTERADO:
     'O envio foi para o número anterior. O cliente tem um número novo; confira antes de enviar de novo.',
+  ABERTURA_ENCERRADA:
+    'Esta abertura já terminou (passaram 5 minutos, foi respondida ou substituída). Atualize a lista antes de abrir de novo.',
+  OUTRA_DECLARACAO_DE_ENVIO:
+    'Alguém declarou ter enviado esta mensagem depois que você a abriu. Confira antes de enviar.',
 };
 
 /** Código da recusa a partir do motivo do executor. */
@@ -212,6 +217,8 @@ export interface AberturaDaMensagem {
   fusoHorario: string;
   /** Tentativa própria substituída por esta ("Abrir de novo"). */
   substituida: string | null;
+  /** `true` quando é a MESMA tentativa reaberta ("Reabrir WhatsApp"). */
+  reaberta?: boolean;
 }
 
 export type SituacaoDaDeclaracao = 'ENVIADA' | 'FORA_DA_RESERVA' | 'JA_RESPONDIDA';
@@ -609,6 +616,59 @@ export class ManualWhatsappService {
         inicio: data(tarefa.appointment_start_at).toISOString(),
         fusoHorario: situacao.timezone,
         substituida: decisao.substituida,
+      };
+    });
+  }
+
+  // ------------------------------------------------------------ reabrir
+
+  /**
+   * "Reabrir WhatsApp": devolve o link de novo pela MESMA tentativa, sem
+   * renovar os 5 minutos e sem escrever nada. Antes, confere tudo outra vez,
+   * com as mesmas travas do `abrir`: permissão (relida), tarefa e tentativa
+   * (da própria pessoa, vigente e no prazo), outra declaração de envio,
+   * situação e horário da reserva, autorização e telefone atuais.
+   */
+  async reabrir(userId: string, tenantId: string, jobId: string, tentativaId: string): Promise<AberturaDaMensagem> {
+    const tenant = await this.autorizar(userId, tenantId);
+    return this.dataSource.transaction(async (tx) => {
+      const agora = this.agora();
+      const tarefa = await this.travarTarefa(tx, tenant, jobId);
+      const linha = await this.minhaTentativa(tx, tenant, jobId, tentativaId, userId);
+      const situacao = await this.situacaoTravada(tx, tenant, tarefa.appointment_id);
+      const tentativa = tentativaDaLinha(linha);
+
+      // Prazos medidos AGORA: o link é uma entrega nova do telefone.
+      const motivo = motivoParaNaoEnviar(
+        { appointment_start_at: data(tarefa.appointment_start_at), not_after: data(tarefa.not_after) },
+        situacao,
+        agora,
+      );
+      const mesmoTelefone =
+        !!situacao.whatsapp_normalized && (await mesmoNumero(tx, linha.phone_normalized, situacao.whatsapp_normalized));
+      const decisao = decidirReabertura({
+        tarefa: { status: tarefa.status, manualAttemptId: tarefa.manual_attempt_id },
+        tentativa,
+        tentativas: await this.tentativas(tx, tenant, jobId),
+        agora,
+        horarioMudou: data(linha.appointment_start_at).getTime() !== data(tarefa.appointment_start_at).getTime(),
+        motivo,
+        mesmoTelefone,
+      });
+      if (decisao.tipo === 'MOTIVO') throw recusa(codigoDoMotivo(decisao.motivo));
+      if (decisao.tipo === 'RECUSADA') throw recusa(decisao.code);
+
+      return {
+        tentativaId: tentativa.id,
+        expiraEm: tentativa.expiresAt.toISOString(),
+        telefone: situacao.whatsapp_normalized as string,
+        tipo: tarefa.kind,
+        cliente: situacao.consumer_name,
+        estabelecimento: situacao.unit_name,
+        inicio: data(tarefa.appointment_start_at).toISOString(),
+        fusoHorario: situacao.timezone,
+        substituida: null,
+        reaberta: true,
       };
     });
   }

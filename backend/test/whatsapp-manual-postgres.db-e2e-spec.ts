@@ -10,6 +10,9 @@
 //   respostas tardias que nunca sobrescrevem a vigente.
 // - Validação no servidor: retirada e troca de telefone entre listar, abrir e
 //   declarar; remarcação, cancelamento e prazo.
+// - "Reabrir WhatsApp": a mesma tentativa, sem renovar o prazo nem gravar
+//   nada, só depois de conferir tudo de novo (permissão, tentativa, outra
+//   declaração, reserva, autorização e telefone).
 // - Permissões, isolamento, executor oficial e compatibilidade com a API
 //   anterior (linhas MANUAL_* com o SQL dela) e o down da migration 43.
 //
@@ -533,6 +536,124 @@ describe.skipIf(!DIRECT_URL)('central de mensagens (envio manual) contra Postgre
     );
     const vencidas = (await central.listar(c.ownerUserId, c.tenantId)).vencidas.map((m) => m.id);
     expect(vencidas).toContain(r1.confirmacao);
+  });
+
+  // ------------------------------------------------------------ reabrir
+
+  /** Fotografia do que o reabrir não pode mudar. */
+  const estado = async (jobId: string) =>
+    linhasDe<Record<string, unknown>>(
+      await ds.query(
+        `SELECT j.status, j.manual_attempt_id, j.updated_at, m.id, m.opened_at, m.expires_at, m.outcome
+           FROM notification_jobs j LEFT JOIN notification_manual_attempts m ON m.job_id = j.id
+          WHERE j.id = $1 ORDER BY m.opened_at, m.id`,
+        [jobId],
+      ),
+    );
+
+  it('reabrir: a mesma tentativa e o mesmo prazo, sem gravar nada; expirada, respondida ou alheia, não', async () => {
+    const c = await criarCenario();
+    const bruno = await pessoa(c, EstablishmentRole.DONO, 'Bruno');
+    const r = await reservaAutorizada(c, 0);
+    passar();
+    const aberta = await central.abrir(c.ownerUserId, c.tenantId, r.confirmacao, {});
+    const antes = await estado(r.confirmacao);
+    passar(2 * MINUTO);
+    const reaberta = await central.reabrir(c.ownerUserId, c.tenantId, r.confirmacao, aberta.tentativaId);
+    expect(reaberta).toMatchObject({
+      tentativaId: aberta.tentativaId,
+      expiraEm: aberta.expiraEm,
+      telefone: r.tel.n9,
+      tipo: 'CONFIRMATION',
+      inicio: aberta.inicio,
+      substituida: null,
+      reaberta: true,
+    });
+    expect(await estado(r.confirmacao)).toEqual(antes);
+
+    // De outra pessoa: 404, como inexistente; outra aba da mesma pessoa reaproveita a mesma.
+    expect((await recusa(central.reabrir(bruno, c.tenantId, r.confirmacao, aberta.tentativaId))).status).toBe(404);
+    expect((await central.reabrir(c.ownerUserId, c.tenantId, r.confirmacao, aberta.tentativaId)).tentativaId).toBe(aberta.tentativaId);
+
+    // Passados os 5 minutos: encerrada; abrir de novo segue o caminho do alerta.
+    passar(3 * MINUTO);
+    expect((await recusa(central.reabrir(c.ownerUserId, c.tenantId, r.confirmacao, aberta.tentativaId))).code).toBe('ABERTURA_ENCERRADA');
+    expect(await estado(r.confirmacao)).toEqual(antes);
+    const nova = await central.abrir(c.ownerUserId, c.tenantId, r.confirmacao, { cienteDaAberturaAnterior: true });
+    // A antiga, já substituída, também não reabre.
+    expect((await recusa(central.reabrir(c.ownerUserId, c.tenantId, r.confirmacao, aberta.tentativaId))).code).toBe('ABERTURA_ENCERRADA');
+
+    // Respondida ("Ainda não"): encerrada. Declarada: já enviada.
+    await central.liberar(c.ownerUserId, c.tenantId, r.confirmacao, nova.tentativaId);
+    expect((await recusa(central.reabrir(c.ownerUserId, c.tenantId, r.confirmacao, nova.tentativaId))).code).toBe('ABERTURA_ENCERRADA');
+    const ultima = await central.abrir(c.ownerUserId, c.tenantId, r.confirmacao, { cienteDaAberturaAnterior: true });
+    await central.declararEnvio(c.ownerUserId, c.tenantId, r.confirmacao, ultima.tentativaId);
+    expect((await recusa(central.reabrir(c.ownerUserId, c.tenantId, r.confirmacao, ultima.tentativaId))).code).toBe('JA_ENVIADA');
+  });
+
+  it('reabrir confere de novo: retirada, cancelamento, remarcação, troca de telefone, outra declaração e permissão', async () => {
+    const c = await criarCenario();
+    const r1 = await reservaAutorizada(c, 0, 'Ana Cliente');
+    const r2 = await reservaAutorizada(c, 2, 'Beto Cliente');
+    const r3 = await reservaAutorizada(c, 4, 'Caio Cliente');
+    const r4 = await reservaAutorizada(c, 6, 'Dora Cliente');
+    const r5 = await reservaAutorizada(c, 8, 'Eva Cliente');
+    const r6 = await reservaAutorizada(c, 10, 'Fábio Cliente');
+    const bruno = await pessoa(c, EstablishmentRole.DONO, 'Bruno');
+    passar();
+
+    // Retirada da autorização entre abrir e reabrir (pela outra forma do número).
+    const a1 = await central.abrir(c.ownerUserId, c.tenantId, r1.confirmacao, {});
+    await autorizar(c, r1.tel.n8, 'OPT_OUT');
+    expect((await recusa(central.reabrir(c.ownerUserId, c.tenantId, r1.confirmacao, a1.tentativaId))).code).toBe('AUTORIZACAO_RETIRADA');
+    // Nada gravado: a pergunta "Enviou?" continua respondível.
+    expect(await tentativa(a1.tentativaId)).toMatchObject({ outcome: null });
+
+    // Cancelamento entre abrir e reabrir.
+    const a2 = await central.abrir(c.ownerUserId, c.tenantId, r2.confirmacao, {});
+    await agendamentos.cancel(c.ownerUserId, c.tenantId, r2.reservaId, { expectedStartAt: horario(2) });
+    expect((await recusa(central.reabrir(c.ownerUserId, c.tenantId, r2.confirmacao, a2.tentativaId))).code).toBe('TAREFA_INVALIDADA');
+
+    // Remarcação entre abrir e reabrir: o link citaria o horário antigo.
+    const a3 = await central.abrir(c.ownerUserId, c.tenantId, r3.confirmacao, {});
+    await agendamentos.reschedule(c.ownerUserId, c.tenantId, r3.reservaId, { startAt: horario(12), expectedStartAt: horario(4) });
+    expect((await recusa(central.reabrir(c.ownerUserId, c.tenantId, r3.confirmacao, a3.tentativaId))).code).toBe('TAREFA_INVALIDADA');
+
+    // Troca de telefone entre abrir e reabrir, mesmo com o número novo autorizado.
+    const a4 = await central.abrir(c.ownerUserId, c.tenantId, r4.confirmacao, {});
+    const novo = celular();
+    await trocarTelefone(c, r4.clienteId, novo.nove);
+    await autorizar(c, novo.n9);
+    const troca = await recusa(central.reabrir(c.ownerUserId, c.tenantId, r4.confirmacao, a4.tentativaId));
+    expect(troca.code).toBe('TELEFONE_ALTERADO');
+    expect(troca.corpo.registrada).toBeUndefined();
+    expect(await tentativa(a4.tentativaId)).toEqual({ outcome: null, phone_normalized: r4.tel.n9 });
+    // A outra forma do MESMO número continua valendo.
+    const a5 = await central.abrir(c.ownerUserId, c.tenantId, r5.confirmacao, {});
+    await trocarTelefone(c, r5.clienteId, r5.tel.oito, true);
+    expect((await central.reabrir(c.ownerUserId, c.tenantId, r5.confirmacao, a5.tentativaId)).tentativaId).toBe(a5.tentativaId);
+
+    // Permissão relida a cada pedido: sem ver a agenda, 403.
+    const a5b = await central.reabrir(c.ownerUserId, c.tenantId, r5.confirmacao, a5.tentativaId);
+    expect(a5b.tentativaId).toBe(a5.tentativaId);
+    const [{ id: vinculo }] = linhasDe<{ id: string }>(
+      await ds.query(`SELECT id FROM memberships WHERE tenant_id = $1 AND user_id = $2`, [c.tenantId, c.ownerUserId]),
+    );
+    await ds.query(
+      `INSERT INTO membership_permission_overrides (id, tenant_id, membership_id, permission, mode) VALUES ($1, $2, $3, 'AGENDA_VISUALIZAR', 'DENIED')`,
+      [generateId(), c.tenantId, vinculo],
+    );
+    expect((await recusa(central.reabrir(c.ownerUserId, c.tenantId, r5.confirmacao, a5.tentativaId))).status).toBe(403);
+    await ds.query(`DELETE FROM membership_permission_overrides WHERE membership_id = $1`, [vinculo]);
+
+    // Outra declaração de envio depois da abertura (aba antiga de outra pessoa).
+    const antiga = await central.abrir(bruno, c.tenantId, r6.confirmacao, {});
+    passar(5 * MINUTO);
+    const a6 = await central.abrir(c.ownerUserId, c.tenantId, r6.confirmacao, { cienteDaAberturaAnterior: true });
+    expect((await central.declararEnvio(bruno, c.tenantId, r6.confirmacao, antiga.tentativaId)).situacao).toBe('FORA_DA_RESERVA');
+    expect((await recusa(central.reabrir(c.ownerUserId, c.tenantId, r6.confirmacao, a6.tentativaId))).code).toBe(
+      'OUTRA_DECLARACAO_DE_ENVIO',
+    );
   });
 
   // ------------------------------------------------------------ acesso e isolamento

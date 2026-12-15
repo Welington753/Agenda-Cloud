@@ -43,6 +43,18 @@ export class ManualWhatsappController {
     return this.service.abrir(identityOf(req).userId, tenantId, jobId, dto);
   }
 
+  /** "Reabrir WhatsApp": a mesma tentativa, conferida de novo; nada é gravado. */
+  @Post(':jobId/reabrir')
+  @HttpCode(200)
+  async reabrir(
+    @Param('tenantId') tenantId: string,
+    @Param('jobId', new ZodValidationPipe(manualJobIdParamSchema)) jobId: string,
+    @Body(new ZodValidationPipe(respostaDaTentativaSchema)) dto: RespostaDaTentativaDto,
+    @Req() req: Request,
+  ) {
+    return this.service.reabrir(identityOf(req).userId, tenantId, jobId, dto.tentativaId);
+  }
+
   /** "Sim, enviei": declaração do funcionário (o WhatsApp não confirma). */
   @Post(':jobId/enviada')
   @HttpCode(200)
