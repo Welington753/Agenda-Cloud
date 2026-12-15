@@ -6,6 +6,7 @@ import {
   decidirAbertura,
   decidirDeclaracao,
   decidirLiberacao,
+  decidirReabertura,
   expirada,
   grupoDaTarefa,
   reservaAtiva,
@@ -185,6 +186,67 @@ describe('declaração "Sim, enviei"', () => {
     expect(
       decidirDeclaracao({ tarefa: vigente, tentativa: { id: 't2', outcome: null }, motivo: 'AUTORIZACAO_RETIRADA', mesmoTelefone: true }),
     ).toEqual({ tipo: 'RECUSADA', motivo: 'AUTORIZACAO_RETIRADA' });
+  });
+});
+
+describe('reabertura "Reabrir WhatsApp"', () => {
+  const minha = tentativa('t1', 'ana', T0);
+  const vigente = { status: 'MANUAL_CLAIMED', manualAttemptId: 't1' };
+  const base = {
+    tarefa: vigente,
+    tentativa: minha,
+    tentativas: [minha],
+    agora: min(2),
+    horarioMudou: false,
+    motivo: null,
+    mesmoTelefone: true,
+  };
+
+  it('tudo confere: reabre pela mesma tentativa', () => {
+    expect(decidirReabertura(base)).toEqual({ tipo: 'REABRIR' });
+  });
+
+  it('declarada, cancelada ou com o horário mudado: recusa', () => {
+    expect(decidirReabertura({ ...base, tarefa: { status: 'MANUAL_SENT', manualAttemptId: 't1' } })).toEqual({
+      tipo: 'RECUSADA',
+      code: 'JA_ENVIADA',
+    });
+    expect(decidirReabertura({ ...base, tarefa: { status: 'CANCELED', manualAttemptId: null } })).toEqual({
+      tipo: 'RECUSADA',
+      code: 'TAREFA_INVALIDADA',
+    });
+    // Remarcação: a tarefa voltou a SCHEDULED sem vigente, mas o horário vem antes.
+    expect(
+      decidirReabertura({ ...base, tarefa: { status: 'SCHEDULED', manualAttemptId: null }, horarioMudou: true }),
+    ).toEqual({ tipo: 'RECUSADA', code: 'TAREFA_INVALIDADA' });
+  });
+
+  it('tentativa que não segura mais a tarefa: expirada, respondida, substituída ou solta', () => {
+    const encerrada = { tipo: 'RECUSADA', code: 'ABERTURA_ENCERRADA' };
+    expect(decidirReabertura({ ...base, agora: min(5) })).toEqual(encerrada);
+    expect(decidirReabertura({ ...base, tentativa: { ...minha, outcome: 'RELEASED' } })).toEqual(encerrada);
+    expect(decidirReabertura({ ...base, tarefa: { status: 'MANUAL_CLAIMED', manualAttemptId: 't2' } })).toEqual(encerrada);
+    expect(decidirReabertura({ ...base, tarefa: { status: 'SCHEDULED', manualAttemptId: null } })).toEqual(encerrada);
+  });
+
+  it('outra declaração de envio depois da abertura: recusa; anterior a ela, não', () => {
+    const tardia = tentativa('t0', 'bruno', min(-10), { outcome: 'LATE_DECLARED_SENT', outcomeAt: min(1) });
+    expect(decidirReabertura({ ...base, tentativas: [tardia, minha] })).toEqual({
+      tipo: 'RECUSADA',
+      code: 'OUTRA_DECLARACAO_DE_ENVIO',
+    });
+    const antiga = { ...tardia, outcomeAt: min(-1) };
+    expect(decidirReabertura({ ...base, tentativas: [antiga, minha] })).toEqual({ tipo: 'REABRIR' });
+    const solta = tentativa('t0', 'bruno', min(-10), { outcome: 'RELEASED', outcomeAt: min(1) });
+    expect(decidirReabertura({ ...base, tentativas: [solta, minha] })).toEqual({ tipo: 'REABRIR' });
+  });
+
+  it('autorização retirada, prazo ou telefone trocado: recusa', () => {
+    expect(decidirReabertura({ ...base, motivo: 'AUTORIZACAO_RETIRADA' })).toEqual({
+      tipo: 'MOTIVO',
+      motivo: 'AUTORIZACAO_RETIRADA',
+    });
+    expect(decidirReabertura({ ...base, mesmoTelefone: false })).toEqual({ tipo: 'RECUSADA', code: 'TELEFONE_ALTERADO' });
   });
 });
 
