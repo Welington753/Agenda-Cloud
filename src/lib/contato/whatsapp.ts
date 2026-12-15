@@ -86,3 +86,76 @@ export function mensagemCombinarOutroHorario(dados: DadosCombinarHorario): strin
     "Vamos conferir a disponibilidade antes de confirmar a alteração.",
   ].join(" ");
 }
+
+/** Hora local (`HH:MM`, 24 h) de um instante no fuso do ESTABELECIMENTO. Fuso inválido devolve `null`. */
+export function horaNoFuso(instante: string, timezone: string): string | null {
+  try {
+    const partes = new Intl.DateTimeFormat("pt-BR", {
+      timeZone: timezone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(new Date(instante));
+    const hora = partes.find((p) => p.type === "hour")?.value;
+    const minuto = partes.find((p) => p.type === "minute")?.value;
+    return hora && minuto ? `${hora}:${minuto}` : null;
+  } catch {
+    return null;
+  }
+}
+
+/** As três mensagens da fila (etapa 3, envio manual pelo WhatsApp do funcionário). */
+export type TipoDaMensagemManual = "CONFIRMATION" | "REMINDER_DAY_BEFORE" | "REMINDER_2H";
+
+export interface DadosDaMensagemManual {
+  nomeCliente: string;
+  estabelecimento: string;
+  /** Início do atendimento que o texto cita (ISO). */
+  inicio: string;
+  /** Fuso do estabelecimento. */
+  timezone: string;
+  /** Relógio do SERVIDOR quando conferiu a abertura (ISO): decide "hoje" e "amanhã". */
+  conferidoEm: string;
+}
+
+/** Dias de calendário de `de` até `ate`, os dois no fuso do estabelecimento. */
+function diasDeCalendario(de: string, ate: string, timezone: string): number | null {
+  const utc = (instante: string) => {
+    const data = dataNoFuso(instante, timezone);
+    if (!data) return null;
+    const [dia, mes, ano] = data.split("/").map(Number);
+    return Date.UTC(ano, mes - 1, dia);
+  };
+  const a = utc(de);
+  const b = utc(ate);
+  return a === null || b === null ? null : Math.round((b - a) / 86_400_000);
+}
+
+/**
+ * Texto da confirmação e dos lembretes enviados à mão pelo `wa.me`. Só o
+ * primeiro nome, o estabelecimento, a data e a hora — nunca serviço, preço
+ * ou profissional. Antes do nome do estabelecimento, só "com" (não depende
+ * do gênero do nome).
+ *
+ * "Hoje" e "amanhã" comparam a data do atendimento com a data em que o
+ * servidor conferiu a abertura, as duas no fuso do estabelecimento: o
+ * lembrete de 2 horas de um atendimento às 00:30 sai às 22:30 da véspera e
+ * diz "amanhã", com a data. Fora de hoje e amanhã, só a data.
+ */
+export function mensagemManual(tipo: TipoDaMensagemManual, dados: DadosDaMensagemManual): string | null {
+  const data = dataNoFuso(dados.inicio, dados.timezone);
+  const hora = horaNoFuso(dados.inicio, dados.timezone);
+  if (!data || !hora) return null;
+  const primeiroNome = dados.nomeCliente.trim().split(/\s+/)[0] ?? "";
+  const ola = primeiroNome ? `Olá, ${primeiroNome}!` : "Olá!";
+  const estabelecimento = dados.estabelecimento.trim().replace(/\s+/g, " ");
+  const com = estabelecimento ? ` com ${estabelecimento}` : "";
+  if (tipo === "CONFIRMATION") {
+    return `${ola} Seu agendamento${com} está confirmado para ${data} às ${hora}. Se precisar mudar, é só responder esta mensagem.`;
+  }
+  const dias = diasDeCalendario(dados.conferidoEm, dados.inicio, dados.timezone);
+  if (dias === null) return null;
+  const quando =
+    dias === 0 ? `hoje, às ${hora}` : dias === 1 ? `amanhã, ${data}, às ${hora}` : `no dia ${data}, às ${hora}`;
+  return `${ola} Lembrete: seu agendamento${com} é ${quando}.`;
+}
