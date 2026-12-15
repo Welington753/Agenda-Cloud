@@ -83,6 +83,16 @@ A tabela tem um CHECK sobre os valores de `outcome`.
   - com uma tentativa antiga, nada muda (200, idempotente).
 - **Sem `pagehide`:** a reserva fica até a declaração, a liberação ou o vencimento.
 
+**`POST .../reabrir` ("Reabrir WhatsApp", pedido do usuário em 15/12/2026).** Nenhum link anterior é reaproveitado, nem na aba que abriu: todo "Reabrir" pede ao servidor, que confere tudo de novo na mesma transação e com as mesmas travas de `abrir`:
+- permissões atuais do funcionário (`resolveAuthorizedTenant`, ver agenda e ver contato);
+- situação e horário da reserva (cancelada ou remarcada: `TAREFA_INVALIDADA`);
+- autorização atual do número atual (`AUTORIZACAO_RETIRADA` ou `SEM_AUTORIZACAO`);
+- telefone atual: número diferente do da tentativa dá `TELEFONE_ALTERADO` (o equivalente de 8 e 9 dígitos continua valendo);
+- tentativa: precisa ser da pessoa (senão 404), a vigente da tarefa, sem desfecho e dentro dos 5 minutos (`ABERTURA_ENCERRADA`); tarefa já enviada dá `JA_ENVIADA`;
+- outra declaração de envio desta tarefa feita depois desta abertura (tardia ou ao número anterior): `OUTRA_DECLARACAO_DE_ENVIO`.
+
+Passando, devolve **a mesma tentativa, com o mesmo vencimento**: os 5 minutos não recomeçam e nada é gravado. Uma segunda aba da mesma pessoa reabre a mesma tentativa. Com a abertura encerrada, a pessoa volta a "Abrir no WhatsApp", que segue as regras acima (inclusive o aviso de abertura anterior). A regra pura é `decidirReabertura` em `manual-whatsapp-rules.ts`.
+
 **Retorno do WhatsApp no celular:** o navegador pode descartar a aba. Na volta, a central recarrega do servidor e mostra as tentativas em aberto da pessoa: "Você abriu às 10:10. Enviou?", com "Sim, enviei" e "Ainda não". Isso não depende de `focus` nem de `visibilitychange`, e é também a confirmação manual de reserva.
 
 **Limites, explicados na tela e no plano:**
@@ -309,17 +319,30 @@ O usuário autorizou implementar, testar, fazer commits, push e abrir os 2 PRs. 
 **Barra inferior sobre os painéis (corrigida no PR #209, separado):**
 - Causa: o painel era desenhado dentro de `PaginaConta`, cujo `space-y-6` dá 24 px de margem a quem não é o último filho. O fundo `fixed inset-0` ficava 24 px mais curto e a barra aparecia por baixo.
 - Correção: `NoTopoDaPagina` (portal no `<body>`) em `PainelLateral` e `Modal`, com guarda `src/components/ui/camadas-no-topo.test.ts` e checagem de navegador em estoque ("Arquivar") e "Novo agendamento".
-- Nova reserva não reproduziu em Chromium nem WebKit (lá o painel é o último filho). Falta saber o aparelho em que o usuário viu.
+- Nova reserva não reproduziu em Chromium nem WebKit (lá o painel é o último filho). O usuário confirmou em 15/12/2026 que não viu o problema: era só uma observação do relatório anterior. Fica registrado como não reproduzido.
 - O #208 tirou a folga no fim da lista e depende do #209: **mesclar o #209 antes**.
 
 **Refinamentos pedidos pelo usuário em 15/12/2026** (commit df1a0d9, no #208), com as escolhas dele:
 - Ícone do WhatsApp (Simple Icons, CC0) no verde discreto `--color-whatsapp`, definido nos 4 temas. Aparece no botão Mensagens, no aviso e nos botões de abrir, que ficam contornados; o laranja fica em "Sim, enviei".
 - Selos neutros do tipo: Confirmação, Lembrete de amanhã, Lembrete de 2 horas.
 - Contagem da reserva ("Reserva termina em 4:32"), de segundo em segundo, só no navegador e corrigida pelo desvio do relógio. Vale para reserva sua e de outra pessoa.
-- "Reabrir WhatsApp" em toda mensagem já aberta (reserva vigente ou alerta de abertura anterior). Na aba que abriu, é o mesmo link do wa.me; depois de recarregar, pede ao servidor com `substituirTentativa` (confere autorização e telefone de novo). A confirmação vira "Verifiquei, reabrir WhatsApp".
+- "Reabrir WhatsApp" em toda mensagem já aberta (reserva vigente ou alerta de abertura anterior). A confirmação vira "Verifiquei, reabrir WhatsApp". Na revisão final, o "Reabrir" passou a pedir sempre ao servidor (`POST .../reabrir`, seção 2), mesmo na aba que abriu.
 - Aviso curto "O envio é manual. Confirme aqui após enviar pelo WhatsApp.", com a explicação em "Por que confirmar?" (`<details>`).
-- Nenhuma regra do servidor mudou (#207 intacto).
+- Os refinamentos visuais não mudaram regra do servidor; o `reabrir` da revisão final é rota nova do #207.
 - Conferido na demonstração: 4 temas, 320 a 430 px e computador. As 36 medições deram fundo cobrindo a tela, no `<body>`, sem barra por baixo e sem rolagem lateral.
+
+**Revisão final pedida pelo usuário em 15/12/2026, antes dos merges:**
+- Reabrir com validação completa no servidor (seção 2): commit 0bc6c09 no #207 e e1327ac no #208.
+  - db-e2e novo: entre abrir e reabrir, retirada da autorização, cancelamento, remarcação, troca de telefone, permissão negada e declaração tardia de outra pessoa; mais a mesma tentativa sem gravar nada, tentativa alheia (404), segunda aba, vencida, substituída e liberada.
+  - Navegador: o "Reabrir" devolve a mesma tentativa e o mesmo vencimento (conferido no banco), a contagem não volta a 5:00, recarregar não cria tentativa, a segunda aba reaproveita a tentativa e é recusada depois do "Sim" da primeira, e a reserva vencida mostra "Esta abertura já terminou".
+  - Isso também resolveu a falha do CI do #208 em 54af8cf: o "Reabrir" depois de recarregar usava `substituirTentativa`, e a tentativa substituída sem resposta disparava o aviso de abertura anterior na abertura seguinte.
+- Ordenação dos ids: o problema existia só no teste. Lá, `ORDER BY id` pegava o apelido `id::text` e ordenava como texto; a produção (`whatsapp-consent-rules.ts`) ordena por `occurred_at`, tipo do evento e `e.id` bigint. Uma busca nos SQL do backend achou só `portal-directory.ts` ordenando por apelido convertido em texto (`billing_cycle::text`), sem efeito: enum para texto é 1 para 1 e a ordem só agrupa.
+- #209 revisado: com o desenho no `<body>`, foco, Escape e rolagem passaram para um hook comum (`src/components/ui/camada-modal.ts`, commit 7d9994a).
+  - Foco entra na camada (ou fica no campo com `autoFocus`), Tab circula dentro e volta a quem abriu. Antes, o `Modal` não cuidava do foco.
+  - Escape fecha só a camada de cima. Antes, uma janela sobre um painel fechava os dois.
+  - A rolagem do fundo fica travada enquanto houver camada aberta. Antes, fechar a janela destravava o fundo com o painel ainda aberto.
+  - Hoje nenhuma tela abre janela sobre painel. O empilhamento foi conferido numa página temporária (não enviada): 45 verificações em Chromium 1280 e 320 px e WebKit (iPhone 13), com Esc, Cancelar, X, Sim e o X do painel.
+  - Suítes de navegador de estoque e da agenda passaram localmente, com foco, Tab, Esc, X e rolagem conferidos.
 
 **Demonstração:** `AgendaCloud-operacoes/teste-whatsapp-semiautomatico`.
 - Endereço `http://127.0.0.7:3710`, API na porta 3711.
@@ -333,6 +356,6 @@ O usuário autorizou implementar, testar, fazer commits, push e abrir os 2 PRs. 
 3. Merge só com autorização, nesta ordem: #209, #207, #208.
 
 **Só neste computador:**
-- as worktrees `C:/wt/semiauto`, `C:/wt/semiauto-demo` e `C:/wt/paineis` (#209, `node_modules` em junção para `C:/wt/semiauto`);
-- os bancos descartáveis `teste_manual`, `teste_suites` e `teste_semiauto`;
+- as worktrees `C:/wt/semiauto` (#208), `C:/wt/semiauto-api` (#207), `C:/wt/semiauto-demo` e `C:/wt/paineis` (#209). `semiauto-api` e `paineis` usam `node_modules` em junção para `C:/wt/semiauto`. O build do Next (Turbopack) recusa a junção, por isso os builds web do #209 e da demonstração rodam em `semiauto-demo`, que tem `node_modules` próprio;
+- os bancos descartáveis `teste_suites`, `teste_reabrir`, `teste_paineis` e `teste_semiauto`;
 - a pasta da demonstração.
