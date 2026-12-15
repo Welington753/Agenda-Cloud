@@ -60,7 +60,7 @@ Roteiro para quem opera o piloto. Nenhuma credencial nem URL de banco aparece aq
 
 Isso é o que o ensaio da seção 6 prova numa cópia, janela por janela, antes do piloto.
 
-**Ao publicar, a central começa vazia.** Ela só mostra mensagens de clientes com autorização registrada, e nenhum cliente tem autorização hoje. As tarefas que o piloto já programou (confirmações e lembretes de reservas futuras, nunca enviadas) passam a aparecer quando o cliente autorizar. Uma confirmação de reserva antiga também pode aparecer em Pendentes, até o início do atendimento.
+**Ao publicar, a central começa vazia.** Ela só mostra mensagens de clientes com autorização registrada, e nenhum cliente tem autorização hoje. As tarefas que o piloto já programou (confirmações e lembretes de reservas futuras, nunca enviadas) passam a aparecer quando o cliente autorizar. Uma confirmação de reserva antiga também pode aparecer em Pendentes, até o início do atendimento. Uma mensagem já vencida (prazo nos últimos 7 dias) aparece em Vencidas, só para leitura: abrir é recusado (`FORA_DO_PRAZO`) e nada é enviado. O ensaio do kit comprova os dois casos.
 
 ## 4. Envio automático oficial desligado e custo zero
 
@@ -98,6 +98,8 @@ A etapa 1 do roteiro confere no painel do Render só os **nomes** das variáveis
 - os objetos que só a 42 e a 43 criam (valor do enum, tabela, coluna, restrições, índice).
 
 Ele precisa de PR, CI e aprovação próprios antes de qualquer uso no piloto.
+
+**Kit construído em 15/12/2026** (branch `ops/publicacao-whatsapp`): `backend/scripts/publicacao-whatsapp/` e o roteiro `docs/runbooks/publicacao-whatsapp.md`, com o ensaio a seco aprovado só com dados fictícios (seção 8 do roteiro). A candidata continua `f0ddfc7`: nenhuma correção de produção foi necessária.
 
 **Backup automático (`backup-piloto-automatico.md`), se estiver ativo:** a tabela nova entra sozinha, pelo `ALTER DEFAULT PRIVILEGES FOR ROLE neondb_owner`, desde que as migrations rodem com esse papel, como nas publicações anteriores.
 - A primeira execução depois da 43 precisa ser conferida.
