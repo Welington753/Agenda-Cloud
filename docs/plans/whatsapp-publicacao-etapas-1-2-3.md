@@ -1,6 +1,6 @@
 # Publicação do WhatsApp, etapas 1, 2 e 3 (planejamento)
 
-**Situação em 15/12/2026: só planejamento, aguardando aprovação do responsável. Nada foi publicado. Nenhum backup real, acesso ao banco do piloto, migration real, configuração da Meta ou mensagem real foi feito.**
+**Situação em 15/12/2026: roteiro aprovado pelo responsável, com as decisões P1 a P3 da seção 9. Nada foi publicado. Nenhum backup real, acesso ao banco do piloto, migration real, configuração da Meta ou mensagem real foi feito. O horário (P2) e cada etapa que muda o piloto ainda dependem de autorização.**
 
 Roteiro para quem opera o piloto. Nenhuma credencial nem URL de banco aparece aqui.
 
@@ -153,11 +153,11 @@ As etapas 1 a 4 não mudam nada no piloto; a 2 lê o piloto e depende de autoriz
 
 - Candidata: `f0ddfc7a93290f19b1976237cd125383a0805104` (merge do #208, 15/12/2026). A árvore é idêntica à do head `efea594`, testado no CI. Anterior: API `ef4d23c` e web `3746771`.
 
-## 9. Decisões pendentes do responsável
+## 9. Decisões do responsável (15/12/2026)
 
-- **P1. Alcance.** A central e a autorização aparecem para todos os estabelecimentos com Agenda, porque não há chave por estabelecimento. A central fica vazia até haver autorização, e nada é enviado sozinho. Alternativa: criar uma chave por estabelecimento antes da publicação. É mais trabalho e pede migration nova.
-- **P2. Horário** das etapas 5 a 7.
-- **P3. Kit:** autorizar a construção do kit `publicacao-whatsapp` (PR próprio, sem tocar no piloto).
+- **P1. Alcance: todos os estabelecimentos com Agenda.** A central de mensagens e a autorização do WhatsApp ficam disponíveis para todos, respeitando as permissões existentes e o isolamento entre estabelecimentos. Não há chave por estabelecimento. A central fica vazia até haver autorização, e nada é enviado sozinho.
+- **P2. Horário das etapas 5 a 7: a decidir depois.**
+- **P3. Kit: autorizado.** O kit `publicacao-whatsapp` é construído em PR próprio, só com dados fictícios, com a candidata fixa em `f0ddfc7`, sem tocar no piloto.
 
 ## 10. Pendências conhecidas, fora desta publicação
 
