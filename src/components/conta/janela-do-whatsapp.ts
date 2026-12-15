@@ -18,8 +18,13 @@ export function novaJanela(): Window | null {
 export function irParaWhatsapp(janela: Window | null, a: AberturaDaMensagem): boolean {
   const href = linkWhatsapp(
     a.telefone,
-    mensagemManual(a.tipo, { nomeCliente: a.cliente, estabelecimento: a.estabelecimento, inicio: a.inicio, timezone: a.fusoHorario }) ??
-      undefined,
+    mensagemManual(a.tipo, {
+      nomeCliente: a.cliente,
+      estabelecimento: a.estabelecimento,
+      inicio: a.inicio,
+      timezone: a.fusoHorario,
+      conferidoEm: a.conferidoEm,
+    }) ?? undefined,
   );
   if (!href) {
     janela?.close();

@@ -70,6 +70,8 @@ export interface AberturaDaMensagem {
   estabelecimento: string;
   inicio: string;
   fusoHorario: string;
+  /** Relógio do servidor nesta conferência: decide "hoje" e "amanhã" no texto. */
+  conferidoEm: string;
   substituida: string | null;
 }
 
@@ -217,6 +219,7 @@ export function ehAbertura(v: unknown): v is AberturaDaMensagem {
     typeof v.estabelecimento === "string" &&
     texto(v.inicio) &&
     texto(v.fusoHorario) &&
+    texto(v.conferidoEm) &&
     textoOuNulo(v.substituida)
   );
 }

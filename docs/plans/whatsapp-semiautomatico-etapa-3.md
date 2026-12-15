@@ -180,6 +180,12 @@ O telefone da tentativa é comparado na declaração com o telefone atual, pela 
 
 Os textos usam só o primeiro nome e não citam serviço, preço nem profissional.
 
+**"Hoje" e "amanhã" (revisão de 15/12/2026):** os dois lembretes comparam a data do atendimento com a data em que o servidor conferiu a abertura (ou a reabertura), as duas no fuso do estabelecimento. A API devolve esse instante em `conferidoEm`; o relógio do aparelho não decide.
+- Mesmo dia: "é hoje, às {hora}". Dia seguinte: "é amanhã, {data}, às {hora}". Outro dia: "é no dia {data}, às {hora}".
+- Virada do dia: o lembrete de 2 horas de um atendimento às 00:30 fica disponível das 22:30 às 00:00 da véspera e diz "amanhã, {data}, às 00:30". Reaberto depois da meia-noite local, diz "hoje".
+- O lembrete da véspera só abre entre 09:00 e 15:00 locais da véspera (prazo da política), então diz sempre "amanhã". "No dia" só aparece na demonstração, que adianta o horário de envio.
+- Os textos do envio automático oficial (`notification-messages.ts`, etapa 1, desligado) ainda dizem "hoje" fixo no lembrete de 2 horas e "no {estabelecimento}". Ficam para a etapa do envio oficial, junto com os modelos da Meta.
+
 ## 8. Futuro: envio oficial
 
 O caminho oficial reaproveita as mesmas linhas, a mesma política, a mesma conferência e o mesmo consentimento:

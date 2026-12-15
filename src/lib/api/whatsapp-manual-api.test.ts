@@ -54,10 +54,12 @@ describe("central de mensagens: forma da resposta", () => {
       estabelecimento: "Barbearia Teste",
       inicio: mensagem.inicio,
       fusoHorario: "America/Sao_Paulo",
+      conferidoEm: central.agora,
       substituida: null,
     };
     expect(ehAbertura(abertura)).toBe(true);
     expect(ehAbertura({ ...abertura, telefone: "" })).toBe(false);
+    expect(ehAbertura({ ...abertura, conferidoEm: undefined })).toBe(false);
   });
 });
 
