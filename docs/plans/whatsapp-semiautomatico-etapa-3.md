@@ -365,7 +365,9 @@ O usuário autorizou implementar, testar, fazer commits, push e abrir os 2 PRs. 
 - #207: atualizado com a integração por merge (`58a55e7`), com CI verde nos dois workflows, e mesclado como `1a0e99b`.
 - #208: recebeu o #207 novo por merge (`efea594`), com CI verde por `workflow_dispatch`. Foi redirecionado para a integração e mesclado como `f0ddfc7`; a árvore é idêntica à do head testado.
 
-**Próximo passo:** planejamento da publicação das etapas 1, 2 e 3 em `docs/plans/whatsapp-publicacao-etapas-1-2-3.md`, que aguarda a aprovação do usuário. Sem deploy, backup real, piloto, migration real, Meta ou mensagem real.
+**Publicação (15/12/2026):** roteiro aprovado com as decisões P1 a P3 (#210, mesclado como `11b5a75`). Kit `publicacao-whatsapp` construído e ensaiado só com dados fictícios (`ENSAIO: APROVADO`), em PR próprio.
+
+**Próximo passo:** autorização do responsável para as etapas 1 a 4 do roteiro `docs/runbooks/publicacao-whatsapp.md` (versões, backup real, restauração e ensaio na cópia) e, depois, para as etapas 5 a 7 no horário decidido (P2). Sem deploy, backup real, piloto, migration real, Meta ou mensagem real antes disso.
 
 **Só neste computador:**
 - as worktrees `C:/wt/semiauto` (#208), `C:/wt/semiauto-api` (#207), `C:/wt/semiauto-demo` e `C:/wt/paineis` (#209). `semiauto-api` e `paineis` usam `node_modules` em junção para `C:/wt/semiauto`. O build do Next (Turbopack) recusa a junção, por isso os builds web do #209 e da demonstração rodam em `semiauto-demo`, que tem `node_modules` próprio;
