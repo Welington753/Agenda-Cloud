@@ -343,3 +343,78 @@ Horários em UTC. Operação feita pelo assistente, com a autorização do respo
 - **Não feito, como autorizado:** data do aviso, ativação de controles, conversão de acessos, abertura de caixas, deploy e transações de teste.
 - **Efeito agora:** o E3, único fora de teste com Vendas, não recebe nem estorna venda até o dono ativar o controle e abrir o próprio caixa. Registrar venda continua possível. E1 e E2 não podem mais desligar o controle.
 - **Desligar:** só por decisão explícita do responsável, pela seção 7. Nenhuma falha leva a desligar sozinho.
+
+## 12. Lançador para 43 migrations ou mais: ensaio de 15/12/2026 (banco descartável)
+
+**Por que mudou:** com a publicação de 15/12/2026 (API e web em `f0ddfc7`, 43 migrations), o lançador recusava o piloto. Ele comparava só a quantidade (41, ou `CHAVE_MIGRACOES`), e aceitar 43 pela variável conferiria o número, não quais migrations. Agora a lista esperada vem do manifesto da versão publicada (`CHAVE_SHA_PUBLICADO`), comparada nome a nome e na ordem. A estrutura da chave é conferida pela impressão de `contrato.sql` (seção 3). Os passos `conferir.sql`, `ligar.sql` e `desligar.sql` não mudaram.
+
+**Ambiente:** só local, sem o piloto e sem dado real.
+
+- PostgreSQL 17.12 local, só em `127.0.0.1`, com TLS autoassinado, senha aleatória e SCRAM.
+- Migrations aplicadas pelo runtime compilado até a 43. Entre `f0ddfc7` e a ferramenta, as migrations são iguais.
+- Três estabelecimentos fictícios, de teste, um com Vendas por ajuste.
+- Ferramenta no commit `62a2507`, com `CHAVE_MODO=ensaio` e `CHAVE_SHA_PUBLICADO=f0ddfc7...`.
+- Uma cópia do banco para cada defeito simulado.
+- Antes e depois de cada caso, a impressão das tabelas (a mesma da seção 11, mais a linha da chave).
+
+**Aceitos (saída 0):**
+
+- conferir com a chave desligada: `FERRAMENTA`, `APLICACAO`, `MANIFESTO: 43 migrations`, `CONTRATO: 6c32f917...` e TLS comprovado nas duas conexões;
+- ligar (`LIGADA_AGORA`), ligar de novo (`JA_ESTAVA_LIGADA`), conferir ligada, desligar (`DESLIGADA_AGORA`) e desligar de novo (`JA_ESTAVA_DESLIGADA`). Mudou só a linha da chave;
+- variáveis `PG*` herdadas (`PGSSLMODE=disable`, `PGSERVICE`, `PGHOST`) não mudam nada;
+- **migration futura:**
+  - numa branch descartável, a ferramenta tem os mesmos arquivos do commit `62a2507` e o manifesto tem uma migration 44 fictícia, que não toca na chave;
+  - com o banco na 44 e o SHA dessa branch, o lançador conferiu, ligou e desligou sem mudar nenhuma linha da ferramenta;
+- a função `Chave` da seção 3, no PowerShell 5.1, com o mesmo resultado e sem o usuário nem a senha na saída.
+
+**Recusados, com a impressão igual antes e depois:**
+
+- **Antes de conectar (saída 10):**
+  - URL com `sslmode=require`, sem `sslmode`, com `sslmode` repetido, com parâmetro `host`, com dois hosts, do endpoint proibido ou de outro endpoint;
+  - endpoints que contêm um ao outro;
+  - CA inexistente;
+  - passo inválido;
+  - nota ausente;
+  - cada variável obrigatória ausente;
+  - `CHAVE_MIGRACOES` definida;
+  - SHA abreviado, SHA inexistente, SHA fora da história da ferramenta, ou anterior à 41 (`776aece`);
+  - modo piloto com host local e modo ensaio com host não local;
+  - `CHAVE_MODO` desconhecido;
+  - pasta da ferramenta com `contrato.json` alterado fora de commit, ou com arquivo novo.
+- **TLS (saída 11):** CA errada e servidor sem TLS, em conferir e em ligar.
+- **Migrations (saída 3):**
+  - banco na 44 com o SHA da 43 (`À FRENTE`);
+  - banco na 42 (`ATRÁS`), em conferir e em ligar;
+  - nome trocado com o mesmo total (`na posição 43`);
+  - ordem trocada (`OUTRA ORDEM`);
+  - linha desconhecida a mais;
+  - migration 41 ausente;
+  - `timestamp` diferente do nome;
+  - banco na 43 com o SHA da 44 (`ATRÁS`).
+- **Estrutura da chave (saída 3):**
+  - tabela sem linha (`tem 0`);
+  - duas linhas, depois de retiradas as restrições;
+  - um gatilho desabilitado;
+  - um gatilho removido;
+  - o corpo de uma função alterado (um espaço);
+  - um gatilho extra na tabela da chave, em conferir e em desligar;
+  - `contrato.json` com outro md5, commitado na branch descartável.
+
+  Todos com `difere do contrato` e a impressão do banco na mensagem, exceto a tabela sem linha (`tem 0`).
+- **Trava (saída 3):** outra sessão segurando a linha com `FOR UPDATE`. Ligar e desligar caíram no `lock_timeout`, e a chave ficou igual.
+- **Nota (saída 3):** com acento, com e-mail e curta.
+- **`psql` direto:**
+  - sem o marcador do lançador, recusado, inclusive com `sslmode=require`;
+  - com a variável antiga `migracoes=43`: `Falta -v migracoes_esperadas`;
+  - com o marcador: as conferências de pooler, endpoint proibido, endpoint errado, contratos ausentes, contrato de outra versão do PostgreSQL, lista malformada e nota ausente continuam recusando.
+
+**Resultado:** 72 casos conferidos, depois da correção abaixo.
+
+**Defeito achado no ensaio e corrigido antes do PR:** a trava de pasta suja não funcionava. O lançador roda o `git` de dentro da própria pasta, e o caminho relativo apontava para uma pasta que não existe. Corrigido com o caminho a partir da raiz do repositório (`:(top)`), e coberto por um teste com um repositório git real. O ensaio inteiro foi refeito depois disso.
+
+**Não ensaiado:**
+
+- o Neon e o PostgreSQL do piloto. A impressão de `contrato.sql` no piloto só será vista na primeira conferência;
+- se for diferente da local, o lançador recusa, sem ler nada além do catálogo. A impressão nova só entra em `contrato.json` por PR revisado.
+
+**Testes no CI:** `chave.test.mjs` (23), `backend/scripts/chave-caixa-manifesto.spec.ts` e `backend/test/chave-caixa-contrato.db-e2e-spec.ts`. Este último confere a impressão no banco migrado, que ela não depende do `search_path` e que um gatilho desligado a muda.
