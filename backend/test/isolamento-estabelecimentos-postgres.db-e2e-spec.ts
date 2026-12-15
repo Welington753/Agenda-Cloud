@@ -547,6 +547,14 @@ describe.skipIf(!url)('isolamento entre estabelecimentos pela API contra Postgre
       ['GET /tenants/:tenantId/whatsapp-manual', 'dono', (t) => `${p(t)}/whatsapp-manual`, null, 200, false],
       ['POST /tenants/:tenantId/whatsapp-manual/:jobId/abrir', 'dono', (t, r) => `${p(t)}/whatsapp-manual/${r.mensagemId}/abrir`, () => ({}), 200, true],
       [
+        'POST /tenants/:tenantId/whatsapp-manual/:jobId/reabrir',
+        'dono',
+        (t, r) => `${p(t)}/whatsapp-manual/${r.mensagemId}/reabrir`,
+        async (_t, r) => ({ tentativaId: await tentativaDe(r.mensagemId) }),
+        200,
+        true,
+      ],
+      [
         'POST /tenants/:tenantId/whatsapp-manual/:jobId/enviada',
         'dono',
         (t, r) => `${p(t)}/whatsapp-manual/${r.mensagemId}/enviada`,
