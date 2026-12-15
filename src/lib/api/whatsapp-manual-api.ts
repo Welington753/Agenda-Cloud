@@ -90,9 +90,13 @@ export type CodigoDaRecusa =
   | "EM_ENVIO_POR_OUTRA_PESSOA"
   | "EM_ENVIO_POR_VOCE"
   | "ABERTA_ANTES_SEM_CONFIRMACAO"
-  | "TELEFONE_ALTERADO";
+  | "TELEFONE_ALTERADO"
+  | "ABERTURA_ENCERRADA"
+  | "OUTRA_DECLARACAO_DE_ENVIO";
 
 const CODIGOS: readonly string[] = [
+  "ABERTURA_ENCERRADA",
+  "OUTRA_DECLARACAO_DE_ENVIO",
   "TAREFA_INVALIDADA",
   "JA_ENVIADA",
   "AUTORIZACAO_RETIRADA",
@@ -277,7 +281,9 @@ export function lerCentralDeMensagens(tenantId: string, signal?: AbortSignal) {
 }
 
 export interface OpcoesDaAbertura {
-  /** Abrir de novo a PRÓPRIA tentativa ainda ativa (outra aba). */
+  /** Substituir a PRÓPRIA tentativa ainda ativa por uma nova. A tela usa
+   * `reabrirMensagem` (mesma tentativa, sem renovar o prazo); fica para
+   * compatibilidade da rota. */
   substituirTentativa?: string;
   /** Ciente de que a mensagem foi aberta antes sem confirmação. */
   cienteDaAberturaAnterior?: true;
@@ -285,6 +291,15 @@ export interface OpcoesDaAbertura {
 
 export function abrirMensagem(tenantId: string, id: string, opcoes: OpcoesDaAbertura = {}) {
   return chamar(`${daMensagem(tenantId, id)}/abrir`, { method: "POST", body: opcoes }, ehAbertura);
+}
+
+/**
+ * "Reabrir WhatsApp": a MESMA tentativa, conferida de novo no servidor
+ * (permissão, tentativa vigente, outra declaração, reserva, autorização e
+ * telefone). Não renova o prazo. O link nunca é reaproveitado sem passar aqui.
+ */
+export function reabrirMensagem(tenantId: string, id: string, tentativaId: string) {
+  return chamar(`${daMensagem(tenantId, id)}/reabrir`, { method: "POST", body: { tentativaId } }, ehAbertura);
 }
 
 /** "Sim, enviei": sempre com a tentativa que esta tela abriu. */

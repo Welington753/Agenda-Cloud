@@ -191,7 +191,13 @@ describe("textos", () => {
     );
     expect(mensagemDaRecusa({ ...base, code: "AUTORIZACAO_RETIRADA" }, TZ)).toContain("retirou a autorização");
     expect(mensagemDaRecusa({ ...base, code: "AUTORIZACAO_RETIRADA", registrada: true }, TZ)).toContain("Registramos");
-    expect(mensagemDaRecusa({ ...base, code: "TELEFONE_ALTERADO", registrada: true }, TZ)).toContain("número anterior");
+    expect(mensagemDaRecusa({ ...base, code: "TELEFONE_ALTERADO", registrada: true }, TZ)).toContain("Registramos o envio para o número anterior");
+    // Reabrir: o telefone mudou depois da abertura, nada foi registrado.
+    expect(mensagemDaRecusa({ ...base, code: "TELEFONE_ALTERADO" }, TZ)).toBe(
+      "O telefone do cliente mudou depois que você abriu esta mensagem. Responda se enviou ao número anterior antes de abrir para o número novo.",
+    );
+    expect(mensagemDaRecusa({ ...base, code: "ABERTURA_ENCERRADA" }, TZ)).toContain("Esta abertura já terminou");
+    expect(mensagemDaRecusa({ ...base, code: "OUTRA_DECLARACAO_DE_ENVIO" }, TZ)).toContain("depois que você a abriu");
   });
 });
 

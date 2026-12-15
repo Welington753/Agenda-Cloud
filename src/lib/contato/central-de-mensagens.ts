@@ -240,7 +240,13 @@ export function mensagemDaRecusa(r: RecusaDaCentral, tz: string | null): string 
     case "ABERTA_ANTES_SEM_CONFIRMACAO":
       return "Esta mensagem foi aberta anteriormente, mas o envio não foi confirmado. Verifique antes de enviar novamente.";
     case "TELEFONE_ALTERADO":
-      return "Registramos o envio para o número anterior. O cliente tem um número novo; confira antes de enviar de novo.";
+      return r.registrada
+        ? "Registramos o envio para o número anterior. O cliente tem um número novo; confira antes de enviar de novo."
+        : "O telefone do cliente mudou depois que você abriu esta mensagem. Responda se enviou ao número anterior antes de abrir para o número novo.";
+    case "ABERTURA_ENCERRADA":
+      return "Esta abertura já terminou (passaram 5 minutos, foi respondida ou substituída). Confira a lista antes de abrir de novo.";
+    case "OUTRA_DECLARACAO_DE_ENVIO":
+      return "Alguém declarou ter enviado esta mensagem depois que você a abriu. Confira antes de enviar.";
     case "AUTORIZACAO_RETIRADA":
       return r.registrada
         ? "Registramos sua declaração, mas o cliente retirou a autorização depois que a mensagem foi aberta. Não envie de novo."

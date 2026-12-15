@@ -86,6 +86,9 @@ describe("falhaDaCentral", () => {
     });
     const g = falhaDaCentral(409, { code: "TELEFONE_ALTERADO", registrada: true });
     expect(g.tipo === "recusa" && g.recusa.registrada).toBe(true);
+    for (const code of ["ABERTURA_ENCERRADA", "OUTRA_DECLARACAO_DE_ENVIO"]) {
+      expect(falhaDaCentral(409, { code }).tipo).toBe("recusa");
+    }
     expect(falhaDaCentral(409, { code: "INVENTADO" }).tipo).toBe("conflito");
   });
 });

@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import clsx from "clsx";
 import { AlertTriangle } from "lucide-react";
-import { Botao, LinkBotao } from "@/components/ui/button";
+import { Botao } from "@/components/ui/button";
 import { IconeWhatsapp } from "@/components/ui/icone-whatsapp";
 import type { MensagemDaCentral, OpcoesDaAbertura } from "@/lib/api/whatsapp-manual-api";
 import {
@@ -37,11 +37,11 @@ interface ItemProps {
   tz: string | null;
   ocupada: boolean;
   retorno: Retorno | null;
-  /** Link do wa.me da tentativa que ESTA tela abriu (o telefone não vem na lista). */
-  link: string | null;
   /** Diferença entre o relógio do servidor e o do aparelho (contagem da reserva). */
   desvio: number;
   aoAbrir: (opcoes?: OpcoesDaAbertura) => void;
+  /** "Reabrir WhatsApp" de uma abertura sua: o servidor confere tudo de novo. */
+  aoReabrir: (tentativaId: string) => void;
   aoResponder: (tentativaId: string, enviou: boolean) => void;
 }
 
@@ -76,7 +76,7 @@ function SeloDoTipo({ texto }: { texto: string }) {
   );
 }
 
-export function ItemDaCentral({ m, aba, tz, ocupada, retorno, link, desvio, aoAbrir, aoResponder }: ItemProps) {
+export function ItemDaCentral({ m, aba, tz, ocupada, retorno, desvio, aoAbrir, aoReabrir, aoResponder }: ItemProps) {
   const minha = m.reserva?.minha && m.reserva.tentativaId ? m.reserva.tentativaId : null;
   const rotuloDeAbrir = jaFoiAberta(m) ? "Reabrir WhatsApp" : "Abrir no WhatsApp";
   return (
@@ -117,35 +117,19 @@ export function ItemDaCentral({ m, aba, tz, ocupada, retorno, link, desvio, aoAb
               <Botao type="button" variante="secundaria" tamanho="sm" disabled={ocupada} onClick={() => aoResponder(minha, false)} data-testid="ainda-nao">
                 Ainda não
               </Botao>
-              {/* Esta tela abriu: o mesmo link (um link nunca é barrado pelo
-                  bloqueio de janelas). Depois de recarregar, o telefone não
-                  está na tela: reabre pelo servidor, que substitui a própria
-                  tentativa e confere de novo autorização e telefone. */}
-              {link ? (
-                <LinkBotao
-                  href={link}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  variante="secundaria"
-                  tamanho="sm"
-                  data-testid="reabrir-whatsapp"
-                >
-                  <IconeWhatsapp size={14} />
-                  Reabrir WhatsApp
-                </LinkBotao>
-              ) : (
-                <Botao
-                  type="button"
-                  variante="secundaria"
-                  tamanho="sm"
-                  disabled={ocupada}
-                  onClick={() => aoAbrir({ substituirTentativa: minha })}
-                  data-testid="reabrir-whatsapp"
-                >
-                  <IconeWhatsapp size={14} />
-                  Reabrir WhatsApp
-                </Botao>
-              )}
+              {/* Sempre pelo servidor, que confere tudo de novo e devolve a
+                  mesma tentativa (sem renovar o prazo). */}
+              <Botao
+                type="button"
+                variante="secundaria"
+                tamanho="sm"
+                disabled={ocupada}
+                onClick={() => aoReabrir(minha)}
+                data-testid="reabrir-whatsapp"
+              >
+                <IconeWhatsapp size={14} />
+                Reabrir WhatsApp
+              </Botao>
             </div>
           )}
 
@@ -173,7 +157,7 @@ export function ItemDaCentral({ m, aba, tz, ocupada, retorno, link, desvio, aoAb
                   variante="secundaria"
                   tamanho="sm"
                   disabled={ocupada}
-                  onClick={() => aoAbrir({ substituirTentativa: retorno.tentativaId })}
+                  onClick={() => aoReabrir(retorno.tentativaId)}
                   data-testid="reabrir-whatsapp"
                 >
                   <IconeWhatsapp size={14} />

@@ -25,6 +25,7 @@ import {
   declararEnvio,
   lerCentralDeMensagens,
   liberarMensagem,
+  reabrirMensagem,
   type CentralDeMensagens as Central,
   type FalhaDaCentral,
   type MensagemDaCentral,
@@ -35,23 +36,21 @@ import {
   aberturasSemResposta,
   agoraEstimado,
   atrasoDoTemporizador,
-  AVISO_DO_ENVIO,
   avisoDaDeclaracao,
   contagemDoSelo,
   desvioDoRelogio,
-  EXPLICACAO_DA_DECLARACAO,
   mensagemDaFalha,
   mensagemDaRecusa,
   proximoVencimento,
   reagrupar,
   RELEITURA_MINIMA_MS,
-  textoDaAbertura,
   textoDoAlerta,
   VAZIO_DA_ABA,
   type AbaDaCentral,
 } from "@/lib/contato/central-de-mensagens";
-import { linkWhatsapp, mensagemManual } from "@/lib/contato/whatsapp";
 import { ItemDaCentral, type Retorno } from "./central-de-mensagens-item";
+import { AberturasSemResposta, AvisoDaCentral } from "./central-de-mensagens-topo";
+import { irParaWhatsapp, novaJanela } from "./janela-do-whatsapp";
 
 type Leitura =
   | { status: "carregando" }
@@ -73,9 +72,7 @@ export function CentralDeMensagens({ tenantId }: Props) {
   const [relogio, setRelogio] = useState(() => new Date());
   const [ocupada, setOcupada] = useState<string | null>(null);
   const [retornos, setRetornos] = useState<Record<string, Retorno>>({});
-  /** Link do WhatsApp das tentativas que ESTA tela abriu (o telefone não vem na lista). */
   const [resultado, setResultado] = useState<{ tipo: "aviso" | "erro"; texto: string } | null>(null);
-  const [links, setLinks] = useState<Record<string, string>>({});
   const ultimaLeitura = useRef(0);
   const lendo = useRef<AbortController | null>(null);
 
@@ -140,10 +137,7 @@ export function CentralDeMensagens({ tenantId }: Props) {
   }
 
   async function abrir(m: MensagemDaCentral, opcoes: OpcoesDaAbertura = {}) {
-    // A janela nasce no clique (senão o navegador bloqueia) e só recebe o
-    // endereço depois que o servidor reservou a mensagem.
-    const janela = window.open("", "_blank");
-    if (janela) janela.opener = null;
+    const janela = novaJanela();
     setOcupada(m.id);
     definirRetorno(m.id, null);
     const r = await abrirMensagem(tenantId, m.id, opcoes);
@@ -164,22 +158,34 @@ export function CentralDeMensagens({ tenantId }: Props) {
       void ler();
       return;
     }
-    const a = r.dados;
-    const href = linkWhatsapp(
-      a.telefone,
-      mensagemManual(a.tipo, { nomeCliente: a.cliente, estabelecimento: a.estabelecimento, inicio: a.inicio, timezone: a.fusoHorario }) ??
-        undefined,
-    );
-    if (!href) {
-      janela?.close();
-      await liberarMensagem(tenantId, m.id, a.tentativaId);
+    if (!irParaWhatsapp(janela, r.dados)) {
+      await liberarMensagem(tenantId, m.id, r.dados.tentativaId);
       definirRetorno(m.id, { tipo: "erro", texto: "Não foi possível montar o link do WhatsApp para este telefone." });
-      void ler();
+    }
+    await ler();
+  }
+
+  /**
+   * "Reabrir WhatsApp" de uma abertura sua (nesta aba, depois de recarregar
+   * ou em outra aba): o servidor confere tudo de novo e devolve a MESMA
+   * tentativa, sem renovar os 5 minutos. Recusado, nada abre e a lista é
+   * relida (a mensagem pode ter mudado de aba ou ganhado um alerta).
+   */
+  async function reabrir(m: MensagemDaCentral, tentativaId: string) {
+    const janela = novaJanela();
+    setOcupada(m.id);
+    definirRetorno(m.id, null);
+    const r = await reabrirMensagem(tenantId, m.id, tentativaId);
+    setOcupada(null);
+    if (!r.ok) {
+      janela?.close();
+      definirRetorno(m.id, { tipo: "erro", texto: textoDaFalha(r.falha, tz) });
+      await ler();
       return;
     }
-    setLinks((atual) => ({ ...atual, [a.tentativaId]: href }));
-    if (janela) janela.location.href = href;
-    else definirRetorno(m.id, { tipo: "aviso", texto: "O navegador bloqueou a nova janela. Use “Reabrir WhatsApp” abaixo." });
+    if (!irParaWhatsapp(janela, r.dados)) {
+      definirRetorno(m.id, { tipo: "erro", texto: "Não foi possível montar o link do WhatsApp para este telefone." });
+    }
     await ler();
   }
 
@@ -239,22 +245,7 @@ export function CentralDeMensagens({ tenantId }: Props) {
       >
         <div className="flex flex-col gap-3">
           <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 text-sm" data-testid="aviso-da-declaracao">
-              <p className="flex items-start gap-2 text-ink">
-                <IconeWhatsapp size={16} className="mt-0.5 shrink-0 text-whatsapp" />
-                {AVISO_DO_ENVIO}
-              </p>
-              {/* O limite fica a um toque, sem ocupar o topo: o WhatsApp não
-                  confirma envio nem recebimento. */}
-              <details className="mt-1 ml-6 text-xs text-ink-soft">
-                <summary className="w-fit cursor-pointer rounded-[var(--radius-control)] py-1 font-medium text-ink-soft underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-focus">
-                  Por que confirmar?
-                </summary>
-                <p className="mt-1" data-testid="explicacao-da-declaracao">
-                  {EXPLICACAO_DA_DECLARACAO}
-                </p>
-              </details>
-            </div>
+            <AvisoDaCentral />
             <Botao type="button" variante="fantasma" tamanho="sm" onClick={() => void ler()} data-testid="atualizar-central">
               <RefreshCw size={14} aria-hidden="true" />
               Atualizar
@@ -277,23 +268,12 @@ export function CentralDeMensagens({ tenantId }: Props) {
             </p>
           )}
 
-          {avulsas.length > 0 && (
-            <section aria-label="Aguardando sua resposta" data-testid="aberturas-sem-resposta" className="flex flex-col gap-2">
-              {avulsas.map((a) => (
-                <div key={a.tentativaId} className="rounded-[var(--radius-control)] bg-warning-soft p-3 text-sm text-ink">
-                  <p>{textoDaAbertura(a, tz)}</p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <Botao type="button" tamanho="sm" disabled={ocupada === a.tarefaId} onClick={() => void responder(a.tarefaId, a.tentativaId, true)}>
-                      Sim, enviei
-                    </Botao>
-                    <Botao type="button" variante="secundaria" tamanho="sm" disabled={ocupada === a.tarefaId} onClick={() => void responder(a.tarefaId, a.tentativaId, false)}>
-                      Ainda não
-                    </Botao>
-                  </div>
-                </div>
-              ))}
-            </section>
-          )}
+          <AberturasSemResposta
+            avulsas={avulsas}
+            tz={tz}
+            ocupada={ocupada}
+            aoResponder={(tarefaId, tentativaId, enviou) => void responder(tarefaId, tentativaId, enviou)}
+          />
 
           {visivel && (
             <>
@@ -333,8 +313,8 @@ export function CentralDeMensagens({ tenantId }: Props) {
                     ocupada={ocupada === m.id}
                     retorno={retornos[m.id] ?? null}
                     desvio={desvio}
-                    link={m.reserva?.minha && m.reserva.tentativaId ? (links[m.reserva.tentativaId] ?? null) : null}
                     aoAbrir={(opcoes) => void abrir(m, opcoes)}
+                    aoReabrir={(tentativaId) => void reabrir(m, tentativaId)}
                     aoResponder={(tentativaId, enviou) => void responder(m.id, tentativaId, enviou)}
                   />
                 ))}

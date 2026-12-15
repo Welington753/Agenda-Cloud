@@ -8,8 +8,10 @@
 //   wa.me, com o texto da etapa 3 ("com" antes do estabelecimento);
 // - selo do tipo, aviso curto com a explicação a um toque e a contagem da
 //   reserva, que anda no navegador sem nenhuma chamada ao servidor;
-// - mensagem já aberta: "Reabrir WhatsApp" (inclusive depois de recarregar,
-//   quando reabre pelo servidor);
+// - mensagem já aberta: "Reabrir WhatsApp" sempre pede ao servidor, que
+//   confere tudo de novo e devolve a MESMA tentativa, sem renovar o prazo
+//   (na mesma aba, depois de recarregar e em outra aba); abertura encerrada
+//   não reabre;
 // - o retorno do WhatsApp no celular (simulado por recarga da página, como
 //   quando o navegador descarta a aba): a pergunta "Enviou?" volta da lista do
 //   servidor, sem depender de focus/visibilitychange;
@@ -194,8 +196,19 @@ test("central de mensagens: reserva, retorno, duas abas e reserva expirada", asy
   await expect.poll(() => tempo.textContent(), { timeout: 5_000 }).not.toBe(antes);
   page.off("request", contar);
   expect(chamadas).toEqual([]);
-  // Já aberta por esta tela: "Reabrir WhatsApp" é o mesmo link do wa.me.
-  await expect(item.getByTestId("reabrir-whatsapp")).toHaveAttribute("href", url);
+  // Já aberta: "Reabrir WhatsApp" pede ao servidor (nenhum link guardado na
+  // tela) e volta pela mesma tentativa, sem renovar o prazo.
+  const reabertura = (p: Page) => p.waitForResponse((r) => r.url().endsWith("/reabrir") && r.request().method() === "POST");
+  const pedido = reabertura(page);
+  expect(await abrirNoWhatsapp(context, () => item.getByTestId("reabrir-whatsapp").click())).toBe(url);
+  const resposta = (await (await pedido).json()) as { tentativaId: string; expiraEm: string };
+  const [vigente] = await noBanco<{ id: string; expires_at: Date }>(
+    `SELECT id, expires_at FROM notification_manual_attempts WHERE tenant_id = $1`,
+    [tenantId],
+  );
+  expect(resposta.tentativaId).toBe(vigente.id);
+  expect(new Date(resposta.expiraEm).getTime()).toBe(new Date(vigente.expires_at).getTime());
+  await expect(tempo).not.toHaveText("Reserva termina em 5:00");
 
   // ------------- retorno do WhatsApp no celular: a aba foi recarregada
   await page.setViewportSize(CELULAR);
@@ -203,13 +216,12 @@ test("central de mensagens: reserva, retorno, duas abas e reserva expirada", asy
   painel = await abrirCentral(page);
   await expect(daBia(painel).getByTestId("reserva-da-mensagem")).toContainText("Enviou a mensagem?");
   await semRolagemHorizontal(page);
-  // Depois de recarregar o telefone não está na tela: "Reabrir WhatsApp" pede
-  // ao servidor, que substitui a própria tentativa (a reserva continua minha).
-  await expect(daBia(painel).getByTestId("reabrir-whatsapp")).not.toHaveAttribute("href", /./);
-  const reaberta = await abrirNoWhatsapp(context, () => daBia(painel).getByTestId("reabrir-whatsapp").click());
-  expect(reaberta).toBe(url);
+  // Depois de recarregar: o mesmo caminho, pela mesma tentativa.
+  expect(await abrirNoWhatsapp(context, () => daBia(painel).getByTestId("reabrir-whatsapp").click())).toBe(url);
   await expect(daBia(painel).getByTestId("reserva-da-mensagem")).toContainText("Você abriu às");
-  await expect(daBia(painel).getByTestId("reabrir-whatsapp")).toHaveAttribute("href", url);
+  expect(
+    await noBanco(`SELECT id FROM notification_manual_attempts WHERE tenant_id = $1`, [tenantId]),
+  ).toHaveLength(1);
 
   // "Ainda não" devolve a mensagem para a fila.
   await daBia(painel).getByTestId("ainda-nao").click();
@@ -226,17 +238,22 @@ test("central de mensagens: reserva, retorno, duas abas e reserva expirada", asy
   await abrirNoWhatsapp(context, () => daBia(painel).getByTestId("abrir-no-whatsapp").click());
   await daBia(painelOutra).getByTestId("abrir-no-whatsapp").click();
   await expect(daBia(painelOutra).getByTestId("minha-em-aberto")).toContainText("Você já abriu esta mensagem");
-  // A segunda abre de novo (substitui a própria tentativa).
+  // A segunda reabre a MESMA tentativa (nenhuma tentativa nova).
   await abrirNoWhatsapp(context, () => daBia(painelOutra).getByTestId("minha-em-aberto").getByRole("button", { name: "Reabrir WhatsApp" }).click());
   await expect(daBia(painelOutra).getByTestId("reserva-da-mensagem")).toContainText("Você abriu às");
-  // "Sim" tardio da primeira aba: registrado, sem mexer na reserva da segunda.
+  const abertasDaBia = await noBanco<{ id: string }>(
+    `SELECT id FROM notification_manual_attempts WHERE tenant_id = $1 AND outcome IS NULL`,
+    [tenantId],
+  );
+  expect(abertasDaBia).toHaveLength(1);
+  // "Sim" na primeira aba vale para as duas.
   await daBia(painel).getByTestId("sim-enviei").click();
-  await expect(painel.getByTestId("resultado-da-resposta")).toContainText("Registramos sua declaração, mas esta mensagem já estava com outra abertura.");
-  await painelOutra.getByTestId("atualizar-central").click();
-  await expect(daBia(painelOutra).getByTestId("reserva-da-mensagem")).toContainText("Você abriu às");
-  await expect(daBia(painelOutra).getByTestId("alerta-da-mensagem")).toContainText("por uma abertura anterior");
-  await daBia(painelOutra).getByTestId("ainda-nao").click();
-  await expect(daBia(painelOutra).getByTestId("abrir-no-whatsapp")).toBeVisible();
+  await expect(painel.getByTestId("resultado-da-resposta")).toHaveText("Envio registrado como declarado por você.");
+  // A segunda aba ainda mostra a reserva: reabrir é recusado pelo servidor e nada abre.
+  await daBia(painelOutra).getByTestId("reabrir-whatsapp").click();
+  await expect(painelOutra.getByTestId("lista-pendentes")).not.toContainText("Bia Souza");
+  await painelOutra.getByTestId("aba-enviadas").click();
+  await expect(painelOutra.getByTestId("lista-enviadas")).toContainText("Bia Souza");
   await outra.close();
 
   // --------------------------- reserva expirada: alerta antes de abrir
@@ -250,6 +267,9 @@ test("central de mensagens: reserva, retorno, duas abas e reserva expirada", asy
     [tenantId],
   );
   expect(recuadas).toHaveLength(1);
+  // Na mesma aba, sem recarregar: o servidor diz que a abertura terminou; nada abre.
+  await doCaio(painel).getByTestId("reabrir-whatsapp").click();
+  await expect(doCaio(painel)).toContainText("Esta abertura já terminou");
   await page.reload();
   painel = await abrirCentral(page);
   await expect(doCaio(painel).getByTestId("alerta-da-mensagem")).toContainText(
