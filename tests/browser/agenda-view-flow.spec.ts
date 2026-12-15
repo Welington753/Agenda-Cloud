@@ -22,6 +22,7 @@
 // Imagens: cada estado é fotografado no computador e no celular, publicadas
 // pelo CI como artefato (`agenda-*.png`).
 import { criarContaDeTeste as contaPorConvite } from "./support/contas-de-teste";
+import { camadaCobreATela, focoDentro, rolagemDoFundo } from "./support/sobreposicao";
 import { expect, test, type Page } from "@playwright/test";
 import {
   DATA,
@@ -307,10 +308,33 @@ test.describe("visualização da agenda real", () => {
     await page.getByRole("button", { name: "Cadastrar novo" }).click();
     await page.getByLabel("Nome do cliente").fill("Rascunho Descartado");
     await fotografar(page, "painel-novo-agendamento");
+    // Celular: o painel cobre a tela inteira, sem a barra inferior por baixo.
+    for (const width of [320, 390, 430]) {
+      await page.setViewportSize({ width, height: 780 });
+      await camadaCobreATela(painel(page));
+    }
+    await page.setViewportSize(VIEWPORT_COMPUTADOR);
 
-    // Escape fecha sem enviar nada; reabrir começa limpo.
+    // Teclado: o foco está no painel (desenhado no fim do <body>), Tab e
+    // Shift+Tab circulam só dentro dele e o fundo não rola.
+    await focoDentro(painel(page));
+    expect(await rolagemDoFundo(page)).toBe("hidden");
+    for (let i = 0; i < 12; i++) await page.keyboard.press("Tab");
+    await focoDentro(painel(page));
+    for (let i = 0; i < 12; i++) await page.keyboard.press("Shift+Tab");
+    await focoDentro(painel(page));
+
+    // Escape fecha sem enviar nada, devolve o foco a quem abriu e a rolagem;
+    // reabrir começa limpo.
     await page.keyboard.press("Escape");
     await expect(painel(page)).toHaveCount(0);
+    await expect(page.getByTestId("novo-agendamento")).toBeFocused();
+    expect(await rolagemDoFundo(page)).toBe("");
+    // O X do cabeçalho também fecha.
+    await page.getByTestId("novo-agendamento").click();
+    await painel(page).getByRole("button", { name: "Fechar", exact: true }).click();
+    await expect(painel(page)).toHaveCount(0);
+    expect(await rolagemDoFundo(page)).toBe("");
     await page.getByTestId("novo-agendamento").click();
     await page.getByRole("button", { name: "Cadastrar novo" }).click();
     await expect(page.getByLabel("Nome do cliente")).toHaveValue("");
