@@ -243,7 +243,8 @@ O caminho oficial reaproveita as mesmas linhas, a mesma política, a mesma confe
 - duas abas da mesma conta;
 - alerta de expirada;
 - temporizador com relógio falso;
-- 4 temas a 360 px.
+- contagem da reserva sem chamada à central e "Reabrir WhatsApp" (inclusive depois de recarregar);
+- 4 temas a 320, 360, 390 e 430 px e no computador.
 
 **CI verde** nos heads finais.
 
@@ -305,20 +306,33 @@ O usuário autorizou implementar, testar, fazer commits, push e abrir os 2 PRs. 
 - O componente `src/components/conta/central-de-mensagens.tsx` (e o item), com o botão Mensagens em `src/app/conta/agendamentos/page.tsx`, logo abaixo das abas da Agenda, na lista e no calendário.
 - O teste de navegador `tests/browser/whatsapp-semiautomatico-flow.spec.ts` (`npm run test:browser:whatsapp-semiautomatico`, com passo próprio no CI). Passou localmente.
 
-**Achado fora do escopo:** no celular, a barra inferior da área da conta fica por cima do `PainelLateral` (vale também para Nova reserva). A central só reserva uma folga no fim da lista.
+**Barra inferior sobre os painéis (corrigida no PR #209, separado):**
+- Causa: o painel era desenhado dentro de `PaginaConta`, cujo `space-y-6` dá 24 px de margem a quem não é o último filho. O fundo `fixed inset-0` ficava 24 px mais curto e a barra aparecia por baixo.
+- Correção: `NoTopoDaPagina` (portal no `<body>`) em `PainelLateral` e `Modal`, com guarda `src/components/ui/camadas-no-topo.test.ts` e checagem de navegador em estoque ("Arquivar") e "Novo agendamento".
+- Nova reserva não reproduziu em Chromium nem WebKit (lá o painel é o último filho). Falta saber o aparelho em que o usuário viu.
+- O #208 tirou a folga no fim da lista e depende do #209: **mesclar o #209 antes**.
+
+**Refinamentos pedidos pelo usuário em 15/12/2026** (commit df1a0d9, no #208), com as escolhas dele:
+- Ícone do WhatsApp (Simple Icons, CC0) no verde discreto `--color-whatsapp`, definido nos 4 temas. Aparece no botão Mensagens, no aviso e nos botões de abrir, que ficam contornados; o laranja fica em "Sim, enviei".
+- Selos neutros do tipo: Confirmação, Lembrete de amanhã, Lembrete de 2 horas.
+- Contagem da reserva ("Reserva termina em 4:32"), de segundo em segundo, só no navegador e corrigida pelo desvio do relógio. Vale para reserva sua e de outra pessoa.
+- "Reabrir WhatsApp" em toda mensagem já aberta (reserva vigente ou alerta de abertura anterior). Na aba que abriu, é o mesmo link do wa.me; depois de recarregar, pede ao servidor com `substituirTentativa` (confere autorização e telefone de novo). A confirmação vira "Verifiquei, reabrir WhatsApp".
+- Aviso curto "O envio é manual. Confirme aqui após enviar pelo WhatsApp.", com a explicação em "Por que confirmar?" (`<details>`).
+- Nenhuma regra do servidor mudou (#207 intacto).
+- Conferido na demonstração: 4 temas, 320 a 430 px e computador. As 36 medições deram fundo cobrindo a tela, no `<body>`, sem barra por baixo e sem rolagem lateral.
 
 **Demonstração:** `AgendaCloud-operacoes/teste-whatsapp-semiautomatico`.
 - Endereço `http://127.0.0.7:3710`, API na porta 3711.
 - Banco `teste_semiauto` no PostgreSQL da demonstração da etapa 2 (porta 55460).
-- Build da worktree `C:/wt/semiauto-demo`.
+- Build da worktree `C:/wt/semiauto-demo`, destacada num merge local (não enviado) do head do #208 com o #209.
 - Roteiro em `LEIA-ME.txt`.
 
 **Próximo passo:**
-1. CI verde nos heads finais de #207 e #208.
+1. CI verde nos heads finais de #207, #208 (`workflow_dispatch`) e #209.
 2. Revisão visual do usuário na demonstração.
-3. Merge só com autorização.
+3. Merge só com autorização, nesta ordem: #209, #207, #208.
 
 **Só neste computador:**
-- as worktrees `C:/wt/semiauto` e `C:/wt/semiauto-demo`;
+- as worktrees `C:/wt/semiauto`, `C:/wt/semiauto-demo` e `C:/wt/paineis` (#209, `node_modules` em junção para `C:/wt/semiauto`);
 - os bancos descartáveis `teste_manual`, `teste_suites` e `teste_semiauto`;
 - a pasta da demonstração.
