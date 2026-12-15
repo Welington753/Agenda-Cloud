@@ -2,7 +2,10 @@
 // e à mão com `node --test docs/runbooks/chave-caixa-obrigatorio/chave.test.mjs`.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
   ambienteDoPsql,
@@ -10,6 +13,7 @@ import {
   conferirSha,
   conferirUrl,
   conferirVersoes,
+  gitEm,
   contratosAplicaveis,
   lerContratos,
   lerManifesto,
@@ -202,7 +206,7 @@ test("conferirVersoes no piloto: SHA e ferramenta na história revisada, manifes
   const { git, chamadas } = gitFalso(PADRAO);
   const r = conferirVersoes({ git, sha: SHA, modo: "piloto" });
   assert.deepEqual(r, { ferramenta: FERRAMENTA, aplicacao: SHA, manifesto: ATE_43 });
-  assert.ok(chamadas.includes(`status --porcelain --untracked-files=all -- ${PASTA_DA_FERRAMENTA}`));
+  assert.ok(chamadas.includes(`status --porcelain --untracked-files=all -- :(top)${PASTA_DA_FERRAMENTA}`));
   assert.ok(chamadas.includes(`merge-base --is-ancestor ${SHA} ${RAMO_REVISADO}`));
   assert.ok(chamadas.includes(`merge-base --is-ancestor ${FERRAMENTA} ${RAMO_REVISADO}`));
   assert.ok(chamadas.includes(`show ${SHA}:${MANIFESTO}`));
@@ -274,4 +278,42 @@ test("principal recusa CHAVE_MIGRACOES e exige CHAVE_SHA_PUBLICADO antes de qual
   recusaCom(() => principal(["conferir.sql"], { ...env, CHAVE_MIGRACOES: "" }), /CHAVE_MIGRACOES não existe mais/);
   recusaCom(() => principal(["conferir.sql"], env), /Falta a variável CHAVE_SHA_PUBLICADO/);
   recusaCom(() => principal(["conferir.sql"], { ...env, CHAVE_SHA_PUBLICADO: "f0ddfc7" }), /SHA completo/);
+});
+
+test("com git de verdade, rodando de dentro da pasta da ferramenta, a pasta suja é recusada", () => {
+  // Regressão do ensaio de 15/12/2026: sem `:(top)`, o caminho era lido a partir
+  // da própria pasta (git -C), não existia, e a pasta suja passava.
+  const raiz = mkdtempSync(join(tmpdir(), "chave-git-"));
+  try {
+    const g = (...args) => execFileSync("git", ["-C", raiz, ...args], { encoding: "utf8" });
+    g("init", "-q");
+    g("config", "user.email", "ensaio@example.test");
+    g("config", "user.name", "Ensaio");
+    g("config", "commit.gpgsign", "false");
+    const pasta = join(raiz, PASTA_DA_FERRAMENTA);
+    mkdirSync(pasta, { recursive: true });
+    mkdirSync(join(raiz, "backend/src/database"), { recursive: true });
+    writeFileSync(join(pasta, "contrato.json"), "{}\n");
+    writeFileSync(join(raiz, MANIFESTO), manifestoDe(...ATE_43));
+    g("add", "-A");
+    g("commit", "-q", "-m", "base");
+    const sha = g("rev-parse", "HEAD").trim();
+    const git = gitEm(pasta);
+
+    assert.deepEqual(conferirVersoes({ git, sha, modo: "ensaio" }).manifesto, ATE_43);
+
+    writeFileSync(join(pasta, "contrato.json"), "{ }\n");
+    recusaCom(() => conferirVersoes({ git, sha, modo: "ensaio" }), /mudança fora de commit/);
+    g("checkout", "--", PASTA_DA_FERRAMENTA);
+
+    writeFileSync(join(pasta, "novo.sql"), "-- novo\n");
+    recusaCom(() => conferirVersoes({ git, sha, modo: "ensaio" }), /mudança fora de commit/);
+    rmSync(join(pasta, "novo.sql"));
+
+    // Mudança fora da pasta da ferramenta não conta.
+    writeFileSync(join(raiz, "outro.txt"), "x\n");
+    assert.equal(conferirVersoes({ git, sha, modo: "ensaio" }).aplicacao, sha);
+  } finally {
+    rmSync(raiz, { recursive: true, force: true });
+  }
 });

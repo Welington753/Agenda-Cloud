@@ -18,3 +18,4 @@ export function conferirVersoes(opcoes: {
 }): { ferramenta: string; aplicacao: string; manifesto: string[] };
 export function lerContratos(texto: string): Contrato[];
 export function contratosAplicaveis(versoes: Contrato[], manifesto: readonly string[]): { pgMaior: number; md5: string }[];
+export function gitEm(pasta: string): (args: string[]) => { status: number; stdout: string };

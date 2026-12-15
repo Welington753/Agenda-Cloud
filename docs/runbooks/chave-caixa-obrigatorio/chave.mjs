@@ -115,7 +115,9 @@ export function modoDeExecucao(modo, host) {
  * SHA publicado. `git(args)` devolve `{ status, stdout }`.
  */
 export function conferirVersoes({ git, sha, modo }) {
-  const sujo = git(["status", "--porcelain", "--untracked-files=all", "--", PASTA_DA_FERRAMENTA]);
+  // `:(top)`: o caminho vale a partir da raiz do repositório, de qualquer pasta
+  // de onde o git rode (o lançador roda com -C na própria pasta).
+  const sujo = git(["status", "--porcelain", "--untracked-files=all", "--", `:(top)${PASTA_DA_FERRAMENTA}`]);
   if (sujo.status !== 0) throw new Recusa("PARE: não foi possível ler o estado do repositório (git).");
   if (sujo.stdout.trim()) throw new Recusa(`PARE: a pasta ${PASTA_DA_FERRAMENTA} tem mudança fora de commit. Rode de uma pasta limpa.`);
   const head = git(["rev-parse", "HEAD"]);
@@ -176,10 +178,14 @@ export function contratosAplicaveis(versoes, manifesto) {
   return presentes.filter((v) => posicao(v) === ultima).map(({ pgMaior, md5 }) => ({ pgMaior, md5 }));
 }
 
-function gitDaFerramenta(args) {
-  const r = spawnSync("git", ["-C", AQUI, ...args], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
-  return { status: r.error ? 1 : r.status ?? 1, stdout: r.stdout ?? "" };
+export function gitEm(pasta) {
+  return (args) => {
+    const r = spawnSync("git", ["-C", pasta, ...args], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+    return { status: r.error ? 1 : r.status ?? 1, stdout: r.stdout ?? "" };
+  };
 }
+
+const gitDaFerramenta = gitEm(AQUI);
 
 /**
  * Confere a URL do piloto sem nunca pôr a URL, ou parte dela que possa ser
