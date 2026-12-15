@@ -18,7 +18,7 @@
 // - controle positivo: depois das tentativas, a conta certa de B faz a MESMA
 //   chamada, com o mesmo corpo, e consegue. A recusa não é rota inexistente,
 //   recurso inexistente nem corpo inválido.
-import { createECDH, randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { globSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -35,6 +35,7 @@ import { CONFIGURACAO_SEM_LINHA } from '../src/commissions/commission-calculatio
 import { buildRuntimeDataSourceOptions } from '../src/database/runtime-data-source.js';
 import { DisparadorDePush } from '../src/push/push-dispatcher.js';
 import { accessVersion } from '../src/team/individual-team-access.js';
+import { gerarChavesVapid } from '../scripts/vapid-keys.mjs';
 import { comTodosOsRecursos } from './support/plano-de-teste.js';
 
 const url = process.env.DB_E2E_DIRECT_URL;
@@ -52,11 +53,11 @@ const dia = (deslocamento: number) =>
 /** Instante de um horário local de São Paulo (UTC-3, sem horário de verão). */
 const local = (data: string, hora: string) => new Date(`${data}T${hora}:00.000-03:00`).toISOString();
 const SEMANA = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, intervals: [{ start: '06:00', end: '22:00' }] }));
-/** Par de chaves P-256 no formato do navegador (aparelho ou VAPID). */
+/** Par de chaves P-256 no formato do navegador (aparelho ou VAPID). A privada
+ * sai sempre com 32 bytes (ver scripts/vapid-keys.mjs). */
 const parP256 = () => {
-  const e = createECDH('prime256v1');
-  e.generateKeys();
-  return { publica: e.getPublicKey().toString('base64url'), privada: e.getPrivateKey().toString('base64url') };
+  const { publicKey, privateKey } = gerarChavesVapid();
+  return { publica: publicKey, privada: privateKey };
 };
 const PROPRIAS = ['ATENDIMENTO_PROPRIO_INICIAR', 'ATENDIMENTO_PROPRIO_CONCLUIR', 'ATENDIMENTO_PROPRIO_FALTA'];
 
