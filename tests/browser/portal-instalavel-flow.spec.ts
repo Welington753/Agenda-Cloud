@@ -99,6 +99,12 @@ test("HTML e manifests: o portal anuncia o Portal TimVix; operação, login e ag
   // O ícone do portal não é o da operação.
   const [iconePortal, iconeOperacao] = await Promise.all([request.get(apple), request.get((await cabecaDoHtml(request, "/login")).apple[0])]);
   expect(Buffer.compare(await iconePortal.body(), await iconeOperacao.body())).not.toBe(0);
+
+  // Otimizador de imagens desligado (src/lib/site/imagens.ts): o endpoint não
+  // existe, e os ícones acima continuam servidos pelas rotas próprias.
+  for (const src of [`/_next/image?url=${encodeURIComponent(apple)}&w=64&q=75`, "/_next/image?url=%2Fnext.svg&w=64&q=75"]) {
+    expect((await request.get(src)).status(), src).toBe(404);
+  }
 });
 
 test("Portal TimVix sem sessão: login no portal, volta à Visão geral, destinos externos ignorados e navegação entre as áreas", async ({ page }) => {
