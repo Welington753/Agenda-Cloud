@@ -6,6 +6,10 @@
 // - o selo e as quatro abas;
 // - "Abrir no WhatsApp" reserva a mensagem no servidor e só então leva ao
 //   wa.me, com o texto da etapa 3 ("com" antes do estabelecimento);
+// - selo do tipo, aviso curto com a explicação a um toque e a contagem da
+//   reserva, que anda no navegador sem nenhuma chamada ao servidor;
+// - mensagem já aberta: "Reabrir WhatsApp" (inclusive depois de recarregar,
+//   quando reabre pelo servidor);
 // - o retorno do WhatsApp no celular (simulado por recarga da página, como
 //   quando o navegador descarta a aba): a pergunta "Enviou?" volta da lista do
 //   servidor, sem depender de focus/visibilitychange;
@@ -15,7 +19,7 @@
 //   tardia da primeira não muda a reserva da segunda;
 // - reserva expirada (relógio do banco recuado só nesta tentativa): o alerta
 //   aparece e só abre de novo quem confirmar que verificou;
-// - 360 px nos quatro temas, sem rolagem lateral.
+// - 320, 360, 390 e 430 px nos quatro temas, sem rolagem lateral.
 //
 // NENHUMA mensagem real: toda navegação para wa.me / api.whatsapp.com é
 // respondida por uma página falsa dentro do navegador do teste.
@@ -31,6 +35,7 @@ const BACKEND_URL = "http://localhost:3001";
 const SENHA = "senha-da-central-de-mensagens-1";
 const COMPUTADOR = { width: 1280, height: 800 };
 const CELULAR = { width: 360, height: 780 };
+const LARGURAS_DO_CELULAR = [320, 360, 390, 430] as const;
 const WHATSAPP = /^https:\/\/(wa\.me|api\.whatsapp\.com)\//;
 const TEMAS = ["claro", "escuro", "sistema", "azul"] as const;
 
@@ -158,11 +163,18 @@ test("central de mensagens: reserva, retorno, duas abas e reserva expirada", asy
   await expect(page.getByTestId("selo-central-de-mensagens")).toHaveText("2");
   let painel = await abrirCentral(page);
   for (const aba of ["pendentes", "proximas", "enviadas", "vencidas"]) await expect(painel.getByTestId(`aba-${aba}`)).toBeVisible();
-  await expect(painel.getByTestId("aviso-da-declaracao")).toContainText("O WhatsApp não informa");
+  await expect(painel.getByTestId("aviso-da-declaracao")).toContainText("O envio é manual. Confirme aqui após enviar pelo WhatsApp.");
+  // A explicação fica a um toque ("Por que confirmar?").
+  await expect(painel.getByTestId("explicacao-da-declaracao")).toBeHidden();
+  await painel.getByText("Por que confirmar?").click();
+  await expect(painel.getByTestId("explicacao-da-declaracao")).toHaveText(
+    "O WhatsApp não informa ao TimVix se a mensagem foi enviada ou recebida. “Enviada” é a declaração de quem enviou.",
+  );
   const daBia = (p: typeof painel) => p.getByTestId("mensagem-da-central").filter({ hasText: "Bia Souza" });
   const doCaio = (p: typeof painel) => p.getByTestId("mensagem-da-central").filter({ hasText: "Caio Lima" });
   const item = daBia(painel);
-  await expect(item).toContainText("Confirmação");
+  await expect(item.getByTestId("selo-do-tipo")).toHaveText("Confirmação");
+  await expect(item.getByTestId("abrir-no-whatsapp")).toHaveText("Abrir no WhatsApp");
 
   // ---------------------------- abrir: reserva no servidor, depois o wa.me
   const url = await abrirNoWhatsapp(context, () => item.getByTestId("abrir-no-whatsapp").click());
@@ -170,6 +182,20 @@ test("central de mensagens: reserva, retorno, duas abas e reserva expirada", asy
   const texto = decodeURIComponent(new URL(url).searchParams.get("text") ?? "");
   expect(texto).toMatch(new RegExp(`^Olá, Bia! Seu agendamento com ${estabelecimento} está confirmado para \\d{2}/\\d{2}/\\d{4} às 09:00\\.`));
   await expect(item.getByTestId("reserva-da-mensagem")).toContainText("Você abriu às");
+  // Contagem da reserva: anda no navegador, sem chamar a central no servidor.
+  const tempo = item.getByTestId("tempo-da-reserva");
+  await expect(tempo).toHaveText(/^Reserva termina em [45]:\d{2}$/);
+  const chamadas: string[] = [];
+  const contar = (r: { url(): string }) => {
+    if (r.url().includes("/whatsapp-manual")) chamadas.push(r.url());
+  };
+  page.on("request", contar);
+  const antes = await tempo.textContent();
+  await expect.poll(() => tempo.textContent(), { timeout: 5_000 }).not.toBe(antes);
+  page.off("request", contar);
+  expect(chamadas).toEqual([]);
+  // Já aberta por esta tela: "Reabrir WhatsApp" é o mesmo link do wa.me.
+  await expect(item.getByTestId("reabrir-whatsapp")).toHaveAttribute("href", url);
 
   // ------------- retorno do WhatsApp no celular: a aba foi recarregada
   await page.setViewportSize(CELULAR);
@@ -177,6 +203,13 @@ test("central de mensagens: reserva, retorno, duas abas e reserva expirada", asy
   painel = await abrirCentral(page);
   await expect(daBia(painel).getByTestId("reserva-da-mensagem")).toContainText("Enviou a mensagem?");
   await semRolagemHorizontal(page);
+  // Depois de recarregar o telefone não está na tela: "Reabrir WhatsApp" pede
+  // ao servidor, que substitui a própria tentativa (a reserva continua minha).
+  await expect(daBia(painel).getByTestId("reabrir-whatsapp")).not.toHaveAttribute("href", /./);
+  const reaberta = await abrirNoWhatsapp(context, () => daBia(painel).getByTestId("reabrir-whatsapp").click());
+  expect(reaberta).toBe(url);
+  await expect(daBia(painel).getByTestId("reserva-da-mensagem")).toContainText("Você abriu às");
+  await expect(daBia(painel).getByTestId("reabrir-whatsapp")).toHaveAttribute("href", url);
 
   // "Ainda não" devolve a mensagem para a fila.
   await daBia(painel).getByTestId("ainda-nao").click();
@@ -194,7 +227,7 @@ test("central de mensagens: reserva, retorno, duas abas e reserva expirada", asy
   await daBia(painelOutra).getByTestId("abrir-no-whatsapp").click();
   await expect(daBia(painelOutra).getByTestId("minha-em-aberto")).toContainText("Você já abriu esta mensagem");
   // A segunda abre de novo (substitui a própria tentativa).
-  await abrirNoWhatsapp(context, () => daBia(painelOutra).getByRole("button", { name: "Abrir de novo" }).click());
+  await abrirNoWhatsapp(context, () => daBia(painelOutra).getByTestId("minha-em-aberto").getByRole("button", { name: "Reabrir WhatsApp" }).click());
   await expect(daBia(painelOutra).getByTestId("reserva-da-mensagem")).toContainText("Você abriu às");
   // "Sim" tardio da primeira aba: registrado, sem mexer na reserva da segunda.
   await daBia(painel).getByTestId("sim-enviei").click();
@@ -222,10 +255,12 @@ test("central de mensagens: reserva, retorno, duas abas e reserva expirada", asy
   await expect(doCaio(painel).getByTestId("alerta-da-mensagem")).toContainText(
     "Esta mensagem foi aberta anteriormente, mas o envio não foi confirmado. Verifique antes de enviar novamente.",
   );
+  await expect(doCaio(painel).getByTestId("abrir-no-whatsapp")).toHaveText("Reabrir WhatsApp");
   // A pergunta da tentativa expirada continua respondível (nada se perde).
   await expect(painel.getByTestId("aberturas-sem-resposta")).toContainText("Enviou a mensagem?");
   await doCaio(painel).getByTestId("abrir-no-whatsapp").click();
   await expect(doCaio(painel).getByTestId("alerta-aberta-antes")).toContainText("Verifique antes de enviar novamente");
+  await expect(doCaio(painel).getByTestId("abrir-mesmo-assim")).toHaveText("Verifiquei, reabrir WhatsApp");
   await abrirNoWhatsapp(context, () => doCaio(painel).getByTestId("abrir-mesmo-assim").click());
   await doCaio(painel).getByTestId("sim-enviei").click();
   await expect(painel.getByTestId("resultado-da-resposta")).toHaveText("Envio registrado como declarado por você.");
@@ -237,12 +272,20 @@ test("central de mensagens: reserva, retorno, duas abas e reserva expirada", asy
   await painel.getByTestId("aberturas-sem-resposta").getByRole("button", { name: "Ainda não" }).click();
   await expect(painel.getByTestId("aberturas-sem-resposta")).toHaveCount(0);
 
-  // ---------------------------------------- 360 px nos quatro temas
+  // --------------------------- 320 a 430 px e computador, nos quatro temas
   for (const tema of TEMAS) {
     await page.evaluate((t) => localStorage.setItem("agenda-cloud:aparencia", t), tema);
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-tema", tema);
-    await abrirCentral(page);
-    await semRolagemHorizontal(page);
+    const p = await abrirCentral(page);
+    for (const width of LARGURAS_DO_CELULAR) {
+      await page.setViewportSize({ width, height: 780 });
+      await semRolagemHorizontal(page);
+      await expect(p.getByTestId("aba-vencidas")).toBeInViewport();
+      await page.screenshot({ path: test.info().outputPath(`central-${tema}-${width}.png`) });
+    }
+    await page.setViewportSize(COMPUTADOR);
+    await page.screenshot({ path: test.info().outputPath(`central-${tema}-computador.png`) });
+    await page.setViewportSize(CELULAR);
   }
 });

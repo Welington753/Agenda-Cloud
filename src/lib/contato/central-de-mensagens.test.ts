@@ -5,6 +5,10 @@ import {
   agoraEstimado,
   atrasoDoTemporizador,
   contagemDoSelo,
+  jaFoiAberta,
+  ROTULO_DO_TIPO,
+  tempoRestante,
+  textoDoTempoRestante,
   textoDaAbertura,
   desvioDoRelogio,
   mensagemDaRecusa,
@@ -119,7 +123,41 @@ describe("temporizador local", () => {
   });
 });
 
+describe("contagem da reserva (só no navegador)", () => {
+  const expira = "2026-12-14T12:35:00.000Z";
+
+  it("mostra minutos e segundos que faltam, arredondando para cima", () => {
+    expect(tempoRestante(expira, new Date("2026-12-14T12:30:00.000Z"))).toBe("5:00");
+    expect(tempoRestante(expira, new Date("2026-12-14T12:30:28.400Z"))).toBe("4:32");
+    expect(tempoRestante(expira, new Date("2026-12-14T12:34:59.100Z"))).toBe("0:01");
+    expect(textoDoTempoRestante(expira, new Date("2026-12-14T12:33:50.000Z"))).toBe("Reserva termina em 1:10");
+  });
+
+  it("terminada ou inválida: nada", () => {
+    expect(tempoRestante(expira, new Date("2026-12-14T12:35:00.000Z"))).toBeNull();
+    expect(tempoRestante(expira, new Date("2026-12-14T12:40:00.000Z"))).toBeNull();
+    expect(tempoRestante("inválido", new Date())).toBeNull();
+    expect(textoDoTempoRestante(expira, new Date("2026-12-14T12:36:00.000Z"))).toBeNull();
+  });
+});
+
 describe("textos", () => {
+  it("selos dos tipos de mensagem", () => {
+    expect(ROTULO_DO_TIPO).toEqual({
+      CONFIRMATION: "Confirmação",
+      REMINDER_DAY_BEFORE: "Lembrete de amanhã",
+      REMINDER_2H: "Lembrete de 2 horas",
+    });
+  });
+
+  it("já aberta: reserva vigente ou alerta de abertura anterior", () => {
+    const reserva = { por: "Ana", desde: "x", expiraEm: "y", tentativaId: null, minha: false };
+    expect(jaFoiAberta(msg({}))).toBe(false);
+    expect(jaFoiAberta(msg({ reserva }))).toBe(true);
+    expect(jaFoiAberta(msg({ alerta: { tipo: "SEM_CONFIRMACAO", por: "Ana", em: "x" } }))).toBe(true);
+    expect(jaFoiAberta(msg({ alerta: { tipo: "NUMERO_ANTERIOR", por: "Ana", em: "x" } }))).toBe(true);
+  });
+
   it("reserva: minha pergunta; de outra pessoa informa", () => {
     const r = { por: "Ana", desde: "2026-12-14T13:10:00.000Z", expiraEm: "x", tentativaId: "t", minha: true };
     expect(textoDaReserva(r, TZ)).toBe("Você abriu às 10:10. Enviou a mensagem?");

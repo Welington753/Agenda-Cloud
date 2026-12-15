@@ -21,7 +21,7 @@ import { dataNoFuso, horaNoFuso } from "./whatsapp";
 
 export const ROTULO_DO_TIPO: Readonly<Record<TipoDaMensagem, string>> = {
   CONFIRMATION: "Confirmação",
-  REMINDER_DAY_BEFORE: "Lembrete da véspera",
+  REMINDER_DAY_BEFORE: "Lembrete de amanhã",
   REMINDER_2H: "Lembrete de 2 horas",
 };
 
@@ -41,9 +41,12 @@ export const VAZIO_DA_ABA: Readonly<Record<AbaDaCentral, string>> = {
   vencidas: "Nenhuma mensagem vencida nos últimos 7 dias.",
 };
 
-/** O limite que a tela explica sempre. */
-export const AVISO_DA_DECLARACAO =
-  "O WhatsApp não informa ao TimVix se a mensagem foi enviada: “Enviada” é a declaração de quem enviou.";
+/** Aviso curto no topo da central. */
+export const AVISO_DO_ENVIO = "O envio é manual. Confirme aqui após enviar pelo WhatsApp.";
+
+/** O limite que a tela explica sempre, ao abrir "Por que confirmar?". */
+export const EXPLICACAO_DA_DECLARACAO =
+  "O WhatsApp não informa ao TimVix se a mensagem foi enviada ou recebida. “Enviada” é a declaração de quem enviou.";
 
 export const PERGUNTA_DO_ENVIO = "Enviou a mensagem?";
 
@@ -143,6 +146,31 @@ export function contagemDoSelo(central: CentralDeMensagens): number {
 export function textoDaAbertura(a: MinhaAbertura, tz: string | null): string {
   const hora = quando(a.abertaEm, tz)?.hora ?? "";
   return `Você abriu a mensagem de ${a.cliente || "cliente"} (${ROTULO_DO_TIPO[a.tipo].toLowerCase()}) às ${hora}. ${PERGUNTA_DO_ENVIO}`;
+}
+
+/**
+ * A mensagem já foi aberta por alguém (reserva vigente ou alerta de uma
+ * abertura anterior): o botão passa a ser "Reabrir WhatsApp". Só o rótulo
+ * muda; quem decide se pode abrir de novo continua sendo o servidor.
+ */
+export function jaFoiAberta(m: Pick<MensagemDaCentral, "reserva" | "alerta">): boolean {
+  return !!m.reserva || !!m.alerta;
+}
+
+/**
+ * Tempo que falta para a reserva terminar, em "m:ss", pelo relógio local já
+ * corrigido pelo desvio do servidor. `null` quando já terminou: a reserva
+ * some com a próxima reorganização local, sem chamar o servidor.
+ */
+export function tempoRestante(expiraEm: string, agora: Date): string | null {
+  const segundos = Math.ceil((ms(expiraEm) - agora.getTime()) / 1000);
+  if (!Number.isFinite(segundos) || segundos <= 0) return null;
+  return `${Math.floor(segundos / 60)}:${String(segundos % 60).padStart(2, "0")}`;
+}
+
+export function textoDoTempoRestante(expiraEm: string, agora: Date): string | null {
+  const t = tempoRestante(expiraEm, agora);
+  return t ? `Reserva termina em ${t}` : null;
 }
 
 /** Atraso do temporizador local até o próximo vencimento (mínimo 1 s; teto de 24 h). */

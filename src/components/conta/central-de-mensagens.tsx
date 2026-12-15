@@ -16,7 +16,8 @@
 // servidor) até alguém responder, mesmo que o celular descarte a aba.
 import { useCallback, useEffect, useRef, useState } from "react";
 import clsx from "clsx";
-import { MessageCircle, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
+import { IconeWhatsapp } from "@/components/ui/icone-whatsapp";
 import { PainelLateral } from "@/components/ui/painel-lateral";
 import { Botao } from "@/components/ui/button";
 import {
@@ -34,10 +35,11 @@ import {
   aberturasSemResposta,
   agoraEstimado,
   atrasoDoTemporizador,
-  AVISO_DA_DECLARACAO,
+  AVISO_DO_ENVIO,
   avisoDaDeclaracao,
   contagemDoSelo,
   desvioDoRelogio,
+  EXPLICACAO_DA_DECLARACAO,
   mensagemDaFalha,
   mensagemDaRecusa,
   proximoVencimento,
@@ -177,7 +179,7 @@ export function CentralDeMensagens({ tenantId }: Props) {
     }
     setLinks((atual) => ({ ...atual, [a.tentativaId]: href }));
     if (janela) janela.location.href = href;
-    else definirRetorno(m.id, { tipo: "aviso", texto: "O navegador bloqueou a nova janela. Use “Abrir no WhatsApp” abaixo." });
+    else definirRetorno(m.id, { tipo: "aviso", texto: "O navegador bloqueou a nova janela. Use “Reabrir WhatsApp” abaixo." });
     await ler();
   }
 
@@ -215,7 +217,7 @@ export function CentralDeMensagens({ tenantId }: Props) {
           data-testid="abrir-central-de-mensagens"
           aria-label={selo ? `Mensagens, ${selo} aguardando` : "Mensagens"}
         >
-          <MessageCircle size={16} aria-hidden="true" />
+          <IconeWhatsapp size={16} />
           Mensagens
           {selo > 0 && (
             <span
@@ -235,11 +237,24 @@ export function CentralDeMensagens({ tenantId }: Props) {
         descricao="Confirmação e lembretes para enviar pelo seu WhatsApp."
         data-testid="central-de-mensagens"
       >
-        <div className="flex flex-col gap-3 pb-20 md:pb-0">
+        <div className="flex flex-col gap-3">
           <div className="flex items-start justify-between gap-2">
-            <p className="text-xs text-ink-soft" data-testid="aviso-da-declaracao">
-              {AVISO_DA_DECLARACAO}
-            </p>
+            <div className="min-w-0 text-sm" data-testid="aviso-da-declaracao">
+              <p className="flex items-start gap-2 text-ink">
+                <IconeWhatsapp size={16} className="mt-0.5 shrink-0 text-whatsapp" />
+                {AVISO_DO_ENVIO}
+              </p>
+              {/* O limite fica a um toque, sem ocupar o topo: o WhatsApp não
+                  confirma envio nem recebimento. */}
+              <details className="mt-1 ml-6 text-xs text-ink-soft">
+                <summary className="w-fit cursor-pointer rounded-[var(--radius-control)] py-1 font-medium text-ink-soft underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-focus">
+                  Por que confirmar?
+                </summary>
+                <p className="mt-1" data-testid="explicacao-da-declaracao">
+                  {EXPLICACAO_DA_DECLARACAO}
+                </p>
+              </details>
+            </div>
             <Botao type="button" variante="fantasma" tamanho="sm" onClick={() => void ler()} data-testid="atualizar-central">
               <RefreshCw size={14} aria-hidden="true" />
               Atualizar
@@ -317,6 +332,7 @@ export function CentralDeMensagens({ tenantId }: Props) {
                     tz={tz}
                     ocupada={ocupada === m.id}
                     retorno={retornos[m.id] ?? null}
+                    desvio={desvio}
                     link={m.reserva?.minha && m.reserva.tentativaId ? (links[m.reserva.tentativaId] ?? null) : null}
                     aoAbrir={(opcoes) => void abrir(m, opcoes)}
                     aoResponder={(tentativaId, enviou) => void responder(m.id, tentativaId, enviou)}

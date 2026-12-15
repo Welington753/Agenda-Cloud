@@ -2,11 +2,15 @@
 
 // Uma mensagem da central (central-de-mensagens.tsx). Só desenha: as ações
 // sobem para a central, que fala com o servidor.
+import { useEffect, useState } from "react";
 import clsx from "clsx";
-import { AlertTriangle, MessageCircle } from "lucide-react";
-import { Botao } from "@/components/ui/button";
+import { AlertTriangle } from "lucide-react";
+import { Botao, LinkBotao } from "@/components/ui/button";
+import { IconeWhatsapp } from "@/components/ui/icone-whatsapp";
 import type { MensagemDaCentral, OpcoesDaAbertura } from "@/lib/api/whatsapp-manual-api";
 import {
+  agoraEstimado,
+  jaFoiAberta,
   ROTULO_DO_TIPO,
   textoDaDeclaracao,
   textoDaProxima,
@@ -14,6 +18,7 @@ import {
   textoDaVencida,
   textoDoAlerta,
   textoDoAtendimento,
+  textoDoTempoRestante,
   type AbaDaCentral,
 } from "@/lib/contato/central-de-mensagens";
 
@@ -32,18 +37,53 @@ interface ItemProps {
   tz: string | null;
   ocupada: boolean;
   retorno: Retorno | null;
+  /** Link do wa.me da tentativa que ESTA tela abriu (o telefone não vem na lista). */
   link: string | null;
+  /** Diferença entre o relógio do servidor e o do aparelho (contagem da reserva). */
+  desvio: number;
   aoAbrir: (opcoes?: OpcoesDaAbertura) => void;
   aoResponder: (tentativaId: string, enviou: boolean) => void;
 }
 
-export function ItemDaCentral({ m, aba, tz, ocupada, retorno, link, aoAbrir, aoResponder }: ItemProps) {
+/** "Reserva termina em 4:32", contado só no navegador: um intervalo de 1 s
+ * enquanto a reserva está na tela, sem chamar o servidor. Quando chega a
+ * zero some; a central tira a reserva no mesmo instante (reagrupar). */
+function ContagemDaReserva({ expiraEm, desvio }: { expiraEm: string; desvio: number }) {
+  const [agora, setAgora] = useState(() => new Date());
+  useEffect(() => {
+    const t = window.setInterval(() => setAgora(new Date()), 1000);
+    return () => window.clearInterval(t);
+  }, []);
+  const texto = textoDoTempoRestante(expiraEm, agoraEstimado(agora, desvio));
+  if (!texto) return null;
+  // role="timer": leitor de tela não anuncia cada segundo.
+  return (
+    <p role="timer" className="text-xs text-ink-soft tabular-nums" data-testid="tempo-da-reserva">
+      {texto}
+    </p>
+  );
+}
+
+/** Selo discreto do tipo, o mesmo estilo para os três (sem cor por tipo). */
+function SeloDoTipo({ texto }: { texto: string }) {
+  return (
+    <span
+      className="inline-flex shrink-0 items-center rounded-full border border-border bg-paper-muted px-2 py-0.5 text-[11px] leading-4 font-medium text-ink-soft"
+      data-testid="selo-do-tipo"
+    >
+      {texto}
+    </span>
+  );
+}
+
+export function ItemDaCentral({ m, aba, tz, ocupada, retorno, link, desvio, aoAbrir, aoResponder }: ItemProps) {
   const minha = m.reserva?.minha && m.reserva.tentativaId ? m.reserva.tentativaId : null;
+  const rotuloDeAbrir = jaFoiAberta(m) ? "Reabrir WhatsApp" : "Abrir no WhatsApp";
   return (
     <li className="rounded-[var(--radius-control)] border border-border bg-paper p-3 text-sm" data-testid="mensagem-da-central">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <span className="font-semibold text-ink">{m.cliente || "Cliente"}</span>
-        <span className="text-xs text-ink-soft">{ROTULO_DO_TIPO[m.tipo]}</span>
+      <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+        <span className="min-w-0 font-semibold break-words text-ink">{m.cliente || "Cliente"}</span>
+        <SeloDoTipo texto={ROTULO_DO_TIPO[m.tipo]} />
       </div>
       <p className="text-xs text-ink-soft">{textoDoAtendimento(m, tz)}</p>
 
@@ -60,7 +100,14 @@ export function ItemDaCentral({ m, aba, tz, ocupada, retorno, link, aoAbrir, aoR
 
       {aba === "pendentes" && (
         <div className="mt-2 flex flex-col gap-2">
-          {m.reserva && <p className="text-ink" data-testid="reserva-da-mensagem">{textoDaReserva(m.reserva, tz)}</p>}
+          {m.reserva && (
+            <div>
+              <p className="text-ink" data-testid="reserva-da-mensagem">
+                {textoDaReserva(m.reserva, tz)}
+              </p>
+              <ContagemDaReserva key={m.reserva.expiraEm} expiraEm={m.reserva.expiraEm} desvio={desvio} />
+            </div>
+          )}
 
           {minha && (
             <div className="flex flex-wrap gap-2">
@@ -70,19 +117,43 @@ export function ItemDaCentral({ m, aba, tz, ocupada, retorno, link, aoAbrir, aoR
               <Botao type="button" variante="secundaria" tamanho="sm" disabled={ocupada} onClick={() => aoResponder(minha, false)} data-testid="ainda-nao">
                 Ainda não
               </Botao>
-              {link && (
-                <a href={link} target="_blank" rel="noopener noreferrer" className="self-center text-sm font-medium text-ink underline" data-testid="link-whatsapp">
-                  Abrir no WhatsApp
-                </a>
+              {/* Esta tela abriu: o mesmo link (um link nunca é barrado pelo
+                  bloqueio de janelas). Depois de recarregar, o telefone não
+                  está na tela: reabre pelo servidor, que substitui a própria
+                  tentativa e confere de novo autorização e telefone. */}
+              {link ? (
+                <LinkBotao
+                  href={link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  variante="secundaria"
+                  tamanho="sm"
+                  data-testid="reabrir-whatsapp"
+                >
+                  <IconeWhatsapp size={14} />
+                  Reabrir WhatsApp
+                </LinkBotao>
+              ) : (
+                <Botao
+                  type="button"
+                  variante="secundaria"
+                  tamanho="sm"
+                  disabled={ocupada}
+                  onClick={() => aoAbrir({ substituirTentativa: minha })}
+                  data-testid="reabrir-whatsapp"
+                >
+                  <IconeWhatsapp size={14} />
+                  Reabrir WhatsApp
+                </Botao>
               )}
             </div>
           )}
 
           {!m.reserva && retorno?.tipo !== "minha_em_aberto" && retorno?.tipo !== "ciente" && (
             <div>
-              <Botao type="button" tamanho="sm" disabled={ocupada} onClick={() => aoAbrir()} data-testid="abrir-no-whatsapp">
-                <MessageCircle size={14} aria-hidden="true" />
-                {ocupada ? "Abrindo…" : "Abrir no WhatsApp"}
+              <Botao type="button" variante="secundaria" tamanho="sm" disabled={ocupada} onClick={() => aoAbrir()} data-testid="abrir-no-whatsapp">
+                <IconeWhatsapp size={14} />
+                {ocupada ? "Abrindo…" : rotuloDeAbrir}
               </Botao>
             </div>
           )}
@@ -97,8 +168,16 @@ export function ItemDaCentral({ m, aba, tz, ocupada, retorno, link, aoAbrir, aoR
                 <Botao type="button" variante="secundaria" tamanho="sm" disabled={ocupada} onClick={() => aoResponder(retorno.tentativaId, false)}>
                   Ainda não
                 </Botao>
-                <Botao type="button" variante="fantasma" tamanho="sm" disabled={ocupada} onClick={() => aoAbrir({ substituirTentativa: retorno.tentativaId })}>
-                  Abrir de novo
+                <Botao
+                  type="button"
+                  variante="secundaria"
+                  tamanho="sm"
+                  disabled={ocupada}
+                  onClick={() => aoAbrir({ substituirTentativa: retorno.tentativaId })}
+                  data-testid="reabrir-whatsapp"
+                >
+                  <IconeWhatsapp size={14} />
+                  Reabrir WhatsApp
                 </Botao>
               </div>
             </div>
@@ -108,8 +187,16 @@ export function ItemDaCentral({ m, aba, tz, ocupada, retorno, link, aoAbrir, aoR
             <div role="alert" className="rounded-[var(--radius-control)] bg-warning-soft p-2 text-ink" data-testid="alerta-aberta-antes">
               <p>{retorno.texto}</p>
               <div className="mt-2">
-                <Botao type="button" tamanho="sm" disabled={ocupada} onClick={() => aoAbrir({ cienteDaAberturaAnterior: true })} data-testid="abrir-mesmo-assim">
-                  Verifiquei, abrir no WhatsApp
+                <Botao
+                  type="button"
+                  variante="secundaria"
+                  tamanho="sm"
+                  disabled={ocupada}
+                  onClick={() => aoAbrir({ cienteDaAberturaAnterior: true })}
+                  data-testid="abrir-mesmo-assim"
+                >
+                  <IconeWhatsapp size={14} />
+                  Verifiquei, reabrir WhatsApp
                 </Botao>
               </div>
             </div>
