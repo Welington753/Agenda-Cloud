@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createECDH } from 'node:crypto';
 import { validateEnv } from './env.validation.js';
+import { gerarChavesVapid } from '../../scripts/vapid-keys.mjs';
 
 const CONFIG_VALIDA = {
   NODE_ENV: 'test',
@@ -155,11 +156,12 @@ describe('validateEnv — hospedagem', () => {
 });
 
 describe('validateEnv — Web Push (VAPID)', () => {
-  const ecdh = createECDH('prime256v1');
-  ecdh.generateKeys();
+  // Par do gerador (chave privada sempre com 32 bytes): `getPrivateKey()`
+  // direto falhava em ~1/256 execuções.
+  const chaves = gerarChavesVapid();
   const VAPID = {
-    WEB_PUSH_VAPID_PUBLIC_KEY: ecdh.getPublicKey().toString('base64url'),
-    WEB_PUSH_VAPID_PRIVATE_KEY: ecdh.getPrivateKey().toString('base64url'),
+    WEB_PUSH_VAPID_PUBLIC_KEY: chaves.publicKey,
+    WEB_PUSH_VAPID_PRIVATE_KEY: chaves.privateKey,
     WEB_PUSH_SUBJECT: 'mailto:suporte@exemplo.test',
   };
 

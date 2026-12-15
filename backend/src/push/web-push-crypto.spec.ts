@@ -1,5 +1,6 @@
 import { createDecipheriv, createECDH, createHmac, createPublicKey, verify } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { gerarChavesVapid } from '../../scripts/vapid-keys.mjs';
 import {
   cabecalhoVapid,
   chavesDoAparelhoValidas,
@@ -39,9 +40,8 @@ function aparelho() {
 }
 
 function parVapid(): ChavesVapid {
-  const ecdh = createECDH('prime256v1');
-  ecdh.generateKeys();
-  return { publicKey: b64(ecdh.getPublicKey()), privateKey: b64(ecdh.getPrivateKey()), subject: 'mailto:suporte@example.test' };
+  // Chave privada sempre com 32 bytes (ver scripts/vapid-keys.mjs).
+  return { ...gerarChavesVapid(), subject: 'mailto:suporte@example.test' };
 }
 
 describe('cifra do conteúdo (RFC 8291, aes128gcm)', () => {
