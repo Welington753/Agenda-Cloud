@@ -40,6 +40,7 @@ import { createHash, createHmac, randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { rootCertificates } from "node:tls";
 import path from "node:path";
+import { Parada } from "./entrada-oculta.mjs";
 import {
   FORMATO_ENDPOINT_ID,
   compararFotografias,
@@ -796,7 +797,7 @@ export async function executarBackup(config, deps = {}) {
     pausa = pausaAtiva(config.pausaAte, inicio, parar);
   } catch (erro) {
     await sinal("backup", "start");
-    await sinal("backup", "fail", [erro instanceof Error ? erro.message : "ERR_PAUSA_INVALIDA"]);
+    await sinal("backup", "fail", [erro instanceof Parada ? erro.message : "ERR_PAUSA_INVALIDA"]);
     throw erro;
   }
   if (pausa) {
@@ -1083,7 +1084,9 @@ export async function executarBackup(config, deps = {}) {
     }
     return { ...resumo, avisos: [...new Set(avisos)], monitoramento };
   } catch (erro) {
-    if (!concluido) await sinal("backup", "fail", [erro instanceof Error ? erro.message : "ERR_INESPERADO"]);
+    // Só o código de uma parada conhecida; erro inesperado vai como
+    // ERR_INESPERADO, nunca com a mensagem livre.
+    if (!concluido) await sinal("backup", "fail", [erro instanceof Parada ? erro.message : "ERR_INESPERADO"]);
     // O consumo de uma execução que falhou também conta, e os avisos também
     // são enviados. Nada disso substitui o erro original.
     try {

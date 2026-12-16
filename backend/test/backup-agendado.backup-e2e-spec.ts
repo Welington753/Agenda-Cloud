@@ -682,6 +682,27 @@ describe.skipIf(!ferramentas)('backup agendado: caminho completo com dados fict�
     }
   });
 
+  it('erro inesperado: o /fail leva ERR_INESPERADO, nunca a mensagem livre do erro', async () => {
+    // Um erro que não é uma parada conhecida, no meio do backup (o log é o
+    // ponto de injeção mais simples; na vida real, um erro do driver).
+    let lancou = false;
+    const r = await rodarBackup({
+      log: (linha) => {
+        if (!lancou && linha.startsWith('DUMP: executando')) {
+          lancou = true;
+          throw new Error('ECONNRESET');
+        }
+      },
+    });
+    expect(lancou).toBe(true);
+    expect(r.erro).toBe('ECONNRESET');
+    expect(sinaisDe('backup-diario')).toEqual(['start', 'fail']);
+    expect(corposDe('backup-diario')[1]).toBe('ERR_INESPERADO');
+    expect(corposDe('backup-diario')[1]).not.toContain('ECONNRESET');
+    monitorEConsumoLimpos();
+    expect(sobrasNaTemporaria()).toEqual([]);
+  });
+
   it('falha do pg_dump: nada é enviado, o detalhe sai sem a senha e o consumo entra presumido', async () => {
     const falhar: Executar = async (exe, args, env) =>
       args[0] === '-Fc' ? { codigo: 1, stdout: '', stderr: `pg_dump: erro de conexão para ${LEITOR} senha ${SENHA_LEITOR}` } : processoPadrao(exe, args, env);
@@ -1006,12 +1027,18 @@ describe.skipIf(!ferramentas)('backup agendado: caminho completo com dados fict�
     const pastaDoBackup = `${BALDE}${resumo!.objetos.dump.chave.replace(ARQUIVOS.dump, '')}`;
     for (const nome of Object.values(ARQUIVOS)) writeFileSync(path.join(baixados, nome), s3.objetos.get(`${pastaDoBackup}${nome}`)!.corpo);
     const ops = path.join(pasta, 'operacoes');
-    const conferir = (chave: string) =>
+    // Temporária própria, para provar que nada da conferência sobra nela.
+    const tempDaConferencia = path.join(pasta, 'tmp-conferencia');
+    mkdirSync(tempDaConferencia, { recursive: true });
+    const conferir = (chave: string, extra: Record<string, string> = {}) =>
       new Promise<{ codigo: number | null; texto: string }>((resolve) => {
         const filho = spawn(process.execPath, ['scripts/conferencia-mensal-backup.mjs'], {
           env: {
             SystemRoot: process.env.SystemRoot,
             PATH: process.env.PATH,
+            TMPDIR: tempDaConferencia,
+            TEMP: tempDaConferencia,
+            TMP: tempDaConferencia,
             CONFERENCIA_MODO: 'ensaio',
             CONFERENCIA_PASTA: baixados,
             RECUPERACAO_IDENTIDADE: chave,
@@ -1019,6 +1046,7 @@ describe.skipIf(!ferramentas)('backup agendado: caminho completo com dados fict�
             PG_BIN,
             HC_PING_CONFERENCIA: urlHc('conferencia-mensal'),
             AGENDA_OPS_DIR: ops,
+            ...extra,
           },
         });
         let texto = '';
@@ -1051,7 +1079,56 @@ describe.skipIf(!ferramentas)('backup agendado: caminho completo com dados fict�
     expect(sinaisDe('conferencia-mensal')).toEqual(['fail']);
     expect(corposDe('conferencia-mensal')[0]).toBe('ERR_DECIFRAR');
     const reprovado = JSON.parse(readFileSync(path.join(ops, registros().at(-1)!, 'registro.json'), 'utf8'));
-    expect(reprovado).toMatchObject({ resultado: 'reprovada', codigo: 'ERR_DECIFRAR', servidorApagado: true });
+    expect(reprovado).toMatchObject({ resultado: 'reprovada', codigo: 'ERR_DECIFRAR', servidorApagado: true, decifradosApagados: true });
     semNadaSensivel(errada.texto);
+    expect(readdirSync(tempDaConferencia)).toEqual([]);
+
+    // RECUPERACAO_URL herdada do ambiente, apontando para um banco vazio que
+    // existe: ignorada. A conferência passa no descartável próprio e o banco
+    // herdado continua sem nenhuma tabela.
+    const ALVO_HERDADO = 'backup_alvo_herdado_e2e';
+    const a = await cliente(admin.pathname.slice(1) || 'postgres');
+    try {
+      await a.query(`DROP DATABASE IF EXISTS ${ALVO_HERDADO} WITH (FORCE)`);
+      await a.query(`CREATE DATABASE ${ALVO_HERDADO}`);
+    } finally {
+      await a.end();
+    }
+    try {
+      hc.sinais = [];
+      await new Promise((r) => setTimeout(r, 1100));
+      const herdada = await conferir(identidade, { RECUPERACAO_URL: urlDo(decodeURIComponent(admin.username), decodeURIComponent(admin.password), ALVO_HERDADO), RECUPERACAO_CA: CA });
+      expect(herdada.texto).toContain('AVISO: RECUPERACAO_URL/RECUPERACAO_CA do ambiente ignoradas');
+      expect(herdada.texto).toContain('DESTINO: PostgreSQL descartável local (127.0.0.1, TLS)');
+      expect(herdada.codigo).toBe(0);
+      expect(sinaisDe('conferencia-mensal')).toEqual(['ok']);
+      semNadaSensivel(herdada.texto);
+      const alvo = await cliente(ALVO_HERDADO);
+      try {
+        const { rows } = await alvo.query("SELECT count(*)::int AS n FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace WHERE s.nspname = 'public'");
+        expect(rows[0].n).toBe(0);
+      } finally {
+        await alvo.end();
+      }
+    } finally {
+      const b = await cliente(admin.pathname.slice(1) || 'postgres');
+      try {
+        await b.query(`DROP DATABASE IF EXISTS ${ALVO_HERDADO} WITH (FORCE)`);
+      } finally {
+        await b.end();
+      }
+    }
+
+    // Falha antes do servidor (arquivo ausente): /fail pelo script real.
+    hc.sinais = [];
+    await new Promise((r) => setTimeout(r, 1100));
+    const incompleta = path.join(pasta, 'conferencia-incompleta');
+    mkdirSync(incompleta, { recursive: true });
+    writeFileSync(path.join(incompleta, ARQUIVOS.resumo), readFileSync(path.join(baixados, ARQUIVOS.resumo)));
+    const ausente = await conferir(identidade, { CONFERENCIA_PASTA: incompleta });
+    expect(ausente.codigo).toBe(1);
+    expect(sinaisDe('conferencia-mensal')).toEqual(['fail']);
+    expect(corposDe('conferencia-mensal')[0]).toBe('ERR_ARQUIVO_AUSENTE');
+    expect(readdirSync(tempDaConferencia)).toEqual([]);
   });
 });
