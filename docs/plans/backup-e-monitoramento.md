@@ -1,10 +1,23 @@
-# Backup automático e monitoramento do piloto (lotes O1 e O2)
+# Backup automático e monitoramento do piloto (lotes O1, B1 e O2)
 
 Proposta para as decisões 7.1 e 7.2 de `plano-de-expansao.md`. O código
 do O1 está pronto e testado com dados fictícios (PR #81; ver a seção 7).
 Nada foi contratado, configurado ou conectado. Os preços e limites foram
 consultados nas páginas oficiais em **2026-10-28** (links na seção 6);
 confira de novo antes de executar, porque mudam.
+
+**Lote B1 (16/12/2026), seção 7.0:**
+
+- O monitor do backup passou a ser o **Healthchecks.io**, no lugar do
+  monitor de cron do Sentry.
+- Entraram:
+  - orçamento de transferência do Neon e consumo acumulado;
+  - controle do armazenamento por versões e retenção simulada;
+  - conferência mensal isolada;
+  - teste com as migrations reais.
+
+Onde as seções 1 a 6 falam do Sentry Cron para o backup, vale a seção 7.0.
+O Sentry na API (lote O2) não mudou e não foi iniciado.
 
 ## 1. Ponto de partida
 
@@ -275,6 +288,164 @@ tem menos de 1 MB.
 
 ## 7. Estado e retomada
 
+### 7.0 Checkpoint do lote B1 (16/12/2026)
+
+**Branch e situação.**
+
+- Branch `feat/b1-backup-automatico`, a partir da integração em `87b583b`.
+- O PR para a integração espera revisão.
+- **Sem merge, sem ativação e sem nenhum acesso ao piloto ou a serviço
+  externo** (autorização do responsável em 16/12/2026: só implementação,
+  testes fictícios e abertura do PR).
+
+**Decisões do responsável (16/12/2026):**
+
+- **Monitor:** Healthchecks.io no plano gratuito Hobbyist, no lugar do
+  Sentry Cron. Usa três checks:
+  - `backup-diario`;
+  - `backup-avisos`;
+  - `conferencia-mensal`.
+
+  Os alertas vão por e-mail, com lembretes enquanto houver falha.
+- **Custo zero:**
+  - nada pago, sem cartão;
+  - o backup reserva no máximo 10% da transferência do Neon;
+  - a frequência nunca é reduzida em silêncio.
+- **Emergência:**
+  - pausa explícita de até 7 dias, que continua alertando;
+  - frequência semanal só por commit, com os checks ajustados;
+  - toda medida é decisão do responsável e fica registrada.
+
+**O que mudou no código:**
+
+- `backend/scripts/backup-agendado-lib.mjs`:
+  - Healthchecks (`/start`, sucesso, `/fail` só com códigos);
+  - estimativa da transferência (SQL plano × 1,25 + 50 KB);
+  - consumo do mês em `piloto/consumo/`;
+  - armazenamento por `ListObjectVersions`;
+  - pausa explícita (`BACKUP_PAUSA_ATE`) e teste de falha
+    (`BACKUP_TESTE=falha`);
+  - recusa da chave age pós-quântica.
+- `backend/scripts/backup-consumo.mjs`: regras puras de orçamento, níveis,
+  crescimento, armazenamento e pausa.
+- `backend/scripts/conferencia-mensal-backup.mjs` e
+  `postgres-descartavel.mjs`:
+  - restauração mensal num PostgreSQL 17 criado e apagado na hora;
+  - registro sem dados;
+  - ping do `conferencia-mensal`.
+- `docs/runbooks/backup-piloto/papel-agenda-backup.sql`: o papel saiu do
+  roteiro para um arquivo, que o CI aplica sobre as migrations reais.
+- `docs/runbooks/backup-piloto/regras-ciclo-de-vida.json`: as regras do
+  bucket, usadas pelo roteiro e pelos testes.
+- Kit do WhatsApp:
+  - `backupAutomatico` agora diz `nao_configurado`, `configurado`,
+    `com_erro:<código>` ou `nao_verificado`;
+  - antes dizia `ok` mesmo sem o papel.
+- `backend/scripts/repositorio-sem-segredos.spec.ts` (CI principal):
+  reprova backup, chave age, ping real do Healthchecks, chave da
+  Backblaze, URL de banco com senha e token do GitHub versionados. O
+  `.gitignore` ganhou os padrões.
+- Modelo do workflow e roteiro reescritos
+  (`docs/runbooks/backup-piloto-automatico.md`).
+
+**Testes (local, 16/12/2026):**
+
+- Unitários:
+  - `backup-agendado-lib`, `backup-consumo` e `backup-piloto-modelo`;
+  - `publicacao-whatsapp/lote` e a guarda do repositório;
+  - `retencao-b2` (modelo do B2: 450 dias, nas duas hipóteses de
+    esconder versão travada).
+- `npm run test:backup-e2e`, com PostgreSQL 17 com TLS e age 1.4.0
+  reais:
+  - **24 casos** do caminho completo: falhas, avisos nos três níveis,
+    crescimento, armazenamento paginado, consumo não registrado, pausa
+    válida, vencida e inválida, teste de falha e conferência mensal com
+    `initdb` real;
+  - **4 casos** com as 43 migrations reais e o papel do arquivo SQL.
+- O CI do PR é a prova final.
+
+**Fontes oficiais conferidas em 16/12/2026:**
+
+- **Neon Free:**
+  - "no credit card required";
+  - 100 CU-h e 5 GB de transferência por projeto por mês;
+  - acima disso, a computação é suspensa (HTTP 402), sem cobrança.
+- **GitHub Free, repositório privado:**
+  - US$ 12 de computação incluída, cerca de 2.000 min (valor derivado);
+  - 500 MB de artifacts;
+  - "If your account does not have a valid payment method on file, usage
+    is blocked".
+- **Healthchecks.io Hobbyist:**
+  - US$ 0, 20 checks, 100 entradas de log por check;
+  - lembretes por e-mail de hora em hora ou diários enquanto algum check
+    está fora, sem restrição de plano;
+  - a página não fala em cartão.
+- **Backblaze B2, conta e cobrança:**
+  - cadastro "No credit card required";
+  - 10 GB grátis;
+  - download grátis até 3× o armazenado;
+  - transações sem custo;
+  - *Caps & Alerts* existem;
+  - "If you do not set up data caps, ... unlimited charges can accrue";
+  - teto atingido recusa o envio (`403 cap_exceeded`).
+- **Backblaze B2, Object Lock e ciclo de vida:**
+  - o Object Lock agora pode ser ligado em bucket existente e nunca
+    desligado;
+  - em compliance, a retenção só se estende;
+  - as regras rodam uma vez por dia e não apagam versão travada;
+  - versões escondidas contam no armazenamento;
+  - `ListObjectVersions` documentada, com `DeleteMarker`.
+- **Não confirmado:**
+  - se a tela aceita teto de US$ 0;
+  - o que acontece numa conta B2 sem forma de pagamento acima da faixa
+    grátis;
+  - se o B2 deixa esconder uma versão ainda travada (o modelo testa os
+    dois casos).
+
+  Os dois primeiros ficam para o responsável conferir no cadastro (roteiro,
+  seção 3.2).
+
+**Neon: 60 MB, 15 MB e o número que vale agora.**
+
+- **60 MB/mês** (seção 7.4) era o teto conservador de 29/10: "menos de
+  2 MB/dia" × 30.
+- **15 MB/mês** foi a estimativa central de 16/12: SQL plano de 468 KB ×
+  31, sem margem.
+- **Daqui em diante vale só a fórmula por execução** (roteiro, seção 7):
+  cerca de 0,64 MB por execução, ou 18 a 20 MB/mês. Isso dá uns 4% dos
+  500 MB reservados.
+- O alerta antigo de 50 MB/dia saiu. O orçamento diário é de cerca de
+  16 MB.
+
+**Riscos que continuam:**
+
+- a cobrança da Backblaze numa conta sem cartão não está documentada
+  (acima);
+- o comportamento real do B2 e do Healthchecks só é provado na ativação
+  (roteiro, seção 4);
+- a transferência é estimada, não medida: a medida real é o painel do Neon,
+  na rotina mensal;
+- o age 1.4 gera chave pós-quântica por padrão, e o job usa o age do Ubuntu
+  (1.1): a chave tem que ser gerada com `-pq=false`. O script recusa a
+  outra com um código claro.
+
+**Só neste computador** (não necessários para retomar):
+
+- age 1.4.0 em `~/AgendaCloud-ferramentas/age`;
+- PostgreSQL 17 (zip) em `~/AgendaCloud-ferramentas/pg17x`;
+- evidências do ensaio, sem dados, em
+  `~/AgendaCloud-operacoes/ensaio-b1-2026-12-16/`.
+
+**Próximo passo concreto:**
+
+1. O responsável revisa o PR do B1 e decide o merge, com o CI verde no head
+   final.
+2. Com autorização, seguir o roteiro na ordem:
+   - seção 3: contas sem cartão, chave `-pq=false`, bucket, checks,
+     repositório privado e, por último, o papel no Neon;
+   - seção 4: ativação com cada teste real.
+3. Registrar aqui cada item feito, com a data.
+
 **Checkpoint de 2026-10-29, branch `feat/o1-backup-agendado` (PR #81).**
 O O1 (seção 4B) está implementado e testado com dados fictícios. A
 alternativa 1 foi preparada no código, mas não foi aprovada formalmente,
@@ -487,11 +658,13 @@ contratada nem configurada.
 - **Neon Free:**
   - a saída por execução é o conteúdo das tabelas sem compressão (a
     fotografia só traz agregados): menos de 2 MB/dia hoje, ou menos de
-    60 MB/mês, cerca de 1% dos 5 GB;
+    60 MB/mês, cerca de 1% dos 5 GB (teto histórico; substituído pela
+    estimativa por execução e pelo orçamento de 500 MB da seção 7.0);
   - computação: alguns minutos por dia, de 1 a 2 das 100 CU-h/mês;
   - US$ 0.
 - **Sentry Developer:** 2 check-ins por dia num único monitor de cron
-  (incluído). US$ 0.
+  (incluído). US$ 0. (Substituído no B1 pelo Healthchecks.io Hobbyist, três
+  checks, US$ 0; seção 7.0.)
 
 **Condições:** US$ 0 é uma estimativa condicionada ao consumo. Ela vale
 enquanto:
