@@ -202,6 +202,7 @@ As etapas 1 a 4 não mudam nada no piloto; a 2 lê o piloto e depende de autoriz
 - **Auto-Deploy:** desligado nos dois serviços.
 - **Envio automático oficial:** desligado, sem variável `WHATSAPP_*`, Cron Job ou configuração na Meta.
 - **Chave do caixa obrigatório:** continua ligada, desde 10/12/2026 16:10:07 UTC. Não foi tocada.
+- **Atualização de 16/12/2026:** esta versão já foi substituída no ar. API e web estão em `8517c3c` (correções de segurança), com o banco ainda na 43. O registro e o retorno vigente (para `f0ddfc7`) estão em `docs/plans/publicacao-seguranca-dependencias.md`, seção 11. O retorno descrito acima só vale se o par voltar antes a `f0ddfc7`.
 
 ### Janela de 15/12/2026 (horários em UTC; Brasília é UTC-3)
 
@@ -252,7 +253,8 @@ Autorizada pelo responsável em duas partes: etapas 1 a 4, depois etapas 5 a 7.
    - Ao configurar o backup automático (seção 3.4 do runbook), o papel precisa ler as tabelas da 42 e da 43.
    - `operacoes.jsonl` registra `"backupAutomatico":"ok"` também com o papel ausente: o rótulo quer dizer "nada impede", não "configurado".
    - Tratar em lote próprio, com custo zero.
-3. **Lançador da chave do caixa travado em 41 migrations.**
+   - **Atualização de 16/12/2026:** o tratamento está no lote B1 (backup automático, PR próprio a partir da branch `feat/b1-backup-automatico`), que também separa o rótulo em `nao_configurado`, `configurado`, `com_erro` e `nao_verificado`. Até a ativação do B1, o backup automático continua não configurado.
+3. **Lançador da chave do caixa travado em 41 migrations. Resolvido em 16/12/2026** pelo #219 (`f22d059`): o lançador passou a conferir o manifesto de migrations do SHA publicado e um contrato estrutural, sem fixar a contagem. Registro original:
    - `docs/runbooks/chave-caixa-obrigatorio/ambiente.sql` para com `PARE: o banco tem 43 migrations, e o esperado era 41.`, antes de ler a chave.
    - Com o banco na 43, nenhum passo pelo roteiro roda: nem `conferir.sql`, nem `desligar.sql`.
    - Desligar a chave por emergência hoje exigiria corrigir essa conferência antes, em PR próprio. A trava não foi contornada.
@@ -282,4 +284,4 @@ Diretriz permanente. Render no plano gratuito, sem serviço, Cron Job ou mudanç
 
 ### Próximo passo
 
-O responsável faz a conferência com login (Pendente, item 1). Depois, decidir quando tratar os itens 2 e 3 do Pendente. Nenhum dos dois bloqueia o uso da versão publicada.
+O responsável faz a conferência com login (Pendente, item 1). O item 2 segue no lote B1, e o item 3 foi resolvido pelo #219. Nenhum deles bloqueia o uso da versão publicada.
