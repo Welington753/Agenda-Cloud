@@ -8,7 +8,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, ShieldCheck } from "lucide-react";
-import { ROTA_PADRAO_POS_LOGIN, sanitizarDestinoInterno } from "@/lib/auth/safe-redirect";
+import { ROTA_PADRAO_POS_LOGIN } from "@/lib/auth/safe-redirect";
+import { trocarDocumento } from "@/lib/auth/troca-de-documento";
 import { linkEsqueciSenha } from "@/lib/auth/recuperacao-senha";
 import { FormularioLogin } from "@/components/auth/formulario-login";
 import { MarcaTimVix } from "@/components/marca/marca";
@@ -30,9 +31,14 @@ function LoginPageConteudo() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  function destinoPosLogin(): string {
-    const next = sanitizarDestinoInterno(searchParams.get("next"));
-    return next ?? ROTA_PADRAO_POS_LOGIN;
+  // Documento novo no destino (sanitizado; sem `next` válido, o resumo do
+  // dia), e o login sai do histórico: ver lib/auth/troca-de-documento.ts.
+  function entrar() {
+    trocarDocumento({
+      destino: searchParams.get("next"),
+      padrao: ROTA_PADRAO_POS_LOGIN,
+      navegacaoInterna: (d) => router.replace(d),
+    });
   }
 
   // Coluna única, a mesma em qualquer largura e nos quatro temas (só tokens).
@@ -53,7 +59,7 @@ function LoginPageConteudo() {
 
         <Cartao className="space-y-4 p-5 sm:p-7">
           <FormularioLogin
-            aoEntrar={() => router.push(destinoPosLogin())}
+            aoEntrar={entrar}
             placeholder="Seu e-mail ou login"
             dica="Equipe: use o login que o responsável criou para você. Ele pode parecer um e-mail sem ser um."
             acaoSenha={
