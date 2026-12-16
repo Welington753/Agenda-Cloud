@@ -21,8 +21,8 @@ navegador ── web Next.js (raiz) ── /agenda_api/* (proxy) ── API Nest
 - **API** (`backend/src/`): um módulo Nest por domínio, TypeORM com
   `snake-naming-strategy`, sessão por cookie `HttpOnly`.
 - **Banco**: o schema nasce só das migrations em `backend/src/migrations/`
-  (12 aplicadas no piloto; `PlatformPortal1793318400000` ainda não). Prisma (`prisma/`, `src/generated/prisma`) é
-  legado congelado e só serve aos testes antigos de `test:db`.
+  (12 aplicadas no piloto; `PlatformPortal1793318400000` ainda não). O Prisma legado foi
+  removido em dezembro de 2026 (`docs/plans/remocao-prisma-legado.md`).
 
 ## 2. Backend: módulos
 
@@ -168,8 +168,7 @@ linhas sobre `localStorage`, sem API. Não misture com a área real:
 | Navegador (`tests/browser/*.spec.ts`) | `npm run test:browser:<suite>` | API real + PostgreSQL descartável |
 | Proxy de mesma origem | `npm run test:browser:proxy` | idem, com bordas HTTPS locais |
 
-O CI (`.github/workflows/test-frontend-auth.yml`) roda tudo isso, menos
-`test:db`, começa pelo `npm run typecheck` do backend (specs e testes não
+O CI (`.github/workflows/test-frontend-auth.yml`) roda tudo isso, começa pelo `npm run typecheck` do backend (specs e testes não
 passam pelo build, e o Vitest só transpila) e é um dos dois checks do
 processo de merge (a branch não tem proteção no GitHub; a regra é de
 processo). O outro

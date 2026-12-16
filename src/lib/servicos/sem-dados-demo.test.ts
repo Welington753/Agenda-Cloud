@@ -68,7 +68,6 @@ const MODULOS_DEMO = [
   "@/lib/seed-data",
   "@/lib/auth/auth-context",
   "@/lib/auth/autenticacao",
-  "@/lib/db/prisma",
   "@/lib/access/access-control",
 ];
 
