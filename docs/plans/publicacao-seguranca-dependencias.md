@@ -1,13 +1,14 @@
 # Publicação das correções de segurança das dependências (D1, D2, D2b)
 
-Roteiro para publicar no piloto as correções de segurança mescladas em 16/12/2026. **Nada daqui foi executado.** A publicação depende de autorização explícita do responsável, numa janela combinada. Este documento não contém endereço, credencial nem ID real: os valores são digitados por quem opera, no painel ou no terminal.
+Roteiro para publicar no piloto as correções de segurança mescladas em 16/12/2026. **Publicado em 16/12/2026 (registro abaixo), com autorização explícita do responsável.** Este documento não contém endereço, credencial nem dado de estabelecimento.
 
 ## Estado e retomada
 
-- **Feito (16/12/2026):** os merges autorizados, na ordem #219, #216, #218 e #217. Antes de cada um foram conferidos o head, o CI, o escopo e os conflitos. Em cada merge, o tree resultante é idêntico ao do merge de teste. O #217 recebeu a integração por merge, sem force push, e o CI completo passou nesse head. O commit de merge do #217 tem o mesmo tree do head que o CI aprovou.
-- **Não feito:** nenhum deploy. O Auto-Deploy continua desligado, o banco do piloto não foi acessado e a chave do caixa não foi tocada.
-- **Próximo passo:** o responsável autoriza a janela, e então quem opera segue a seção 5. Em paralelo, decisões pendentes do responsável: D3, D4 (seção 9) e a remoção do Prisma legado (seção 10).
-- **Só neste computador:** nada. O lockfile simulado sem o Prisma (seção 10) foi gerado fora do repositório e não é necessário para retomar.
+- **Feito (16/12/2026):** os merges autorizados, na ordem #219, #216, #218 e #217. Antes de cada um foram conferidos o head, o CI, o escopo e os conflitos. Em cada merge, o tree resultante é idêntico ao do merge de teste. O #217 recebeu a integração por merge, sem force push, e o CI completo passou nesse head. O commit de merge do #217 tem o mesmo tree do head que o CI aprovou. O roteiro entrou pelo #220.
+- **Publicado (16/12/2026):** API e web em `8517c3c`. Registro na seção 11.
+- **Não feito:** nenhuma migration, nenhuma variável alterada, nenhum dado mudado, a chave do caixa não foi tocada e nenhuma mensagem foi enviada. O Auto-Deploy continua desligado.
+- **Próximo passo:** o responsável faz as checagens com login (seção 4, itens 5 a 8). Decisões pendentes do responsável: D3, D4 (seção 9) e a remoção do Prisma legado (seção 10).
+- **Só neste computador:** o backup de antes da publicação, na pasta de operações (fora do repositório).
 
 ## 1. SHA candidato
 
@@ -138,3 +139,25 @@ Deploy, acesso ao banco do piloto, execução do lançador ou alteração da cha
 | produção (`--omit=dev`), sem o Prisma | 0 | 0 | 0 | 0 |
 
 **Possibilidade de remoção definitiva:** sim, num PR só de remoção, com o CI completo. Esse PR apagaria `prisma/`, `prisma.config.ts`, `src/generated/prisma/`, `src/lib/db/prisma.ts`, o script `test:db` e `vitest.db.config.ts`. Também tiraria os três pacotes e ajustaria as guardas: o `architecture-prisma-boundary.test.ts` passaria a exigir que não haja Prisma nenhum, o `sem-dados-demo.test.ts` sairia da lista e a regra do ESLint também. Por fim, atualizaria `CLAUDE.md`, o mapa técnico e `fundacao-postgresql.md`. Os comentários históricos do backend podem ficar. O risco é baixo, porque nada em runtime depende do Prisma. O que se perde são as suítes `test:db` antigas, que hoje não rodam em lugar nenhum: as garantias equivalentes já estão nos `*.db-e2e-spec.ts` do backend. **Não removido: aguarda decisão.**
+
+## 11. Registro da publicação (16/12/2026)
+
+**Antes (12:05–12:17 UTC):**
+- API e web estavam `live` em `f0ddfc7` (deploys `dep-dcgoluks728c73dmn7m0` e `dep-dcgomkqfngtc73f1g51g`). Os dois serviços estavam com Auto-Deploy `no`, gatilho `off` e plano gratuito, sem nenhum deploy em andamento.
+- A candidata é `8517c3ce65cbec26d9a2f3951e98be999664ba69`, com tree `c69af3d`, o mesmo do head `43011b7` aprovado pelo CI. Entre `f0ddfc7` e a candidata não mudou nada em `backend/src/migrations`, `backend/src/database` nem `render.yaml`.
+- Nas variáveis, conferidas só pelo nome, não há `WHATSAPP_*`: o envio automático segue desligado (`WHATSAPP_SEND_ENABLED` ausente).
+- O backup novo, só leitura (snapshot `REPEATABLE READ READ ONLY` e `pg_dump` do PostgreSQL 17), foi feito às 12:15 UTC: TLS 1.3, servidor 17.12, 43 migrations iguais, na ordem, ao manifesto `required-migrations.ts` da candidata, e 76 tabelas. A restauração num PostgreSQL 17 descartável local saiu igual (76 tabelas, 0 diferenças), e o cluster descartável foi apagado.
+
+**Publicação:**
+- **API:** `dep-dch8312vcj2c73a8b99g`, de 12:18:12 a 12:19:08 UTC. O log mostra `[SchemaReadiness] Migrations exigidas por este código: 43 de 43 registradas no banco.` e `/health` respondeu 200. Não houve `ERROR`, `WARN` nem exceção.
+- **Web:** `dep-dch83ruc6qcc73bs3lcg`, de 12:19:59 a 12:22:52 UTC. O log mostra Next.js 16.4.6, `Ready in 1210ms` e nenhum erro.
+
+**Checagens sem login (12:23–12:30 UTC), todas como esperado:**
+- `/`, `/login`, `/portal`, `/conta`, `/cadastro` e `/redefinir-senha` responderam 200.
+- **Cabeçalhos:** CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy` e `Permissions-Policy` saíram iguais aos de antes da publicação.
+- **Manifest:** há um só `<link rel="manifest">` por página. A área usa `/manifest.webmanifest` ("TimVix"), e o portal usa `/portal/manifest.webmanifest` ("Portal TimVix"). Os seis ícones e `/sw.js` respondem 200, e os `apple-icon` também.
+- **Otimizador de imagens:** `/_next/image` responde 404.
+- **Agendamento público:** os dois estabelecimentos com a página ligada responderam 200, e o endereço curto encaminha (308) para `/agendar/<slug>`. A disponibilidade pública lista horários. Os dois estabelecimentos sem página continuam com 404, como antes.
+- **Sem laço de recarga (navegador sem sessão):** a guarda da área leva a `/login` com uma única troca de documento. `/portal/visao-geral` leva a `/portal` do mesmo jeito. `/login`, `/portal`, `/convite` e `/portal/liberacao-2fa` ficaram parados por 8 s. Os únicos erros no console são o 401 esperado da sessão ausente.
+
+**Retorno:** web e depois API para `f0ddfc7`, sem migration nem variável, e só com autorização do responsável (seção 7). Não foi necessário.
