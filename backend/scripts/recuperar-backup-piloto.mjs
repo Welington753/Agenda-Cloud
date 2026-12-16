@@ -1,8 +1,10 @@
 // Recuperação de um backup agendado do piloto com a chave age OFFLINE (lote
 // O1). Não depende do GitHub nem do Neon: os arquivos vêm do B2 (baixados
 // pela interface da Backblaze) e o destino é qualquer PostgreSQL com TLS
-// verificado, com o schema `public` vazio. Também é o teste mensal de
-// restauração, com um PostgreSQL descartável local como destino. O roteiro,
+// verificado, com o schema `public` vazio, informado explicitamente em
+// RECUPERACAO_URL (recuperação de emergência). A conferência mensal
+// (conferencia-mensal-backup.mjs) também o usa, mas sempre com um PostgreSQL
+// descartável criado por ela e um ambiente montado só com o necessário. O roteiro,
 // com os comandos manuais equivalentes, está em
 // docs/runbooks/backup-piloto-automatico.md.
 //
@@ -68,6 +70,7 @@ async function principal() {
   }
 
   const temp = mkdtempSync(path.join(pasta, "agenda-cloud-recuperacao-"));
+  let conferida = null;
   try {
     if (!destino.caArquivo) {
       destino.caArquivo = path.join(temp, "raizes-tls-node.pem");
@@ -94,11 +97,19 @@ async function principal() {
       log,
       segredos,
     });
-    log(`RESULTADO: recuperacao_conferida (${tabelas} tabelas, ${manifesto.migrations.length} migrations no histórico)`);
+    conferida = { tabelas, migrations: manifesto.migrations.length };
   } finally {
-    rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    // Nunca lança aqui: um erro em curso continua sendo o informado.
+    try {
+      rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {
+      // conferido abaixo
+    }
     log(`DECIFRADOS_APAGADOS: ${!existsSync(temp)}`);
   }
+  // Só chega aqui sem erro em curso; o resultado vem depois da limpeza.
+  if (existsSync(temp)) parar("ERR_DECIFRADOS_NAO_APAGADOS");
+  log(`RESULTADO: recuperacao_conferida (${conferida.tabelas} tabelas, ${conferida.migrations} migrations no histórico)`);
 }
 
 principal()

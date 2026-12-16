@@ -16,6 +16,7 @@ on:
       - "backend/scripts/backup-agendado*"
       - "backend/scripts/backup-consumo*"
       - "backend/scripts/conferencia-mensal-backup.mjs"
+      - "backend/scripts/conferencia-mensal-lib*"
       - "backend/scripts/postgres-descartavel.mjs"
       - "backend/scripts/recuperar-backup-piloto.mjs"
       - "backend/scripts/operacao-piloto.mjs"

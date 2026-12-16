@@ -64,14 +64,28 @@ export async function criarPostgresDescartavel(pasta, pgBin) {
   );
   writeFileSync(p("dados/pg_hba.conf"), "hostssl all postgres 127.0.0.1/32 scram-sha-256\n");
   const ligado = spawnSync(binarioPg(pgBin, "pg_ctl"), ["-D", p("dados"), "-l", p("servidor.log"), "-w", "-t", "60", "start"], { stdio: "ignore", windowsHide: true });
-  if (ligado.status !== 0) parar("ERR_SERVIDOR_DESCARTAVEL_NAO_LIGOU");
+  if (ligado.status !== 0) {
+    // Um start que estourou o tempo pode deixar o postgres de pé: para antes
+    // de desistir, para a pasta poder ser apagada.
+    spawnSync(binarioPg(pgBin, "pg_ctl"), ["-D", p("dados"), "-m", "immediate", "-w", "stop"], { stdio: "ignore", windowsHide: true });
+    parar("ERR_SERVIDOR_DESCARTAVEL_NAO_LIGOU");
+  }
   return { pasta, porta, usuario: "postgres", senha, ca: p("servidor.crt") };
 }
 
-/** Para o servidor e apaga a pasta inteira. Devolve se a pasta sumiu. */
+/**
+ * Para o servidor (se estiver de pé) e apaga a pasta inteira. Também serve
+ * para um servidor criado pela metade. Nunca lança: devolve se a pasta sumiu.
+ */
 export function descartarPostgresDescartavel(servidor, pgBin) {
-  spawnSync(binarioPg(pgBin, "pg_ctl"), ["-D", path.join(servidor.pasta, "dados"), "-m", "immediate", "-w", "stop"], { stdio: "ignore", windowsHide: true });
-  rmSync(servidor.pasta, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  if (existsSync(path.join(servidor.pasta, "dados", "postmaster.pid"))) {
+    spawnSync(binarioPg(pgBin, "pg_ctl"), ["-D", path.join(servidor.pasta, "dados"), "-m", "immediate", "-w", "stop"], { stdio: "ignore", windowsHide: true });
+  }
+  try {
+    rmSync(servidor.pasta, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  } catch {
+    // conferido abaixo
+  }
   return !existsSync(servidor.pasta);
 }
 

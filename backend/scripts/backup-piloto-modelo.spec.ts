@@ -95,6 +95,7 @@ describe('.github/workflows/test-backup-agendado.yml', () => {
       'backend/src/database/migrations-data-source.ts',
       'docs/runbooks/backup-piloto/**',
       'backend/scripts/conferencia-mensal-backup.mjs',
+      'backend/scripts/conferencia-mensal-lib*',
       'backend/scripts/postgres-descartavel.mjs',
     ]) {
       expect(teste).toContain(`- "${caminho}"`);
