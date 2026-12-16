@@ -15,6 +15,10 @@ anterior: `docs/plans/publicacao-seguranca-dependencias.md`, seção 10.
   próximo lote do web.
 - **Próximo passo:** acompanhar o CI do PR até o fim e aguardar a decisão do
   merge.
+- **Atualização de 16/12/2026:** mesclado com autorização do usuário como
+  `87b583b`, sem publicação. Conferido antes: o merge sobre a integração
+  nova só diferia do head aprovado no CI em dois arquivos de docs. Entra no
+  piloto na publicação consolidada (`encerramento-temporario.md`).
 - **Só neste computador:** as saídas do `npm audit` antes e depois, na pasta
   temporária da sessão. Os números estão na seção 3.
 
