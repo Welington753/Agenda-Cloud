@@ -12,14 +12,15 @@
 // (components/administracao/acesso-administracao.tsx) só mostra conteúdo com
 // `GET /platform/access` confirmando o proprietário, e o servidor recusa cada
 // leitura e escrita de quem não é `MASTER_OWNER` ativo.
-import { Suspense, useEffect } from "react";
+import { Suspense, useCallback, useEffect } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { useRealAuth } from "@/lib/auth/real-auth-context";
 import { sanitizarDestinoInterno } from "@/lib/auth/safe-redirect";
+import { trocarDocumento } from "@/lib/auth/troca-de-documento";
 import { linkEsqueciSenha } from "@/lib/auth/recuperacao-senha";
-import { destinoNoPortal } from "@/lib/administracao/rotas";
+import { ROTA_VISAO_GERAL, destinoNoPortal } from "@/lib/administracao/rotas";
 import { FormularioLogin } from "@/components/auth/formulario-login";
 import { MarcadorAparencia } from "@/components/aparencia/aparencia";
 import { MarcaTimVix } from "@/components/marca/marca";
@@ -43,9 +44,18 @@ function EntradaDoPortalConteudo() {
   const destino = destinoNoPortal(sanitizarDestinoInterno(searchParams.get("next")));
   const autenticado = estado.status === "autenticado";
 
+  // Com sessão (aberta agora ou já existente), documento novo no destino: a
+  // entrada pode seguir antes de o React hidratar os metadados desta página
+  // (ver lib/auth/troca-de-documento.ts). O efeito e o retorno do formulário
+  // pedem a mesma troca; só a primeira vale.
+  const seguir = useCallback(
+    () => trocarDocumento({ destino, padrao: ROTA_VISAO_GERAL, navegacaoInterna: (d) => router.replace(d) }),
+    [destino, router],
+  );
+
   useEffect(() => {
-    if (autenticado) router.replace(destino);
-  }, [autenticado, destino, router]);
+    if (autenticado) seguir();
+  }, [autenticado, seguir]);
 
   return (
     <div className="min-h-screen bg-paper">
@@ -74,7 +84,7 @@ function EntradaDoPortalConteudo() {
               <p className="mt-1 text-sm text-ink-soft">Acesso exclusivo dos proprietários da plataforma.</p>
             </div>
             <FormularioLogin
-              aoEntrar={() => router.replace(destino)}
+              aoEntrar={seguir}
               placeholder="voce@exemplo.com.br"
               acaoSenha={
                 <Link

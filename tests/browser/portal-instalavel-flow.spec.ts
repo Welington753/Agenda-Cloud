@@ -10,9 +10,9 @@
 // Início nem o comportamento de links fora do escopo: isso é o roteiro no
 // aparelho real.
 //
-// Invocação própria (`npm run test:browser:portal-instalavel`): 3 aceites de
+// Invocação própria (`npm run test:browser:portal-instalavel`): 5 aceites de
 // convite e 4 logins.
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { devices, expect, test, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { conectarBancoDeTeste, criarContaDeTeste } from "./support/contas-de-teste";
 import { SEM_ACESSO_AO_PORTAL, VISAO_GERAL_DO_PORTAL, entrarPeloFormulario, navPortal, sairDoPortal } from "./support/portal";
@@ -99,6 +99,12 @@ test("HTML e manifests: o portal anuncia o Portal TimVix; operação, login e ag
   // O ícone do portal não é o da operação.
   const [iconePortal, iconeOperacao] = await Promise.all([request.get(apple), request.get((await cabecaDoHtml(request, "/login")).apple[0])]);
   expect(Buffer.compare(await iconePortal.body(), await iconeOperacao.body())).not.toBe(0);
+
+  // Otimizador de imagens desligado (src/lib/site/imagens.ts): o endpoint não
+  // existe, e os ícones acima continuam servidos pelas rotas próprias.
+  for (const src of [`/_next/image?url=${encodeURIComponent(apple)}&w=64&q=75`, "/_next/image?url=%2Fnext.svg&w=64&q=75"]) {
+    expect((await request.get(src)).status(), src).toBe(404);
+  }
 });
 
 test("Portal TimVix sem sessão: login no portal, volta à Visão geral, destinos externos ignorados e navegação entre as áreas", async ({ page }) => {
@@ -175,12 +181,13 @@ test("Portal TimVix com a sessão de quem não é proprietário da plataforma: r
 });
 
 // Regressão do manifest duplicado (react/react#38155; ver o comentário de
-// `htmlLimitedBots` em next.config.ts). Com a CPU 8x mais lenta, a guarda de
-// sessão manda para a entrada antes de o React hidratar os metadados do HTML
-// inicial; com metadados em streaming, as tags do servidor ficavam órfãs e
-// cada página seguinte somava as suas. Um observador conta, desde o início do
-// documento, o maior número de `<link rel="manifest">` que existiu ao mesmo
-// tempo: até uma duplicação passageira reprova.
+// `htmlLimitedBots` em next.config.ts e src/lib/auth/troca-de-documento.ts).
+// Com a CPU 8x mais lenta, a guarda de sessão manda para a entrada antes de o
+// React hidratar os metadados do HTML inicial (no Next 16.4, sempre numa
+// fronteira de Suspense); numa navegação interna, as tags do servidor ficavam
+// órfãs e cada página seguinte somava as suas. Um observador conta, desde o
+// início do documento, o maior número de `<link rel="manifest">` que existiu
+// ao mesmo tempo: até uma duplicação passageira reprova.
 test("CPU 8x mais lenta: acesso direto sem sessão, login, navegação, saída e volta nunca deixam dois manifests", async ({ page }) => {
   test.setTimeout(180_000);
   await page.addInitScript(() => {
@@ -240,6 +247,131 @@ test("CPU 8x mais lenta: acesso direto sem sessão, login, navegação, saída e
     await entrarPeloFormulario(page, email, SENHA);
     await expect(navPortal(page)).toBeVisible({ timeout: 20_000 });
     await manifestUnicoDoPortal();
+  } finally {
+    await db.end();
+  }
+});
+
+// As transições de sessão trocam o documento (src/lib/auth/troca-de-documento.ts).
+// O observador abaixo vive em cada documento novo; `maiorContagem` lê o do
+// documento atual.
+async function observarManifests(contexto: BrowserContext) {
+  await contexto.addInitScript(() => {
+    const w = window as unknown as { __maiorContagemDeManifests: number };
+    w.__maiorContagemDeManifests = 0;
+    const contar = () => {
+      const n = document.querySelectorAll('link[rel="manifest"]').length;
+      if (n > w.__maiorContagemDeManifests) w.__maiorContagemDeManifests = n;
+    };
+    new MutationObserver(contar).observe(document, { childList: true, subtree: true });
+  });
+}
+
+const maiorContagem = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __maiorContagemDeManifests: number }).__maiorContagemDeManifests);
+
+/** Conta as navegações do documento principal: depois de chegar, nenhuma outra (sem laço). */
+function contarNavegacoes(page: Page) {
+  const urls: string[] = [];
+  page.on("framenavigated", (f) => {
+    if (f === page.mainFrame()) urls.push(f.url());
+  });
+  return urls;
+}
+
+async function semNovaNavegacao(page: Page, urls: string[]) {
+  const antes = urls.length;
+  const endereco = page.url();
+  await page.waitForTimeout(3_000);
+  expect(urls.length, `navegações depois de chegar: ${urls.slice(antes).join(", ")}`).toBe(antes);
+  expect(page.url()).toBe(endereco);
+}
+
+// Android e iPhone emulados no Chromium (tela, toque e User-Agent do aparelho;
+// o motor do Safari não roda aqui). A instalação na Tela de Início e o modo
+// de aplicativo instalado continuam no roteiro do aparelho real.
+for (const aparelho of ["Pixel 7", "iPhone 14"] as const) {
+  test(`${aparelho} emulado, CPU 8x, sem sessão: operação e portal vão à entrada num documento novo, com um manifest só, sem laço, e o voltar não reabre a página protegida`, async ({ browser }) => {
+    test.setTimeout(180_000);
+    // Sem `defaultBrowserType`: o contexto é do navegador desta suíte.
+    const emulacao = { ...devices[aparelho] } as Partial<(typeof devices)[string]>;
+    delete emulacao.defaultBrowserType;
+    const contexto = await browser.newContext({ ...emulacao, baseURL: "http://localhost:3000" });
+    try {
+      await observarManifests(contexto);
+      const page = await contexto.newPage();
+      const cdp = await contexto.newCDPSession(page);
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 8 });
+      const urls = contarNavegacoes(page);
+
+      await page.goto("/");
+      await page.goto("/conta/visao-geral");
+      await expect(page).toHaveURL("/login?next=%2Fconta%2Fvisao-geral", { timeout: 30_000 });
+      await expect(page.getByRole("heading", { name: "Acesse sua conta" })).toBeVisible({ timeout: 30_000 });
+      await expect.poll(async () => (await cabecaDaPagina(page)).manifests, { timeout: 20_000 }).toEqual([MANIFEST_OPERACAO]);
+      esperarOperacao(await cabecaDaPagina(page));
+      expect(await maiorContagem(page)).toBe(1);
+      await semNovaNavegacao(page, urls);
+      await page.goBack();
+      await expect(page).toHaveURL("/");
+
+      await page.goto(VISAO_GERAL_DO_PORTAL);
+      await expect(page).toHaveURL("/portal?next=%2Fportal%2Fvisao-geral", { timeout: 30_000 });
+      await expect(page.getByRole("heading", { name: "Entrar no portal" })).toBeVisible({ timeout: 30_000 });
+      await expect.poll(async () => (await cabecaDaPagina(page)).manifests, { timeout: 20_000 }).toEqual([MANIFEST_PORTAL]);
+      esperarPortal(await cabecaDaPagina(page));
+      expect(await maiorContagem(page)).toBe(1);
+      await semNovaNavegacao(page, urls);
+      await page.goBack();
+      await expect(page).toHaveURL("/");
+    } finally {
+      await contexto.close();
+    }
+  });
+}
+
+test("CPU 8x, com sessão: a entrada do portal segue sozinha num documento novo, com um manifest só, para o proprietário e para quem não é", async ({ page }) => {
+  test.setTimeout(180_000);
+  await observarManifests(page.context());
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 8 });
+  const urls = contarNavegacoes(page);
+  const db = await conectarBancoDeTeste();
+  try {
+    const marca = `portal-instalavel-sessao-${id()}`;
+    const conta = await criarContaDeTeste(page.request, {
+      ownerName: "Proprietária Fictícia com Sessão",
+      businessName: `${marca} Negócio`,
+      email: `${marca}@example.test`,
+      password: SENHA,
+    });
+    await db.query("DELETE FROM memberships WHERE user_id = $1", [conta.user.id]);
+    await db.query("UPDATE users SET platform_role = 'MASTER_OWNER' WHERE id = $1", [conta.user.id]);
+
+    await page.goto("/portal?next=%2Fportal%2Festabelecimentos");
+    await expect(page).toHaveURL("/portal/estabelecimentos", { timeout: 30_000 });
+    await expect(navPortal(page)).toBeVisible({ timeout: 30_000 });
+    await expect.poll(async () => (await cabecaDaPagina(page)).manifests, { timeout: 20_000 }).toEqual([MANIFEST_PORTAL]);
+    esperarPortal(await cabecaDaPagina(page));
+    expect(await maiorContagem(page)).toBe(1);
+    await semNovaNavegacao(page, urls);
+
+    // Outra conta, dona de estabelecimento, sem papel na plataforma.
+    await page.context().clearCookies();
+    const dona = `portal-instalavel-sessao-dona-${id()}`;
+    await criarContaDeTeste(page.request, {
+      ownerName: "Dona Fictícia com Sessão",
+      businessName: `${dona} Negócio`,
+      email: `${dona}@example.test`,
+      password: SENHA,
+    });
+    await page.goto("/portal");
+    await expect(page).toHaveURL(VISAO_GERAL_DO_PORTAL, { timeout: 30_000 });
+    await expect(page.getByText(SEM_ACESSO_AO_PORTAL)).toBeVisible({ timeout: 30_000 });
+    await expect(navPortal(page)).toHaveCount(0);
+    esperarPortal(await cabecaDaPagina(page));
+    expect(await maiorContagem(page)).toBe(1);
+    await semNovaNavegacao(page, urls);
   } finally {
     await db.end();
   }

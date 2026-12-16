@@ -18,6 +18,8 @@ import { Botao } from "@/components/ui/button";
 import { Cartao, CartaoCorpo } from "@/components/ui/card";
 import { apiRequest } from "@/lib/api/http-client";
 import { useRealAuth } from "@/lib/auth/real-auth-context";
+import { ROTA_PADRAO_POS_LOGIN } from "@/lib/auth/safe-redirect";
+import { trocarDocumento } from "@/lib/auth/troca-de-documento";
 import { useTokenDoLink } from "@/lib/auth/link-do-email";
 import { erroDaSenhaNova } from "@/lib/auth/senha";
 import { NOME_PRODUTO } from "@/lib/config";
@@ -81,7 +83,9 @@ export default function ConvitePage() {
       setSenha("");
       setConfirmacao("");
       await restaurarSessao();
-      router.replace(r.data.destination);
+      // Sessão aberta pelo aceite: documento novo no destino que a API
+      // indicou, conferido como interno (ver lib/auth/troca-de-documento.ts).
+      trocarDocumento({ destino: r.data.destination, padrao: ROTA_PADRAO_POS_LOGIN, navegacaoInterna: (d) => router.replace(d) });
       return;
     }
     setEnviando(false);

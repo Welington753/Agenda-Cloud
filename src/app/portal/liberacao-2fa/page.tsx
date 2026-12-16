@@ -12,9 +12,10 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { useRealAuth } from "@/lib/auth/real-auth-context";
+import { trocarDocumento } from "@/lib/auth/troca-de-documento";
 import { usarLiberacao } from "@/lib/api/segundo-fator-api";
 import { mensagemDaFalha } from "@/lib/administracao/segundo-fator";
-import { entradaDoPortal, ROTA_LIBERACAO_SEGUNDO_FATOR, ROTA_SEGURANCA } from "@/lib/administracao/rotas";
+import { entradaDoPortal, ROTA_ADMINISTRACAO, ROTA_LIBERACAO_SEGUNDO_FATOR, ROTA_SEGURANCA } from "@/lib/administracao/rotas";
 import { MarcadorAparencia } from "@/components/aparencia/aparencia";
 import { MarcaTimVix } from "@/components/marca/marca";
 
@@ -56,7 +57,14 @@ export default function LiberacaoDoSegundoFator() {
       return;
     }
     if (estado.status !== "autenticado") {
-      router.replace(entradaDoPortal(ROTA_LIBERACAO_SEGUNDO_FATOR));
+      // Sem sessão: documento novo na entrada do portal, que volta para cá
+      // (ver lib/auth/troca-de-documento.ts). O token segue nesta aba.
+      usado.current = true;
+      trocarDocumento({
+        destino: entradaDoPortal(ROTA_LIBERACAO_SEGUNDO_FATOR),
+        padrao: ROTA_ADMINISTRACAO,
+        navegacaoInterna: (d) => router.replace(d),
+      });
       return;
     }
     usado.current = true;
