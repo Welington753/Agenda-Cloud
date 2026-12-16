@@ -293,11 +293,66 @@ tem menos de 1 MB.
 **Branch e situação.**
 
 - Branch `feat/b1-backup-automatico`, a partir da integração em `87b583b`.
-- PR #223 para a integração, que espera revisão. O PR de docs #224 traz o
-  plano das etapas seguintes (`encerramento-temporario.md`).
+- PR #223 para a integração. O PR de docs #224, com o plano das etapas
+  seguintes (`encerramento-temporario.md`), foi mesclado em 16/12/2026
+  como `44d52fa`, com autorização do responsável.
 - **Sem merge, sem ativação e sem nenhum acesso ao piloto ou a serviço
   externo** (autorização do responsável em 16/12/2026: só implementação,
   testes fictícios e abertura do PR).
+
+**Ajustes pedidos na revisão do responsável (16/12/2026, antes do merge):**
+
+1. **Falhas da conferência mensal.** A lógica saiu para
+   `backend/scripts/conferencia-mensal-lib.mjs`; o script ficou só com a
+   chamada.
+   - Com o monitor configurado e válido, toda saída manda **um** sinal:
+     sucesso só com tudo conferido e apagado, `/fail` em qualquer outra.
+   - Isso vale também para arquivo ausente, resumo inválido, servidor que
+     não sobe, restauração reprovada, limpeza que falha, registro que não
+     grava, erro inesperado e interrupção (Ctrl+C ou SIGTERM).
+   - O corpo leva o código do primeiro erro; os da limpeza vêm depois, sem
+     substituí-lo. O registro também é gravado nas falhas cedo.
+   - Antes, as falhas anteriores ao sinal (arquivo, resumo, servidor,
+     limpeza e erro inesperado) saíam sem `/fail`, e uma limpeza que
+     lançava erro escondia o erro original.
+2. **Isolamento.** A conferência só restaura no PostgreSQL descartável que
+   ela cria.
+   - `RECUPERACAO_URL` e `RECUPERACAO_CA` do ambiente são ignoradas, com
+     aviso no log.
+   - O processo de recuperação recebe só as variáveis montadas pelo
+     script.
+   - A recuperação num banco existente continua só pelo
+     `recuperar-backup-piloto.mjs`, com o destino informado de propósito
+     (roteiro, seção 5).
+   - Limpeza: o servidor e a pasta com os decifrados são apagados em
+     qualquer saída. `postgres-descartavel.mjs` para o servidor se o
+     start falhar e não lança erro ao apagar. `recuperar-backup-piloto.mjs`
+     não deixa a limpeza esconder o erro original e só imprime o resultado
+     depois de apagar os decifrados.
+3. **Download do B2.** O roteiro dizia que só a conferência mensal baixava.
+   O job também baixa, a cada execução, o dump e o manifesto (conferência
+   da integridade, mantida), o resumo do mensal anterior e as listagens.
+   - Modelo dia a dia em `backend/test/estimativa-download-b2.ts`, provado
+     por `backend/test/download-b2.spec.ts`, contra a franquia de 3 vezes
+     o armazenamento médio do ciclo (byte-horas).
+   - Regime estável: de 12 a 14 MB baixados por mês, de 26% a 34% da
+     franquia. Também cabe com crescimento de 10% ou 50% ao mês e com
+     reexecuções frequentes.
+   - **Risco achado:** no primeiro ciclo, com ativação depois do dia 10, o
+     download passa da franquia (de 98% a 288%). Em dinheiro é desprezível,
+     mas um teto de US$ 0 bloquearia a conferência diária e o backup
+     falharia até o ciclo virar.
+   - **Correção:** arquivo de folga de 100 MB, sem dados, em `reserva/`,
+     enviado antes da primeira execução (roteiro, seção 3.2). Com ele, o
+     primeiro ciclo fica abaixo de 10% em qualquer dia.
+
+**Testes dos ajustes (locais, 16/12/2026):**
+
+- `conferencia-mensal-lib.spec.ts`: 24 casos com cada falha simulada;
+- `download-b2.spec.ts` e `retencao-b2.spec.ts`: 31 casos;
+- `test:backup-e2e`: 28 casos, inclusive a conferência real com
+  `RECUPERACAO_URL` herdada (o banco herdado continua vazio) e com
+  arquivo ausente (`/fail` pelo script real).
 
 **Decisões do responsável (16/12/2026):**
 
@@ -654,7 +709,9 @@ contratada nem configurada.
     apagar): cerca de 365 cópias por ano, perto de 80 MB/ano no tamanho de
     hoje. Ainda grátis por anos, mas sem teto;
   - o download de conferência (dump e manifesto), cerca de 7 MB/mês, fica
-    abaixo de 3 vezes o armazenado;
+    abaixo de 3 vezes o armazenado (revisto em 16/12/2026: de 12 a 14 MB
+    por mês, com as listagens e o primeiro ciclo; seção 7.0 e roteiro,
+    seção 12);
   - US$ 0.
 - **Neon Free:**
   - a saída por execução é o conteúdo das tabelas sem compressão (a

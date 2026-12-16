@@ -220,6 +220,19 @@ Perder as duas cópias é perder todos os backups.
      trava.
    - Retenção padrão: **compliance, 35 dias**. Vale se um envio vier sem
      retenção própria (os registros de consumo usam 35 dias).
+   - **Arquivo de folga, antes da primeira execução.** Ele garante a
+     franquia de download do primeiro ciclo (seção 12, "Download do B2").
+     São 100 MB de zeros, sem nenhum dado. Criar no PowerShell:
+
+     ```powershell
+     $f = [IO.File]::Create("$HOME\Downloads\folga-sem-dados.bin"); $f.SetLength(100MB); $f.Close()
+     ```
+
+     - Enviar pela interface (*Upload/Download*) para a pasta `reserva/`
+       do bucket.
+     - Fica travado por 35 dias pela retenção padrão e depois continua
+       guardado, sem custo.
+     - Apagar o arquivo local depois do envio.
 4. Criar as regras de ciclo de vida (*Lifecycle Settings* do bucket, com a
    conta do responsável, não com a chave do backup). Usar o JSON de
    `docs/runbooks/backup-piloto/regras-ciclo-de-vida.json`, o mesmo que os
@@ -469,9 +482,27 @@ Precisa de:
    ```
 5. Conferir o resultado:
    - **Com este repositório disponível:** os passos 2 a 4 e a conferência
-     da fotografia saem num comando só (seção 6, com `RECUPERACAO_URL`
-     apontando para o banco novo). Depois, rodar
-     `npm run pilot:check-database` contra ele.
+     da fotografia saem num comando só, pelo script de recuperação, com o
+     destino informado de propósito. Em `backend/` (PowerShell):
+
+     ```powershell
+     $env:RECUPERACAO_DUMP = "<pasta>\piloto-neondb.dump.age"
+     $env:RECUPERACAO_MANIFESTO = "<pasta>\manifesto.json.age"
+     $env:RECUPERACAO_RESUMO = "<pasta>\resumo.json"
+     $env:RECUPERACAO_IDENTIDADE = "<arquivo temporário da chave>"
+     $env:RECUPERACAO_URL = "<url do banco novo e vazio, sslmode=verify-full>"
+     $env:RECUPERACAO_PASTA = "<pasta de trabalho já criada, fora do repositório>"
+     $env:AGE_BIN = "$HOME\AgendaCloud-ferramentas\age\age.exe"
+     $env:PG_BIN = "<pasta com o pg_restore 17>"
+     node scripts/recuperar-backup-piloto.mjs
+     ```
+
+     - Esperar `RESULTADO: recuperacao_conferida`. O script recusa banco
+       com tabelas em `public` e apaga os decifrados mesmo se falhar.
+     - Depois, rodar `npm run pilot:check-database` contra o banco novo.
+     - Fechar o terminal no fim, para as variáveis sumirem.
+     - A conferência mensal (seção 6) **não** serve para isso: ela só
+       restaura no descartável que ela mesma cria.
    - **Sem o repositório:** comparar a contagem de cada tabela
      (`SELECT count(*) FROM <tabela>`) com `contagens` do manifesto.
 6. Apagar o dump e o manifesto decifrados e o arquivo temporário da chave.
@@ -485,8 +516,13 @@ offline abre o arquivo cifrado e que esse arquivo restaura igual ao
 manifesto. É isolada:
 
 - o script cria um PostgreSQL 17 descartável no próprio computador
-  (127.0.0.1, TLS, senha aleatória);
-- restaura nele e apaga tudo no fim;
+  (127.0.0.1, TLS, senha aleatória) e **só restaura nele**;
+- `RECUPERACAO_URL` e `RECUPERACAO_CA` que estejam no ambiente são
+  ignoradas, com um aviso no log. Nenhum banco existente é usado como
+  destino. O processo de recuperação recebe só as variáveis que o script
+  monta, nada do ambiente do terminal;
+- apaga o servidor e os arquivos decifrados no fim, também quando algo
+  falha ou quando a execução é interrompida (Ctrl+C);
 - não fala com o Neon nem com o GitHub.
 
 **Rotina mensal** (no início de cada mês, depois do mensal):
@@ -516,8 +552,19 @@ manifesto. É isolada:
    - o backup conferido;
    - se o servidor e os decifrados foram apagados.
 
-   Com sucesso, o `conferencia-mensal` recebe o sinal de sucesso; com
-   reprovação, `/fail` com o código.
+   Com o `HC_PING_CONFERENCIA` configurado e válido, o check recebe
+   **exatamente um sinal por execução**:
+   - sucesso, só com a restauração conferida, o servidor e os decifrados
+     apagados e o registro gravado;
+   - `/fail` em qualquer outra saída, inclusive arquivo ausente, resumo
+     inválido, PostgreSQL descartável que não sobe, restauração reprovada,
+     limpeza que falha, registro que não grava, erro inesperado e
+     interrupção. O corpo leva o código do **primeiro** erro; se a limpeza
+     também falhar, o código dela vem depois, sem substituir o primeiro.
+
+   Se a linha `LIMPEZA:` mostrar `false`, apagar à mão a pasta
+   `agenda-cloud-conferencia-*` da pasta temporária do sistema
+   (`$env:TEMP` no Windows) e conferir que nenhum `postgres` ficou aberto.
 5. Apagar o arquivo temporário da chave e os três arquivos baixados.
 6. **No mesmo dia, ler os painéis:**
    - no Neon, o consumo do mês (CU-h e transferência, seção 7);
@@ -525,10 +572,9 @@ manifesto. É isolada:
    - no Healthchecks, os três checks em "up".
 7. Anotar data e resultado em "Estado e retomada".
 
-Para restaurar num banco vazio que já existe, em vez do descartável, passar
-`RECUPERACAO_URL` e `RECUPERACAO_CA`. O script de baixo nível
-`scripts/recuperar-backup-piloto.mjs`, usado na emergência, segue
-disponível.
+Restaurar num banco que já existe é recuperação de emergência, não
+conferência: só pelo `scripts/recuperar-backup-piloto.mjs`, com o destino
+informado de propósito (seção 5, passo 5).
 
 ## 7. Orçamento de transferência do Neon, avisos e emergência
 
@@ -744,6 +790,18 @@ monitor falhou. Nenhum código traz URL, senha, nome de tabela ou dado.
 | `CONSUMO_NAO_REGISTRADO`, `CONSUMO_NAO_AVALIADO` | O B2 não aceitou o registro ou a listagem do consumo. Se repetir, conferir a chave e o teto de gasto do B2 |
 | `ARMAZENAMENTO_ACIMA_DO_LIMITE`, `ARMAZENAMENTO_CICLO_DE_VIDA_ATRASADO`, `ARMAZENAMENTO_NAO_AVALIADO` | Conferir as regras de ciclo de vida e o *Browse Files* com "Show all versions" (seção 8) |
 
+**Conferência mensal** (corpo do `/fail` do `conferencia-mensal`; seção 6):
+
+| Código | O que fazer |
+|---|---|
+| `ERR_ARQUIVO_AUSENTE`, `ERR_RESUMO_FORMATO_INESPERADO` | Baixar de novo os três arquivos da mesma pasta, com `resumo.json`, e conferir o caminho da chave |
+| `ERR_CIFRADO_DIFERENTE_DO_RESUMO`, `ERR_DECIFRAR`, `ERR_SHA256_DIFERENTE_DO_MANIFESTO`, `ERR_PG_RESTORE`, `ERR_RESTAURACAO_DIFERENTE_DO_SNAPSHOT`, `ERR_RECUPERACAO_FALHOU` | O arquivo ou a chave não confere. Repetir com outro backup recente; se repetir, tratar como backup não recuperável e investigar antes do próximo mês |
+| `ERR_PG_BIN_SEM_INITDB_OU_PG_CTL`, `ERR_CERTIFICADO_LOCAL`, `ERR_INITDB`, `ERR_SERVIDOR_DESCARTAVEL_NAO_LIGOU` | O PostgreSQL descartável não subiu. Conferir `PG_BIN` (pacote com `initdb` e `pg_ctl`) e o `openssl` |
+| `ERR_SERVIDOR_NAO_APAGADO`, `ERR_DECIFRADOS_NAO_APAGADOS` | A limpeza falhou. Apagar à mão a pasta `agenda-cloud-conferencia-*` da pasta temporária e conferir que nenhum `postgres` ficou aberto |
+| `ERR_REGISTRO_NAO_GRAVADO` | Conferir a pasta `AGENDA_OPS_DIR` e repetir |
+| `ERR_CONFERENCIA_INTERROMPIDA` | Execução interrompida (Ctrl+C). Repetir |
+| `ERR_INESPERADO` | Ver o `DETALHE` no log, sem segredos, e repetir |
+
 Uma execução manual (*Run workflow*) depois da correção refaz tudo do zero,
 numa pasta nova. Uma pasta incompleta no B2 não atrapalha: ela não conta
 para a recuperação nem como mensal, e sai pelas regras de ciclo de vida
@@ -796,9 +854,71 @@ oficiais em 16/12/2026.
 | Serviço | Uso estimado | Limite gratuito | O que geraria cobrança |
 |---|---|---|---|
 | GitHub Actions (repositório privado) | cerca de 150 min por mês (um job de 4 a 5 min por dia) | cota do plano Free (US$ 12 de computação incluída, cerca de 2.000 min) | nada sem forma de pagamento cadastrada: o uso acima da cota é bloqueado. Não cadastrar cartão |
-| Backblaze B2 | menos de 60 MB guardados; downloads só na conferência mensal | 10 GB de armazenamento; download grátis até 3× o armazenado; transações sem custo | passar de 10 GB, ou de 3× em download, com forma de pagamento. Tetos em *Caps & Alerts* (seção 3.2). O comportamento de uma conta sem forma de pagamento acima da faixa grátis **não está documentado**: conferir no cadastro |
+| Backblaze B2 | cerca de 13 a 17 MB guardados (mais os 100 MB da folga); cerca de 12 a 15 MB **baixados por mês** (detalhe abaixo) | 10 GB de armazenamento; download grátis até 3× o armazenamento médio do ciclo; transações das classes A, B e C sem custo | passar de 10 GB, ou de 3× em download, com forma de pagamento. Tetos em *Caps & Alerts* (seção 3.2). O comportamento de uma conta sem forma de pagamento acima da faixa grátis **não está documentado**: conferir no cadastro |
 | Healthchecks.io | 3 checks, cerca de 70 pings por mês | Hobbyist: US$ 0, 20 checks | só mudar de plano |
 | Neon (piloto) | cerca de 18 a 20 MB de transferência por mês (de 500 MB reservados) e cerca de 1 CU-h | Free: 5 GB e 100 CU-h por mês | nada: passando do limite, o banco é **suspenso**, não cobrado (por isso o orçamento e a emergência da seção 7) |
 | Render | não muda | plano atual | não muda |
 
 **Total previsto: R$ 0, sem cartão em nenhum serviço.**
+
+### Download do B2 (egress)
+
+**Regra oficial** (página de preços da Backblaze, 16/12/2026): o download é
+grátis até 3 vezes o armazenamento **médio** do ciclo de cobrança,
+calculado em byte-horas; acima disso, US$ 0,01/GB. As transações das
+classes A, B e C (envio, `GetObject`, `HeadObject`, listagens) não são
+cobradas.
+
+**O que baixa** (todas as verificações de integridade continuam):
+
+| Origem | Quando | Quanto (tamanhos de dez/2026) |
+|---|---|---|
+| Conferência diária da integridade: o dump e o manifesto cifrados, baixados pela versão e comparados por sha256 com o enviado | toda execução que enviou o dump, inclusive manuais, reexecuções e as que falham depois do envio | cerca de 0,32 MB por execução; **cerca de 10 MB por mês**, a maior parte do total |
+| Listagens: mensais do mês, mensal do mês anterior, consumo do mês e `ListObjectVersions` de `piloto/` | toda execução, inclusive a pausada | de 1 a 3 MB por mês, conforme o bucket enche (não está documentado se a resposta de uma listagem conta como download; a estimativa conta) |
+| `resumo.json` do mensal anterior (base do aviso de crescimento) | toda execução | cerca de 0,06 MB por mês |
+| Conferência mensal (seção 6): os três arquivos baixados pelo responsável | uma vez por mês e na ativação | cerca de 0,32 MB por vez |
+| Recuperação de emergência (seção 5) | só se acontecer | cerca de 0,32 MB por vez |
+
+**Estimativa** (modelo dia a dia em `backend/test/estimativa-download-b2.ts`,
+provado por `backend/test/download-b2.spec.ts`). Usa falhas no meio,
+reexecuções e pausas espalhadas, as regras de ciclo de vida do JSON e o
+ciclo de cobrança como mês de calendário:
+
+| Cenário | Download por mês | Franquia do mês | Uso |
+|---|---|---|---|
+| Regime estável (a partir do 2º mês), sem crescimento | 12 a 14 MB | 37 a 51 MB | 26% a 34% |
+| Banco crescendo 10% ao mês, 14 meses | 13 a 40 MB | 41 a 154 MB | 26% a 35% |
+| Banco crescendo 50% ao mês, 6 meses | 19 a 96 MB | 54 a 290 MB | 33% a 39% |
+| Uma reexecução a cada dois dias | 19 a 21 MB | 55 a 57 MB | 35% a 38% |
+| 1º mês, ativação no dia 1 | 12 MB | 16 MB | 75% |
+| 1º mês, ativação no dia 10, 15, 20 ou 25, **sem folga** | 3 a 8 MB | 1 a 8 MB | **98% a 288%** |
+| 1º mês, ativação em qualquer dia, **com a folga de 100 MB** | até 12 MB | 10 MB ou mais | até 10% |
+
+**Por que o primeiro ciclo é o ponto fraco:** a franquia segue o
+armazenamento médio. No mês da ativação quase nada está guardado ainda,
+mas a conferência diária já baixa uma cópia por dia. Ativando depois do
+dia 10 do ciclo, o download passa da franquia daquele mês.
+
+- **Em dinheiro, é desprezível:** menos de 5 MB acima, menos de
+  US$ 0,0001.
+- **O risco real é o teto:** com o teto de download em US$ 0, o B2 recusa o
+  download (`403 cap_exceeded`). A conferência diária falha com
+  `ERR_DOWNLOAD_DIFERENTE_DO_ENVIADO`, nenhum `resumo.json` é gravado e o
+  backup falha **todo dia até o ciclo virar**.
+
+**Correção, sem tirar nenhuma verificação:** o arquivo de folga da seção
+3.2.
+
+- São 100 MB sem nenhum dado, em `reserva/`, enviados antes da primeira
+  execução.
+- Eles aumentam o armazenamento médio e, com ele, a franquia: o uso do
+  primeiro ciclo cai para no máximo 10% em qualquer dia de ativação.
+- Ocupam 1% dos 10 GB gratuitos e ficam fora de `piloto/`. Por isso não
+  entram no aviso de 1 GB nem nas regras de ciclo de vida. Ficam no bucket
+  para sempre, sem custo.
+- Se o ciclo de cobrança real não for o mês de calendário, a folga continua
+  valendo, porque não depende do dia.
+
+**O que conferir no painel** (*Reports* da Backblaze) no fim do primeiro
+mês: o download do mês contra 3 vezes o armazenamento médio. Anotar em
+"Estado e retomada".
