@@ -20,7 +20,8 @@ Dois projetos npm independentes, Node `>=24 <25`:
   - **Guardas:** `src/lib/servicos/sem-dados-demo.test.ts` (imports diretos) e `sem-dados-demo-transitivo.test.ts` (cadeia inteira) reprovam qualquer caminho da área real até a demonstração. Pasta nova da área real entra nas listas dessas guardas.
 - **`backend/`**: API NestJS + TypeORM + PostgreSQL. Um módulo por domínio em `backend/src/<area>/`.
   - `commercial/` não é módulo Nest: guarda o catálogo de planos (`plan-catalog.ts`), preços, períodos de acesso e o gate do recurso contratado (`commercial-gate.ts`). `common/tenant-authorization.ts` chama o gate depois do vínculo e antes da permissão pessoal. O plano libera pelo vínculo em `plan_features` (só migrations escrevem, exceto o plano modular, criado com seus recursos por `modular-plan.ts` na primeira gravação); uma linha em `tenant_feature_overrides` vence o plano para aquele estabelecimento. Estabelecimento modular (`plan_modular`): adicionais, valor e limite de usuários só mudam por versão da assinatura (`platform/subscription.service.ts`); as rotas antigas de plano e contrato recusam.
-- **Legado, não estender:** a demonstração em `localStorage` (`src/app/painel`, `master`, `profissional`, `onboarding`, `src/app/[slug]`, `src/lib/repositories`) e o Prisma (`prisma/`, `src/generated/prisma`). TypeORM é a única fonte do schema; `src/architecture-prisma-boundary.test.ts` barra import novo de Prisma.
+- **Legado, não estender:** a demonstração em `localStorage` (`src/app/painel`, `master`, `profissional`, `onboarding`, `src/app/[slug]`, `src/lib/repositories`).
+- **Sem Prisma:** foi removido em dezembro de 2026 (`docs/plans/remocao-prisma-legado.md`). TypeORM é a única fonte do schema; `src/architecture-prisma-boundary.test.ts` reprova a volta de import, arquivo, pacote ou do script `test:db`.
 
 ## Onde colocar cada mudança
 

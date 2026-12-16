@@ -26,6 +26,8 @@
 
 ## Status do Prisma (Lote 6B.2 — congelado)
 
+> **Removido em dezembro de 2026** (`docs/plans/remocao-prisma-legado.md`). O texto abaixo é o registro histórico da fase em que o Prisma existia; os arquivos citados continuam no histórico do Git.
+
 Decisão arquitetural: **TypeORM (`backend/src/`) é a única fonte oficial do backend novo.** O Prisma descrito neste documento (schema, migrations, seed) fica **congelado como legado/test-only** — usado só pela suíte de testes de banco (`prisma/*.db.test.ts`, `npm run test:db`), nunca por código de produção. O catálogo de planos criado pelo TypeORM (`backend/src/migrations/1788782460000-InitialPlanCatalog.ts`) não é sincronizado de volta para `schema.prisma`/`prisma/seed.ts` — os dois catálogos podem divergir de propósito (ver comentários em `prisma/seed.ts` e `prisma/db-test-helpers.ts`, cujos valores de preço são fixture histórica de teste, nunca preço comercial aprovado).
 
 - `prisma db seed` **não deve ser usado** — `prisma/seed.ts` recusa rodar sem confirmação explícita de linha de comando (`seed-guard.ts`), antes de qualquer conexão ou escrita.

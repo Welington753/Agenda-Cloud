@@ -54,13 +54,11 @@ const PROIBIDOS = [
   "src/lib/seed-data.ts",
   "src/lib/auth/auth-context.tsx",
   "src/lib/auth/autenticacao.ts",
-  "src/lib/db",
   "src/lib/access",
   "src/lib/tenant",
   "src/lib/storage",
   "src/lib/hooks/use-client-data.ts",
   "src/components/layout",
-  "src/generated",
 ].map((p) => join(RAIZ, p));
 
 function listar(diretorio: string): string[] {

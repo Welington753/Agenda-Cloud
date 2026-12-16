@@ -28,18 +28,6 @@ const eslintConfig = defineConfig([
         "error",
         { logger: "the project logging helper" },
       ],
-      // src/lib/db/prisma.ts is the only data-client export in this project;
-      // src/app/** and src/components/** (the presentation layer) must go
-      // through src/lib/repositories instead.
-      "quality/no-direct-data-access": [
-        "error",
-        {
-          modules: ["@/lib/db/prisma"],
-          bindings: ["prisma"],
-          layers: ["/src/app/", "/src/components/"],
-          extensions: [".tsx"],
-        },
-      ],
     },
   },
   {
@@ -75,9 +63,6 @@ const eslintConfig = defineConfig([
     // backend/ is an independent npm project (NestJS) with its own lint tooling
     // (oxlint) — see docs/plans/migracao-nestjs-typeorm-neon.md.
     "backend/**",
-    // Generated Prisma client -- not authored by hand, not part of what this
-    // config polices.
-    "src/generated/**",
   ]),
 ]);
 
