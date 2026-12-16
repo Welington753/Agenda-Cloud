@@ -23,9 +23,24 @@
 // resultado é falha. O banco não serve de prova: no piloto (Neon), pg_stat_ssl
 // mostra a sessão como sem TLS mesmo cifrada (10/12/2026). ambiente.sql recusa
 // rodar sem a variável lancador_verify_full, que só este lançador passa.
+//
+// Versão da ferramenta e versão publicada são separadas (15/12/2026). A
+// ferramenta é o commit de onde este lançador roda; a aplicação é o SHA
+// publicado na API, informado em CHAVE_SHA_PUBLICADO. As migrations esperadas
+// saem do manifesto DESSE SHA (`git show <sha>:backend/src/database/
+// required-migrations.ts`), não da pasta de trabalho, e o banco precisa ter
+// exatamente essa lista, na mesma ordem. Assim, uma ferramenta corrigida
+// confere o banco da versão no ar sem outro deploy, e nenhuma divergência é
+// aceita sozinha. A estrutura da chave (tabela, gatilhos e funções) é
+// conferida pela impressão de contrato.sql contra contrato.json.
+// - Piloto (padrão): a ferramenta e o SHA publicado precisam estar na história
+//   revisada (RAMO_REVISADO), e o host não pode ser local.
+// - Ensaio (CHAVE_MODO=ensaio): só com host local (banco descartável); o SHA
+//   precisa estar na história da ferramenta.
+// Nos dois, a pasta da ferramenta não pode ter mudança fora de commit.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -35,6 +50,142 @@ export const PASSOS = ["conferir.sql", "ligar.sql", "desligar.sql"];
 const PARAMETROS_PERMITIDOS = new Set(["sslmode", "channel_binding", "connect_timeout"]);
 
 export class Recusa extends Error {}
+
+/** História revisada: a ferramenta e o SHA publicado precisam estar nela (piloto). */
+export const RAMO_REVISADO = "origin/integration/nestjs-typeorm-frontend";
+/** Manifesto das migrations que o código exige, lido no SHA publicado. */
+export const MANIFESTO = "backend/src/database/required-migrations.ts";
+/** A migration que criou a chave: o manifesto publicado precisa tê-la. */
+export const MIGRACAO_DA_CHAVE = "PdvCashRequirement1795737600000";
+/** Pasta desta ferramenta no repositório (sem mudança fora de commit). */
+export const PASTA_DA_FERRAMENTA = "docs/runbooks/chave-caixa-obrigatorio";
+const HOSTS_LOCAIS = new Set(["localhost", "127.0.0.1"]);
+const AQUI = dirname(fileURLToPath(import.meta.url));
+
+/**
+ * Lista ordenada das migrations do manifesto (`MIGRATION_CLASSES = [...] as
+ * const`). Cada nome é `<Classe><timestamp de 13 dígitos>`, sem repetição, em
+ * ordem crescente de timestamp, e a lista precisa ter a migration da chave.
+ */
+export function lerManifesto(texto) {
+  const bloco = /MIGRATION_CLASSES\s*=\s*\[([\s\S]*?)\]\s*as\s+const/.exec(String(texto ?? ""));
+  if (!bloco) throw new Recusa("PARE: o manifesto de migrations não tem o bloco MIGRATION_CLASSES.");
+  const nomes = bloco[1]
+    .replace(/\/\/[^\n]*/g, "")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (nomes.length === 0) throw new Recusa("PARE: o manifesto de migrations está vazio.");
+  let anterior = 0;
+  for (const nome of nomes) {
+    const m = /^[A-Z][A-Za-z0-9]*?(\d{13})$/.exec(nome);
+    if (!m) throw new Recusa(`PARE: nome fora do padrão no manifesto de migrations: "${nome.slice(0, 60)}".`);
+    const tempo = Number(m[1]);
+    if (tempo <= anterior) throw new Recusa(`PARE: manifesto fora de ordem ou com repetição em ${nome}.`);
+    anterior = tempo;
+  }
+  if (!nomes.includes(MIGRACAO_DA_CHAVE)) {
+    throw new Recusa(`PARE: a versão publicada não tem a migration da chave (${MIGRACAO_DA_CHAVE}).`);
+  }
+  return nomes;
+}
+
+/** SHA completo (40 caracteres hexadecimais, minúsculos). */
+export function conferirSha(texto) {
+  const sha = String(texto ?? "").trim();
+  if (!/^[0-9a-f]{40}$/.test(sha)) {
+    throw new Recusa("CHAVE_SHA_PUBLICADO precisa ser o SHA completo (40 caracteres hexadecimais) do commit publicado na API.");
+  }
+  return sha;
+}
+
+/** Piloto ou ensaio, conferido contra o host da URL. */
+export function modoDeExecucao(modo, host) {
+  const m = modo ?? "piloto";
+  if (m !== "piloto" && m !== "ensaio") throw new Recusa('CHAVE_MODO, se definido, precisa ser "ensaio".');
+  const local = HOSTS_LOCAIS.has(String(host).toLowerCase());
+  if (m === "piloto" && local) throw new Recusa("PARE: host local no modo piloto. Para banco descartável, use CHAVE_MODO=ensaio.");
+  if (m === "ensaio" && !local) throw new Recusa("PARE: o modo ensaio só aceita banco local (localhost ou 127.0.0.1).");
+  return m;
+}
+
+/**
+ * Confere a ferramenta e a versão publicada pelo git e devolve o manifesto do
+ * SHA publicado. `git(args)` devolve `{ status, stdout }`.
+ */
+export function conferirVersoes({ git, sha, modo }) {
+  // `:(top)`: o caminho vale a partir da raiz do repositório, de qualquer pasta
+  // de onde o git rode (o lançador roda com -C na própria pasta).
+  const sujo = git(["status", "--porcelain", "--untracked-files=all", "--", `:(top)${PASTA_DA_FERRAMENTA}`]);
+  if (sujo.status !== 0) throw new Recusa("PARE: não foi possível ler o estado do repositório (git).");
+  if (sujo.stdout.trim()) throw new Recusa(`PARE: a pasta ${PASTA_DA_FERRAMENTA} tem mudança fora de commit. Rode de uma pasta limpa.`);
+  const head = git(["rev-parse", "HEAD"]);
+  if (head.status !== 0) throw new Recusa("PARE: não foi possível ler o commit da ferramenta (git).");
+  const ferramenta = head.stdout.trim();
+  if (git(["cat-file", "-e", `${sha}^{commit}`]).status !== 0) {
+    throw new Recusa("PARE: o SHA publicado não existe neste repositório. Rode `git fetch` e confira o SHA no Render.");
+  }
+  const ancestral = (a, b) => git(["merge-base", "--is-ancestor", a, b]).status === 0;
+  if (modo === "piloto") {
+    if (git(["rev-parse", "--verify", "--quiet", `${RAMO_REVISADO}^{commit}`]).status !== 0) {
+      throw new Recusa(`PARE: ${RAMO_REVISADO} não existe neste repositório. Rode \`git fetch origin\`.`);
+    }
+    if (!ancestral(sha, RAMO_REVISADO)) throw new Recusa(`PARE: o SHA publicado não está na história revisada (${RAMO_REVISADO}).`);
+    if (!ancestral(ferramenta, RAMO_REVISADO)) {
+      throw new Recusa(`PARE: a ferramenta não está na história revisada (${RAMO_REVISADO}). Rode de um commit já mesclado.`);
+    }
+  } else if (!ancestral(sha, ferramenta)) {
+    throw new Recusa("PARE: no ensaio, o SHA publicado precisa estar na história da ferramenta.");
+  }
+  const texto = git(["show", `${sha}:${MANIFESTO}`]);
+  if (texto.status !== 0) throw new Recusa("PARE: o SHA publicado não tem o manifesto de migrations.");
+  return { ferramenta, aplicacao: sha, manifesto: lerManifesto(texto.stdout) };
+}
+
+/** contrato.json: `{ versoes: [{ desde, pgMaior, md5 }] }`. */
+export function lerContratos(texto) {
+  let j;
+  try {
+    j = JSON.parse(String(texto ?? ""));
+  } catch {
+    throw new Recusa("PARE: contrato.json não é um JSON válido.");
+  }
+  const versoes = j?.versoes;
+  if (!Array.isArray(versoes) || versoes.length === 0) throw new Recusa("PARE: contrato.json sem versões.");
+  const vistos = new Set();
+  for (const v of versoes) {
+    const ok =
+      v && typeof v.desde === "string" && /^[A-Z][A-Za-z0-9]*?\d{13}$/.test(v.desde) &&
+      Number.isInteger(v.pgMaior) && v.pgMaior >= 17 && typeof v.md5 === "string" && /^[0-9a-f]{32}$/.test(v.md5);
+    if (!ok) throw new Recusa("PARE: contrato.json tem uma versão malformada.");
+    const chave = `${v.desde}|${v.pgMaior}`;
+    if (vistos.has(chave)) throw new Recusa("PARE: contrato.json repete uma versão.");
+    vistos.add(chave);
+  }
+  return versoes;
+}
+
+/**
+ * Contratos que valem para a versão publicada: os da entrada mais recente cuja
+ * migration (`desde`) está no manifesto. Devolve `[{ pgMaior, md5 }]`.
+ */
+export function contratosAplicaveis(versoes, manifesto) {
+  const posicao = (v) => manifesto.indexOf(v.desde);
+  const presentes = versoes.filter((v) => posicao(v) >= 0);
+  if (presentes.length === 0) throw new Recusa("PARE: nenhum contrato de contrato.json vale para a versão publicada.");
+  const ultima = Math.max(...presentes.map(posicao));
+  return presentes.filter((v) => posicao(v) === ultima).map(({ pgMaior, md5 }) => ({ pgMaior, md5 }));
+}
+
+export function gitEm(pasta) {
+  return (args) => {
+    const r = spawnSync("git", ["-C", pasta, ...args], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+    return { status: r.error ? 1 : r.status ?? 1, stdout: r.stdout ?? "" };
+  };
+}
+
+const gitDaFerramenta = gitEm(AQUI);
 
 /**
  * Confere a URL do piloto sem nunca pôr a URL, ou parte dela que possa ser
@@ -156,7 +307,7 @@ function versaoDoPsql(psql) {
   return m ? Number(m[1]) : 0;
 }
 
-function principal(argv, env) {
+export function principal(argv, env) {
   const [passo, nota] = argv;
   if (!PASSOS.includes(passo ?? "")) {
     throw new Recusa(`Passo inválido. Use: ${PASSOS.join(", ")}.`);
@@ -164,11 +315,16 @@ function principal(argv, env) {
   if (passo !== "conferir.sql" && !nota) {
     throw new Recusa(`${passo} precisa da nota (motivo e data, sem acentos, nomes nem e-mails).`);
   }
-  for (const nome of ["CHAVE_URL", "PG_BIN", "PGSSLROOTCERT", "PILOT_ENDPOINT_ID", "PRODUCTION_ENDPOINT_ID"]) {
+  if (env.CHAVE_MIGRACOES !== undefined) {
+    throw new Recusa(
+      "CHAVE_MIGRACOES não existe mais (15/12/2026): as migrations esperadas saem do manifesto da versão publicada. " +
+        "Remova a variável ($env:CHAVE_MIGRACOES = $null) e informe CHAVE_SHA_PUBLICADO (seção 3 do roteiro).",
+    );
+  }
+  for (const nome of ["CHAVE_URL", "CHAVE_SHA_PUBLICADO", "PG_BIN", "PGSSLROOTCERT", "PILOT_ENDPOINT_ID", "PRODUCTION_ENDPOINT_ID"]) {
     if (!env[nome]) throw new Recusa(`Falta a variável ${nome} (seção 3 do roteiro).`);
   }
-  const migracoes = env.CHAVE_MIGRACOES ?? "41";
-  if (!/^[0-9]{1,3}$/.test(migracoes)) throw new Recusa("CHAVE_MIGRACOES precisa ser um número.");
+  const sha = conferirSha(env.CHAVE_SHA_PUBLICADO);
   if (!existsSync(env.PGSSLROOTCERT) || !statSync(env.PGSSLROOTCERT).isFile()) {
     throw new Recusa("PGSSLROOTCERT não aponta para um arquivo (a CA do piloto em PEM).");
   }
@@ -179,6 +335,13 @@ function principal(argv, env) {
   const endpoint = env.PILOT_ENDPOINT_ID;
   const proibido = env.PRODUCTION_ENDPOINT_ID;
   const conexao = conferirUrl(env.CHAVE_URL, { endpoint, proibido });
+  const modo = modoDeExecucao(env.CHAVE_MODO, conexao.host);
+
+  // Ferramenta e versão publicada: conferidas antes de qualquer conexão.
+  const { ferramenta, aplicacao, manifesto } = conferirVersoes({ git: gitDaFerramenta, sha, modo });
+  const contratos = contratosAplicaveis(lerContratos(readFileSync(join(AQUI, "contrato.json"), "utf8")), manifesto);
+  process.stdout.write(`MODO: ${modo}\nFERRAMENTA: ${ferramenta}\nAPLICACAO: ${aplicacao}\n`);
+  process.stdout.write(`MANIFESTO: ${manifesto.length} migrations, a última é ${manifesto.at(-1)}\n\n`);
 
   const envPsql = ambienteDoPsql(env, conexao, { ca: env.PGSSLROOTCERT });
   const segredos = [env.CHAVE_URL.trim(), conexao.senha, conexao.usuario];
@@ -194,9 +357,15 @@ function principal(argv, env) {
   }
   process.stdout.write("TLS: comprovado pelo cliente na conexão prévia (sslmode=verify-full).\n\n");
 
-  const v = ["-v", "lancador_verify_full=1", "-v", `endpoint=${endpoint}`, "-v", `proibido=${proibido}`, "-v", `migracoes=${migracoes}`];
+  const v = [
+    "-v", "lancador_verify_full=1",
+    "-v", `endpoint=${endpoint}`,
+    "-v", `proibido=${proibido}`,
+    "-v", `migracoes_esperadas=${manifesto.join(",")}`,
+    "-v", `contratos=${contratos.map((c) => `${c.pgMaior}:${c.md5}`).join(",")}`,
+  ];
   if (nota) v.push("-v", `nota=${nota}`);
-  const arquivo = join(dirname(fileURLToPath(import.meta.url)), passo);
+  const arquivo = join(AQUI, passo);
   const r = spawnSync(psql, ["-X", "-P", "pager=off", "-v", "ON_ERROR_STOP=1", ...v, "-f", arquivo], {
     stdio: ["ignore", "pipe", "pipe"],
     encoding: "utf8",
