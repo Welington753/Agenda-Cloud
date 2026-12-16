@@ -191,3 +191,22 @@ export function problemaDoBackupAutomatico(papel, migrado) {
   if (migrado && !papel.leTabelaNova) return "ERR_BACKUP_AUTOMATICO_NAO_LE_A_TABELA_NOVA";
   return null;
 }
+
+/**
+ * Estado do backup automático visto pelo banco, para o log e o
+ * `operacoes.jsonl` (lote B1). Antes, o registro dizia "ok" também com o
+ * papel ausente, porque só queria dizer "nada impede o migrar".
+ * - `nao_verificado`: o papel não foi lido;
+ * - `nao_configurado`: `agenda_backup` não existe neste banco;
+ * - `com_erro:<codigo>`: o papel existe, mas não cobre (ou não cobriria) a
+ *   tabela nova;
+ * - `configurado`: o papel existe e cobre a tabela nova. Fala SÓ do papel no
+ *   banco: se o job roda e conclui é o monitor (Healthchecks) que diz.
+ * Quem bloqueia o `migrar` continua sendo `problemaDoBackupAutomatico`.
+ */
+export function estadoDoBackupAutomatico(papel, migrado) {
+  if (!papel) return "nao_verificado";
+  if (!papel.existe) return "nao_configurado";
+  const problema = problemaDoBackupAutomatico(papel, migrado);
+  return problema ? `com_erro:${problema}` : "configurado";
+}

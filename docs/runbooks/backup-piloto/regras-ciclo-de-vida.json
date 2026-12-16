@@ -1,0 +1,8 @@
+{
+  "_leia": "Regras de ciclo de vida do bucket do backup do piloto (lote B1). Copiar o conteúdo de lifecycleRules para Lifecycle Settings > Use custom lifecycle rules do bucket, com a conta do responsável (nunca com a chave do backup). O fim da retenção do Object Lock só permite apagar; quem apaga são estas regras. Os mesmos números são testados em backend/test/retencao-b2.spec.ts. Ver docs/runbooks/backup-piloto-automatico.md, seção 3.2.",
+  "lifecycleRules": [
+    { "fileNamePrefix": "piloto/diario/", "daysFromUploadingToHiding": 36, "daysFromHidingToDeleting": 1 },
+    { "fileNamePrefix": "piloto/consumo/", "daysFromUploadingToHiding": 36, "daysFromHidingToDeleting": 1 },
+    { "fileNamePrefix": "piloto/mensal/", "daysFromUploadingToHiding": 400, "daysFromHidingToDeleting": 1 }
+  ]
+}

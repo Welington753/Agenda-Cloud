@@ -19,7 +19,9 @@ export interface Configuracao {
   origem: DestinoLocal;
   restauracao: DestinoLocal;
   armazenamento: { endpoint: string; regiao: string; bucket: string; chaveId: string; chaveSecreta: string };
-  cron: string;
+  monitores: { backup: string; avisos: string };
+  pausaAte: string;
+  teste: '' | 'falha';
   destinatario: string;
   commit: string;
   pastaTemporaria: string;
@@ -44,10 +46,40 @@ export interface Resumo {
   servidor: string;
   tabelas: number;
   dumpClaroBytes: number;
+  consumo: (Consumo & { execucoesNoMes: number; base: string }) | null;
+  armazenamento: Armazenamento | null;
+  avisos: string[];
   objetos: Record<'dump' | 'manifesto', { chave: string; versao: string; bytes: number; sha256: string }>;
   duracoesMs: Record<string, number>;
 }
 
+export interface Consumo {
+  estimativaDestaExecucao: number | null;
+  acumuladoMes: number;
+  projetadoMes: number;
+  orcamentoMensal: number;
+  orcamentoDiario: number;
+  nivel: string;
+  crescimento: number | 'sem base';
+  avisos: string[];
+}
+export interface Armazenamento {
+  bytesTotais: number;
+  versoes: number;
+  marcadores: number;
+  limite: number;
+  maisAntigoDias: Record<string, number>;
+  avisos: string[];
+}
+export interface VersaoListada {
+  chave: string;
+  versao: string;
+  tamanho: number;
+  ultimaModificacao: string;
+  atual: boolean;
+}
+
+export function conferirMonitor(bruta: string, modo: 'piloto' | 'ensaio', nome?: string): string;
 export function conferirLoopback(bruta: string, caArquivo: string | undefined, codigo: string): DestinoLocal;
 export function destinoDaRecuperacao(bruta: string, caArquivo?: string): DestinoLocal;
 export function lerConfiguracao(env: Record<string, string | undefined>): Configuracao;
@@ -80,6 +112,7 @@ export function clienteS3(
   conferir(chave: string, versao?: string): Promise<{ status: number; cabecalhos: Record<string, string> }>;
   baixar(chave: string, versao?: string): Promise<{ status: number; corpo: Buffer | null }>;
   listar(prefixo: string): Promise<{ status: number; chaves: string[] | null }>;
+  listarVersoes(prefixo: string): Promise<{ status: number | string; versoes: VersaoListada[] | null; marcadores: number }>;
 };
 export function conferirObjetoEnviado(
   head: { status: number | string; cabecalhos: Record<string, string> },
@@ -87,7 +120,7 @@ export function conferirObjetoEnviado(
 ): string[];
 export const executar: Executar;
 export function versaoMaior(saida: string | undefined): number | null;
-export function sinalizarCron(url: string, status: string, opcoes?: { buscar?: Buscar; duracaoMs?: number }): Promise<boolean>;
+export function sinalizarMonitor(url: string, sinal: 'start' | 'ok' | 'fail', opcoes?: { buscar?: Buscar; codigos?: string[] }): Promise<boolean>;
 export function restaurarEConferir(args: {
   dump: string;
   servidor: DestinoLocal;

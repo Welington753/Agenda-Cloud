@@ -26,7 +26,8 @@ endereço, credencial nem dado de estabelecimento.
 - **Piloto:** API e web em `8517c3c`, banco com 43 migrations, Auto-Deploy
   desligado. O retorno é `f0ddfc7`, só com autorização. Registro em
   `publicacao-seguranca-dependencias.md`.
-- **Integração:** `87b583b`. Nada foi publicado depois de `8517c3c`.
+- **Integração:** `44d52fa` (este plano, PR #224, mesclado em 16/12/2026
+  com autorização do responsável). Nada foi publicado depois de `8517c3c`.
 - **Etapa 1 (feita, 16/12/2026):** os merges autorizados, com a branch
   mantida em cada um.
   - **#214** (registro da publicação do WhatsApp): antes do merge recebeu a
@@ -44,18 +45,26 @@ endereço, credencial nem dado de estabelecimento.
       dois arquivos de docs.
 
     Merge `87b583b`.
-- **Etapa 2, B1 (backup automático): PR #223 aberto, sem merge.**
+- **Etapa 2, B1 (backup automático): PR #223.**
   - Implementado e testado só com dados fictícios. O estado detalhado está
     em `backup-e-monitoramento.md`, seção 7.0.
+  - Recebeu os ajustes da revisão do responsável (16/12/2026):
+    - toda falha da conferência mensal avisa o monitor uma vez;
+    - a conferência só restaura no PostgreSQL descartável que ela cria;
+    - a estimativa de download do B2 foi corrigida, com o arquivo de folga
+      para o primeiro ciclo.
+  - Merge autorizado pelo responsável com a revisão sem defeito pendente e
+    o CI final verde.
   - Nada configurado: sem conta, sem credencial, sem papel no Neon, sem
     ativação.
 - **Pendente com o responsável, nesta ordem:**
   1. As checagens com login do piloto atual: os checklists do #214 e do
      #221 (`publicacao-seguranca-dependencias.md`, seção 4, itens 5 a 8).
-  2. Revisar e decidir o merge do #223.
-  3. Com autorização, configurar e ativar o B1 pelo roteiro
-     `docs/runbooks/backup-piloto-automatico.md`, seções 3 e 4.
-  4. Decidir D3 e D4, e a janela da publicação consolidada.
+  2. Com autorização, configurar e ativar o B1 pelo roteiro
+     `docs/runbooks/backup-piloto-automatico.md`, seções 3 e 4. Isso
+     inclui o arquivo de folga do B2 (seção 3.2), antes da primeira
+     execução.
+  3. Decidir D3 e D4, e a janela da publicação consolidada.
 - **Só neste computador:**
   - os backups manuais antigos e os registros em `~/AgendaCloud-operacoes`,
     inclusive as evidências do ensaio do B1;

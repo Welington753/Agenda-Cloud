@@ -57,6 +57,7 @@ import {
   avaliarRetorno,
   divergenciasDaMigracao,
   esquemaDoBanco,
+  estadoDoBackupAutomatico,
   problemaDoBackupAutomatico,
 } from "./lote.mjs";
 
@@ -262,7 +263,7 @@ const comandos = {
     const esquema = mostrarEstado(e);
     const problema = problemaDoBackupAutomatico(e.papel, esquema === MIGRATIONS_DEPOIS);
     if (problema) log(`ATENCAO: ${problema}`);
-    return { migrations: e.nomes.length, ...e.manual, backupAutomatico: problema ?? "ok" };
+    return { migrations: e.nomes.length, ...e.manual, backupAutomatico: estadoDoBackupAutomatico(e.papel, esquema === MIGRATIONS_DEPOIS) };
   },
 
   async backup() {
@@ -352,7 +353,7 @@ const comandos = {
     log(`BACKUP_AUTOMATICO: ${textoDoPapel(e.papel)}`);
     const problema = problemaDoBackupAutomatico(e.papel, true);
     if (problema) log(`ATENCAO: ${problema} (seção 3.4 de backup-piloto-automatico.md)`);
-    return { inicio, migrations: e.nomes.length, divergencias, backupAutomatico: problema ?? "ok" };
+    return { inicio, migrations: e.nomes.length, divergencias, backupAutomatico: estadoDoBackupAutomatico(e.papel, true) };
   },
 
   async retorno() {
