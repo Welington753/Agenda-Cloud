@@ -51,3 +51,13 @@ backend/dist
 backend/dist-scripts
 backend/dist-migrations
 backend/dist-fila-e2e
+
+# backups and keys (lote B1): never in this public repository
+# (guard: backend/scripts/repositorio-sem-segredos.spec.ts)
+*.dump
+*.age
+*.key
+*.sql.gz
+agenda-cloud-backup-*/
+agenda-cloud-recuperacao-*/
+agenda-cloud-conferencia-*/
