@@ -9,6 +9,10 @@ Roteiro para publicar no piloto as correções de segurança mescladas em 16/12/
 - **Não feito:** nenhuma migration, nenhuma variável alterada, nenhum dado mudado, a chave do caixa não foi tocada e nenhuma mensagem foi enviada. O Auto-Deploy continua desligado.
 - **Próximo passo:** o responsável faz as checagens com login (seção 4, itens 5 a 8). Decisões pendentes do responsável: D3, D4 (seção 9) e a remoção do Prisma legado (seção 10).
 - **Só neste computador:** o backup de antes da publicação, na pasta de operações (fora do repositório).
+- **Atualização de 16/12/2026:**
+  - este registro foi mesclado pelo #221 (`a78195e`);
+  - a remoção do Prisma legado (seção 10) foi mesclada pelo #222 (`87b583b`), sem publicação;
+  - D3, D4 e a publicação consolidada estão planejados em `encerramento-temporario.md`.
 
 ## 1. SHA candidato
 
