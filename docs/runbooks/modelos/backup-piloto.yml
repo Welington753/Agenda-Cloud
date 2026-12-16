@@ -2,7 +2,7 @@
 # para .github/workflows/ aqui. O dono copia este arquivo para
 # .github/workflows/backup-piloto.yml do repositório PRIVADO
 # Welington753/agenda-cloud-operacao, seguindo
-# docs/runbooks/backup-piloto-automatico.md (seção "Configuração pelo dono").
+# docs/runbooks/backup-piloto-automatico.md (seção 3, "Configuração pelo responsável").
 #
 # Três travas impedem a execução fora do lugar certo:
 #   1. o `if` do job: só no repositório de operação;
@@ -12,6 +12,17 @@
 #      se não for.
 # Nada é enviado como artifact nem guardado em cache. O dump e o manifesto
 # só existem claros em $RUNNER_TEMP, apagados no fim do script e do job.
+#
+# Monitoramento (lote B1): Healthchecks.io, checks `backup-diario` e
+# `backup-avisos` (as URLs de ping são secrets). Um job que nem chega a rodar
+# (agendamento atrasado, Actions fora do ar, workflow desligado) aparece como
+# ausência no Healthchecks, com e-mail.
+#
+# Execução manual com `teste = falha`: só manda /fail ao monitor e sai com 1,
+# sem tocar o Neon nem o B2 (teste de alerta da ativação).
+# Pausa explícita: variável BACKUP_PAUSA_ATE=AAAA-MM-DD (no máximo 7 dias),
+# decidida pelo responsável; o job continua rodando e falhando no monitor
+# enquanto durar (roteiro, seção "Emergência").
 name: "Backup diário do piloto"
 
 on:
@@ -19,7 +30,15 @@ on:
     # 06:17 UTC (03:17 em Brasília), fora da hora cheia, quando o GitHub
     # atrasa mais os agendamentos.
     - cron: "17 6 * * *"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      teste:
+        description: "falha = só testa o alerta (/fail no monitor), sem Neon nem B2"
+        type: choice
+        options:
+          - nenhum
+          - falha
+        default: nenhum
 
 concurrency:
   group: backup-piloto
@@ -59,6 +78,8 @@ jobs:
         working-directory: agenda-cloud/backend
         run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
+      # O age do Ubuntu (1.1) só cifra para chave X25519 clássica: a chave do
+      # backup é gerada com `age-keygen -pq=false` (roteiro, seção 3).
       - name: Cliente PostgreSQL e age
         run: |
           set -euo pipefail
@@ -120,7 +141,10 @@ jobs:
           B2_BUCKET: ${{ vars.B2_BUCKET }}
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
-          SENTRY_CRON_URL: ${{ secrets.SENTRY_CRON_URL }}
+          HC_PING_BACKUP: ${{ secrets.HC_PING_BACKUP }}
+          HC_PING_AVISOS: ${{ secrets.HC_PING_AVISOS }}
+          BACKUP_PAUSA_ATE: ${{ vars.BACKUP_PAUSA_ATE }}
+          BACKUP_TESTE: ${{ inputs.teste == 'falha' && 'falha' || '' }}
         run: |
           set -euo pipefail
           export PG_BIN="/usr/lib/postgresql/${PG_MAJOR}/bin"

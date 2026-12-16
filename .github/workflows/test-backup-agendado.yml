@@ -1,10 +1,12 @@
 name: "Test — backup agendado do piloto (dados fictícios)"
 
-# Caminho completo do backup do lote O1 (pg_dump no snapshot, restauração
-# conferida, age, envio e conferência) contra um PostgreSQL descartável e
-# simuladores locais de S3 e de cron. Sem secret nenhum, sem Neon, sem B2,
-# sem Sentry: o script recusa o modo ensaio com qualquer destino fora de
-# 127.0.0.1. O workflow operacional é só um modelo
+# Caminho completo do backup dos lotes O1 e B1 (pg_dump no snapshot,
+# restauração conferida, age, envio e conferência, consumo, armazenamento,
+# pausa, teste de falha e conferência mensal) contra um PostgreSQL descartável
+# e simuladores locais de S3 e do Healthchecks; e o backup do schema real (as
+# migrations do manifesto) com o papel do roteiro. Sem secret nenhum, sem
+# Neon, sem B2, sem Healthchecks: o script recusa o modo ensaio com qualquer
+# destino fora de 127.0.0.1. O workflow operacional é só um modelo
 # (docs/runbooks/modelos/backup-piloto.yml) e não roda neste repositório.
 on:
   pull_request:
@@ -12,11 +14,23 @@ on:
       - integration/nestjs-typeorm-frontend
     paths:
       - "backend/scripts/backup-agendado*"
+      - "backend/scripts/backup-consumo*"
+      - "backend/scripts/conferencia-mensal-backup.mjs"
+      - "backend/scripts/postgres-descartavel.mjs"
       - "backend/scripts/recuperar-backup-piloto.mjs"
       - "backend/scripts/operacao-piloto.mjs"
       - "backend/scripts/entrada-oculta.mjs"
       - "backend/test/backup-agendado*"
+      - "backend/test/backup-migrations*"
       - "backend/vitest.config.backup-e2e.ts"
+      # Uma migration nova pode criar tabela fora do alcance do papel do
+      # backup: o caso com o schema real roda de novo.
+      - "backend/src/migrations/**"
+      - "backend/src/entities/**"
+      - "backend/src/database/required-migrations.ts"
+      - "backend/src/database/migrations-data-source.ts"
+      - "backend/tsconfig.migrations.json"
+      - "docs/runbooks/backup-piloto/**"
       - "backend/package.json"
       - "backend/package-lock.json"
       - "docs/runbooks/modelos/backup-piloto.yml"
@@ -32,7 +46,7 @@ permissions:
 
 jobs:
   test:
-    name: backup completo com dados fictícios (PostgreSQL 17, age, simuladores)
+    name: backup completo com dados fictícios (PostgreSQL 17, age, simuladores, schema real)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -50,18 +64,24 @@ jobs:
         working-directory: backend
         run: npm ci
 
-      - name: PostgreSQL 17 client and age (same packages as the operational model)
+      # Cliente e age: os mesmos pacotes do modelo operacional. O servidor
+      # (initdb e pg_ctl) é para a conferência mensal, que cria o próprio
+      # PostgreSQL descartável; sem cluster padrão.
+      - name: PostgreSQL 17 (client and server binaries) and age
         run: |
           set -euo pipefail
+          sudo install -d /etc/postgresql-common/createcluster.d
+          echo "create_main_cluster = false" | sudo tee /etc/postgresql-common/createcluster.d/sem-cluster-padrao.conf >/dev/null
           sudo apt-get update
-          if ! apt-cache show postgresql-client-17 >/dev/null 2>&1; then
+          if ! apt-cache show postgresql-17 >/dev/null 2>&1; then
             sudo install -d /usr/share/postgresql-common/pgdg
             sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
             echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
             sudo apt-get update
           fi
-          sudo apt-get install -y --no-install-recommends postgresql-client-17 age
+          sudo apt-get install -y --no-install-recommends postgresql-client-17 postgresql-17 age
           /usr/lib/postgresql/17/bin/pg_dump --version
+          /usr/lib/postgresql/17/bin/initdb --version
           age --version
 
       - name: Start disposable PostgreSQL 17 with TLS (fictitious credentials)
@@ -81,7 +101,7 @@ jobs:
             set -e
             command -v openssl >/dev/null || (apt-get update && apt-get install -y --no-install-recommends openssl)
             cd /var/lib/postgresql/data
-            openssl req -new -x509 -days 1 -nodes -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost" -out server.crt -keyout server.key
+            openssl req -new -x509 -days 1 -nodes -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" -out server.crt -keyout server.key
             chown postgres:postgres server.crt server.key
             chmod 600 server.key
           '
@@ -95,7 +115,7 @@ jobs:
           mkdir -p /tmp/backup-e2e-certs
           docker cp backup-e2e-postgres:/var/lib/postgresql/data/server.crt /tmp/backup-e2e-certs/server.crt
 
-      - name: Backup e2e (real pg_dump, pg_restore and age; S3 and cron simulators)
+      - name: Backup e2e (real pg_dump, pg_restore, age and migrations; S3 and Healthchecks simulators)
         working-directory: backend
         env:
           DB_E2E_DIRECT_URL: "postgresql://disposable_user:disposable_pass@127.0.0.1:55433/disposable_db"
