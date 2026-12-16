@@ -239,7 +239,7 @@ export function RealAuthProvider({ children }: { children: ReactNode }) {
     salvarPreferenciaTenant(null);
     // Nenhum rascunho de conferência fica para a próxima pessoa no aparelho.
     apagarTodosOsRascunhos();
-    setEstado({ status: "nao_autenticado" });
+    setEstado({ status: "nao_autenticado", saidaLocal: true });
 
     const resultado = await authApi.logout();
     return { confirmadoPeloServidor: resultado.ok };

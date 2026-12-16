@@ -7,7 +7,13 @@ import type { ResultadoAutenticacaoReal, SessaoRealContexto, TenantContextReal }
 
 export type EstadoAutenticacaoReal =
   | { status: "carregando" }
-  | { status: "nao_autenticado" }
+  | {
+      status: "nao_autenticado";
+      /** A pessoa saiu por "Sair" nesta aba (`logout`). A guarda de sessão
+       * então navega por dentro: trocar o documento cortaria o pedido de
+       * encerramento ainda em voo (ver lib/auth/troca-de-documento.ts). */
+      saidaLocal?: true;
+    }
   | {
       status: "falha_comunicacao";
       /** `sem_resposta`: a API não respondeu dentro do prazo (hospedagem

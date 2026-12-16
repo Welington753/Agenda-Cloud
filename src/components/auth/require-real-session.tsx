@@ -12,9 +12,10 @@
 // de um esqueleto mudo. Com a sessão já aberta, uma reconexão aparece só
 // como faixa acima do conteúdo: o conteúdo (e o que foi digitado nele)
 // continua montado.
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useRealAuth } from "@/lib/auth/real-auth-context";
+import { trocarDocumento } from "@/lib/auth/troca-de-documento";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Botao } from "@/components/ui/button";
 import { ConectandoAoServidor, FaixaConexao } from "@/components/conexao/aviso-conexao";
@@ -34,14 +35,28 @@ export function RequireRealSession({
   const { estado, conexao, recarregar } = useRealAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const saidaLocal = estado.status === "nao_autenticado" && estado.saidaLocal === true;
+  const levada = useRef(false);
 
   useEffect(() => {
     if (estado.status !== "nao_autenticado") return;
     // Caminho E busca: a notificação abre /conta/agendamentos/solicitacoes?… e, depois do
     // login, a pessoa volta exatamente para ela (sanitizado no login).
     const atual = pathname ? `${pathname}${window.location.search}` : null;
-    router.replace(entrada(atual));
-  }, [estado.status, pathname, router, entrada]);
+    const destino = entrada(atual);
+    // "Sair" nesta aba: navegação interna, como antes; quem saiu (use-sair.ts)
+    // ainda espera o servidor encerrar a sessão e então leva para a entrada.
+    if (saidaLocal) {
+      router.replace(destino);
+      return;
+    }
+    // Sem sessão ao abrir ou sessão vencida: documento novo na entrada. Pode
+    // acontecer antes de o React hidratar os metadados desta página (ver
+    // lib/auth/troca-de-documento.ts).
+    if (levada.current) return;
+    levada.current = true;
+    trocarDocumento({ destino, padrao: entrada(null), navegacaoInterna: (d) => router.replace(d) });
+  }, [estado.status, saidaLocal, pathname, router, entrada]);
 
   if (estado.status === "carregando" || estado.status === "nao_autenticado") {
     return (
