@@ -29,6 +29,9 @@ on:
       - "backend/package-lock.json"
       - "backend/tsconfig*.json"
       - "backend/vitest.config.db-e2e.ts"
+      # Lançador da chave do caixa obrigatório: testes do próprio lançador
+      # (node --test), do manifesto (unitário do backend) e do contrato (db-e2e).
+      - "docs/runbooks/chave-caixa-obrigatorio/**"
       - ".github/workflows/test-frontend-auth.yml"
       - ".github/scripts/playwright-na-imagem.sh"
   workflow_dispatch: {}
@@ -98,6 +101,10 @@ jobs:
       - name: Backend HTTP e2e tests
         working-directory: backend
         run: npm run test:e2e
+
+      # Lançador da chave do caixa obrigatório (sem banco nem rede).
+      - name: Cash switch launcher tests
+        run: node --test docs/runbooks/chave-caixa-obrigatorio/chave.test.mjs
 
       # Mesmo container/receita de test-migration-lote6b2.yml: certificado
       # self-signed gerado DENTRO do container (evita descompasso de
