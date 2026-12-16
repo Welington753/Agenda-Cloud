@@ -51,3 +51,7 @@ export function avaliarRetorno(
   ensaioAprovado: boolean,
 ): { permitido: boolean; impedem: string[]; avisos: string[] };
 export function problemaDoBackupAutomatico(papel: PapelDeBackup | null, migrado: boolean): string | null;
+export function estadoDoBackupAutomatico(
+  papel: PapelDeBackup | null,
+  migrado: boolean,
+): 'nao_verificado' | 'nao_configurado' | 'configurado' | `com_erro:${string}`;

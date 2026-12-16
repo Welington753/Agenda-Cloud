@@ -23,6 +23,7 @@ import {
   avaliarRetorno,
   divergenciasDaMigracao,
   esquemaDoBanco,
+  estadoDoBackupAutomatico,
   problemaDoBackupAutomatico,
   type Estrutura,
 } from './lote.mjs';
@@ -196,5 +197,17 @@ describe('publicação do WhatsApp, etapas 1 a 3 (migrations 42 e 43)', () => {
       'ERR_BACKUP_AUTOMATICO_NAO_LE_A_TABELA_NOVA',
     );
     expect(problemaDoBackupAutomatico(null, false)).toBe('ERR_PAPEL_DE_BACKUP_NAO_LIDO');
+  });
+
+  it('estado do backup automático: não verificado, não configurado, com erro e configurado (nunca "ok" com o papel ausente)', () => {
+    expect(estadoDoBackupAutomatico(null, false)).toBe('nao_verificado');
+    expect(estadoDoBackupAutomatico({ existe: false, padraoDoMigrador: false, leTabelaNova: null }, false)).toBe('nao_configurado');
+    expect(estadoDoBackupAutomatico({ existe: false, padraoDoMigrador: false, leTabelaNova: null }, true)).toBe('nao_configurado');
+    expect(estadoDoBackupAutomatico({ existe: true, padraoDoMigrador: false, leTabelaNova: null }, false)).toBe(
+      'com_erro:ERR_BACKUP_AUTOMATICO_NAO_COBRIRIA_A_TABELA_NOVA',
+    );
+    expect(estadoDoBackupAutomatico({ existe: true, padraoDoMigrador: true, leTabelaNova: false }, true)).toBe('com_erro:ERR_BACKUP_AUTOMATICO_NAO_LE_A_TABELA_NOVA');
+    expect(estadoDoBackupAutomatico({ existe: true, padraoDoMigrador: true, leTabelaNova: null }, false)).toBe('configurado');
+    expect(estadoDoBackupAutomatico({ existe: true, padraoDoMigrador: true, leTabelaNova: true }, true)).toBe('configurado');
   });
 });
