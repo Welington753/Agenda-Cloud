@@ -4,6 +4,7 @@ import { ENCAMINHAMENTOS_ADMINISTRACAO_ANTIGA } from "./src/lib/administracao/ro
 import { ENCAMINHAMENTOS_CONTA_ANTIGA } from "./src/lib/conta/rotas";
 import { API_BASE_URL } from "./src/lib/config";
 import { regrasDeCabecalhos } from "./src/lib/site/cabecalhos";
+import { CONFIGURACAO_DE_IMAGENS } from "./src/lib/site/imagens";
 import { lerConfiguracaoDoSite } from "./src/lib/site/origem-do-site";
 
 // No build da hospedagem, `NEXT_PUBLIC_API_URL` é obrigatório: ele é
@@ -36,6 +37,9 @@ const nextConfig: NextConfig = {
   // os metadados deles usam a mesma leitura que o layout e a página já
   // esperam antes de responder.
   htmlLimitedBots: /.*/,
+  // Otimizador de imagens desligado: nenhuma tela usa `next/image`, e
+  // `/_next/image` passa a responder 404 (ver src/lib/site/imagens.ts).
+  images: CONFIGURACAO_DE_IMAGENS,
   // Segurança em todas as respostas, `noindex` nas áreas privadas e o
   // service worker sem cache (ver src/lib/site/cabecalhos.ts). Calculado no
   // build: `API_BASE_URL` e `API_PROXY_TARGET` entram na CSP (connect-src), e
