@@ -293,7 +293,8 @@ tem menos de 1 MB.
 **Branch e situação.**
 
 - Branch `feat/b1-backup-automatico`, a partir da integração em `87b583b`.
-- O PR para a integração espera revisão.
+- PR #223 para a integração, que espera revisão. O PR de docs #224 traz o
+  plano das etapas seguintes (`encerramento-temporario.md`).
 - **Sem merge, sem ativação e sem nenhum acesso ao piloto ou a serviço
   externo** (autorização do responsável em 16/12/2026: só implementação,
   testes fictícios e abertura do PR).
